@@ -1,19 +1,24 @@
 package com.airlinemanager.homeview.config;
 
 import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
+import com.airlinemanager.homeview.application.port.in.ProjectFleetUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectGameWorldUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectPlayerUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectRouteUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectWalletUseCase;
 import com.airlinemanager.homeview.application.port.out.GameClockRepository;
 import com.airlinemanager.homeview.application.port.out.HomeDashboardRepository;
+import com.airlinemanager.homeview.application.port.out.HomeFleetRepository;
 import com.airlinemanager.homeview.application.port.out.HomeRouteRepository;
 import com.airlinemanager.homeview.application.port.out.ProcessedEvents;
 import com.airlinemanager.homeview.application.service.GetGameTimeService;
 import com.airlinemanager.homeview.application.service.GetHomeDashboardService;
+import com.airlinemanager.homeview.application.service.GetHomeFleetService;
 import com.airlinemanager.homeview.application.service.GetHomeRoutesService;
+import com.airlinemanager.homeview.application.service.ProjectFleetService;
 import com.airlinemanager.homeview.application.service.ProjectGameWorldService;
 import com.airlinemanager.homeview.application.service.ProjectPlayerService;
 import com.airlinemanager.homeview.application.service.ProjectRouteService;
@@ -67,5 +72,15 @@ class UseCaseConfig {
     @Bean
     GetHomeRoutesQuery getHomeRoutesQuery(HomeRouteRepository routes) {
         return new GetHomeRoutesService(routes);
+    }
+
+    @Bean
+    ProjectFleetUseCase projectFleetUseCase(HomeFleetRepository fleets, ProcessedEvents processedEvents) {
+        return new ProjectFleetService(fleets, processedEvents);
+    }
+
+    @Bean
+    GetHomeFleetQuery getHomeFleetQuery(HomeFleetRepository fleets) {
+        return new GetHomeFleetService(fleets);
     }
 }

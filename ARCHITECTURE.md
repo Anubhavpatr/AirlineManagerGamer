@@ -218,6 +218,9 @@ logged-in player. Same response shape for everyone; values differ.
   `home_route(route_id PK, player_id, from_iata, to_iata, from_lat, from_lon, to_lat, to_lon,
   event_at)` (index on `player_id`), one row per open route, plus tombstones of closed routes in
   `home_route_closed(route_id PK, player_id, event_at)` ([ADR 0009](docs/adr/0009-home-routes-projection.md)).
+  Fleet counters live in `home_fleet(player_id PK, aircraft_count, unassigned_count, event_at)`,
+  one row per player from its first fleet event, changed once per `eventId` and clamped to
+  `0 <= unassigned_count <= aircraft_count` ([ADR 0012](docs/adr/0012-runway-category-and-home-fleet.md)).
   Columns for airline and badges arrive in later migrations, with the contexts that feed them.
 - Kafka listeners consume `player.*` and `wallet.*` events (later `network.*`) and **upsert** the
   row. Each handler is idempotent (inbox check) and order-tolerant: per source it stores the
@@ -246,13 +249,16 @@ logged-in player. Same response shape for everyone; values differ.
   "wallet":   { "cash": 51003523, "credits": 1, "prestige": 2800, "researchPoints": 26200000 },
   "gameTime": { "now": "2066-09-12T05:26:00Z", "speed": 60 },
   "routes":   [ { "id": "…", "from": "DXB", "to": "LHR", "fromLat": 0, "fromLon": 0, "toLat": 0, "toLon": 0 } ],
+  "fleet":    { "aircraft": 3, "unassigned": 1 },
   "badges":   { "tasks": 1, "research": 1, "lottery": 1, "stock": 1 }
 }
 ```
 
 The shape never changes between players or phases. Until their source context exists:
 `airline` and `gameTime` are `null`, `routes` is `[]`, every badge is `0`. `player` and `wallet`
-are `null` until their first event is projected.
+are `null` until their first event is projected. `fleet` was added to v1 as an additive field
+([ADR 0012](docs/adr/0012-runway-category-and-home-fleet.md)): `null` until the player's first
+fleet event, then the aircraft count and how many of them are on no route.
 
 ### Consistency trade-off
 The dashboard is eventually consistent (typically < 1 s). Screens that must be authoritative
@@ -486,6 +492,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1, `wallet.WalletCredited` v1, `wallet.WalletDebited` v1 → wallet section of `home_dashboard` (balances replaced; `WalletDebitRejected` ignored) | `wallet.wallet.events.v1.home-view-service.dlt` |
 | `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |
 | `home-view-service` | `network.route.events.v1` | `network.RouteOpened` v1 → upsert `home_route`; `network.RouteClosed` v1 → delete it and keep a tombstone (a later `RouteOpened` of a closed route is ignored); other route events ignored | `network.route.events.v1.home-view-service.dlt` |
+| `home-view-service` | `fleet.aircraft.events.v1` | `fleet.AircraftDelivered` v1 → `home_fleet` aircraft +1, unassigned +1; `fleet.AircraftAssigned` v1 → unassigned −1; `fleet.AircraftUnassigned` v1 → unassigned +1. Once per `eventId`, older `occurredAt` ignored, clamped to `0 ≤ unassigned ≤ aircraft` (WARN); other aircraft events ignored | `fleet.aircraft.events.v1.home-view-service.dlt` |
 
 ---
 

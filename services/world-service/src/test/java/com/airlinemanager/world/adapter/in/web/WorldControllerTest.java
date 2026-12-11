@@ -75,7 +75,8 @@ class WorldControllerTest {
                 .andExpect(jsonPath("$[0].countryCode").value("AE"))
                 .andExpect(jsonPath("$[0].latitude").value(25.2528))
                 .andExpect(jsonPath("$[0].longitude").value(55.3644))
-                .andExpect(jsonPath("$[0].runwayMeters").value(4447));
+                .andExpect(jsonPath("$[0].runwayMeters").value(4447))
+                .andExpect(jsonPath("$[0].runwayCategory").value(10));
     }
 
     @Test
@@ -88,12 +89,25 @@ class WorldControllerTest {
     }
 
     @Test
+    void airportShowsItsRunwayCategory() throws Exception {
+        Airport shortStrip = Airport.of(new Iata("SBH"), "Gustaf III Airport", "Gustavia",
+                new CountryCode("BL"), new Coordinates(17.9044, -62.8436), 646);
+        given(getAirport.getAirport(new Iata("SBH"))).willReturn(shortStrip);
+
+        mvc.perform(get("/api/world/airports/SBH").with(jwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runwayMeters").value(646))
+                .andExpect(jsonPath("$.runwayCategory").value(1));
+    }
+
+    @Test
     void airportByIataIsCaseInsensitive() throws Exception {
         given(getAirport.getAirport(new Iata("DXB"))).willReturn(DXB);
 
         mvc.perform(get("/api/world/airports/dxb").with(jwt()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.iata").value("DXB"));
+                .andExpect(jsonPath("$.iata").value("DXB"))
+                .andExpect(jsonPath("$.runwayCategory").value(10));
     }
 
     @Test

@@ -2,12 +2,14 @@ package com.airlinemanager.homeview.adapter.in.web;
 
 import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.config.SecurityConfig;
 import com.airlinemanager.homeview.domain.exception.HomeDashboardNotReadyException;
 import com.airlinemanager.homeview.domain.model.Coordinates;
 import com.airlinemanager.homeview.domain.model.GameTime;
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
+import com.airlinemanager.homeview.domain.model.HomeFleet;
 import com.airlinemanager.homeview.domain.model.HomeRoute;
 import com.airlinemanager.homeview.domain.model.Iata;
 import com.airlinemanager.homeview.domain.model.PlayerId;
@@ -47,6 +49,7 @@ class HomeControllerTest {
     @MockBean GetHomeDashboardQuery getDashboard;
     @MockBean GetGameTimeQuery getGameTime;
     @MockBean GetHomeRoutesQuery getRoutes;
+    @MockBean GetHomeFleetQuery getFleet;
 
     @Test
     void returnsTheV1ContractWithPlaceholdersForSectionsWithoutASource() throws Exception {
@@ -65,6 +68,7 @@ class HomeControllerTest {
                 .andExpect(jsonPath("$.gameTime").isEmpty())
                 .andExpect(jsonPath("$.routes").isArray())
                 .andExpect(jsonPath("$.routes").isEmpty())
+                .andExpect(jsonPath("$.fleet").isEmpty())
                 .andExpect(jsonPath("$.badges.tasks").value(0))
                 .andExpect(jsonPath("$.badges.stock").value(0));
     }
@@ -116,18 +120,33 @@ class HomeControllerTest {
     }
 
     @Test
+    void fleetShowsTheJwtPlayersCounters() throws Exception {
+        given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
+                new PlayerSection("pilot1", null, 1), T, null, null, T));
+        given(getFleet.getFleet(ID)).willReturn(Optional.of(HomeFleet.restore(ID, 3, 1, T)));
+
+        mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fleet.aircraft").value(3))
+                .andExpect(jsonPath("$.fleet.unassigned").value(1))
+                .andExpect(jsonPath("$.fleet.length()").value(2))
+                .andExpect(jsonPath("$.player.displayName").value("pilot1"))
+                .andExpect(jsonPath("$.routes").isArray());
+    }
+
+    @Test
     void notReadyIs404ProblemWithCode() throws Exception {
         given(getDashboard.getDashboard(ID)).willThrow(new HomeDashboardNotReadyException(ID));
 
         mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("home.not_ready"));
-        verifyNoInteractions(getRoutes);
+        verifyNoInteractions(getRoutes, getFleet);
     }
 
     @Test
     void withoutTokenIs401() throws Exception {
         mvc.perform(get("/api/home/me")).andExpect(status().isUnauthorized());
-        verifyNoInteractions(getDashboard, getGameTime, getRoutes);
+        verifyNoInteractions(getDashboard, getGameTime, getRoutes, getFleet);
     }
 }

@@ -23,6 +23,7 @@ import com.airlinemanager.fleet.domain.exception.RouteNotActiveException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -268,12 +269,19 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
             return false;
         }
         wear = wear.rebank(assignment, clock, now);
+        Instant assignedAt = now;
         if (assignment != null) {
-            registerEvent(new AircraftUnassigned(UUID.randomUUID(), now, id, playerId, assignment.routeId(),
-                    UnassignReason.PLAYER));
+            // The outbox relay orders by (occurredAt, eventId) and event ids are random, so the two
+            // events of a reassignment must not share an instant: AircraftUnassigned has to be
+            // published first (frozen 6a contract). Postgres keeps microseconds, hence 1 µs apart.
+            Instant unassignedAt = now.truncatedTo(ChronoUnit.MICROS);
+            assignedAt = unassignedAt.plus(1, ChronoUnit.MICROS);
+            registerEvent(new AircraftUnassigned(UUID.randomUUID(), unassignedAt, id, playerId,
+                    assignment.routeId(), UnassignReason.PLAYER));
         }
         assignment = next;
-        registerEvent(new AircraftAssigned(UUID.randomUUID(), now, id, playerId, route.id(), weeklyRotations));
+        registerEvent(new AircraftAssigned(UUID.randomUUID(), assignedAt, id, playerId, route.id(),
+                weeklyRotations));
         return true;
     }
 

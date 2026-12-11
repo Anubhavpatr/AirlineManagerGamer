@@ -159,7 +159,9 @@ check still find its aircraft and be refunded once.
 
 **Reassigning** to another route (or the same route with another rotation count) records
 `AircraftUnassigned(player)` for the old route, then `AircraftAssigned` for the new one, so
-projections that count unassigned aircraft stay right. Assigning the same route with the same
+projections that count unassigned aircraft stay right. The two events get instants 1 µs apart (`AircraftUnassigned` first),
+because the outbox relay orders by `(occurredAt, eventId)` and event ids are random: with equal
+instants the order on the topic was a coin flip (found at integration). Assigning the same route with the same
 rotation count changes nothing and records nothing.
 
 ## Route replica

@@ -286,6 +286,10 @@ class AircraftTest {
             assertThat(unassigned.routeId()).isEqualTo(first.id());
             assertThat(unassigned.reason()).isEqualTo(UnassignReason.PLAYER);
             assertThat(((AircraftAssigned) events.get(1)).routeId()).isEqualTo(second.id());
+            // The relay orders by (occurredAt, random eventId): Unassigned must be strictly earlier,
+            // at a precision Postgres keeps (microseconds).
+            assertThat(events.get(1).occurredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS))
+                    .isAfter(events.get(0).occurredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
 
             // Same route, other rotation count: a reassignment too.
             aircraft.assignTo(second, 5, CLOCK, T0.plusSeconds(20));

@@ -1,91 +1,111 @@
 # Airline Manager
 
-Monorepo foundation for a browser-based airline management game: Java/Spring Boot microservices,
-a Postgres database managed with Flyway, a React frontend, all containerized with Docker.
+A browser-based airline management game: Java 21 / Spring Boot microservices (DDD, hexagonal),
+PostgreSQL with Flyway, Kafka with a transactional outbox, and a React + TypeScript frontend,
+all runnable with Docker Compose.
 
-This is the **minimal foundation** step: one gateway, one real service (`auth-service`), Postgres,
-and a bare React shell. More game services (fleet, routes, economy, etc.) get added incrementally.
+**Read [`ARCHITECTURE.md`](ARCHITECTURE.md) before changing code.** It defines the bounded
+contexts, package layout, messaging rules and the Home screen read model. Decisions are recorded
+in [`docs/adr/`](docs/adr/).
 
 ## Layout
 
 ```
+libs/
+  domain-core/          AggregateRoot, DomainEvent, DomainException (pure Java)
+  outbox/               Transactional outbox, relay, inbox (processed_event), advisory locks
 services/
-  gateway-service/   Spring WebFlux reverse proxy. Routes /api/auth/** -> auth-service.
-  auth-service/       Register/login against Postgres, issues JWTs. Flyway-managed schema.
-frontend/web/         Vite + React + TypeScript.
-docker-compose.yml    postgres + auth-service + gateway-service + frontend.
+  gateway-service/      WebFlux gateway: JWT validation, routes /api/** to the services   :8080
+  auth-service/         Identity: register/login, issues JWTs, publishes UserRegistered    :8081
+  player-service/       Player: created from UserRegistered, profile updates               :8082
+  wallet-service/       Wallet: balances, credit/debit commands and answers                :8083
+  home-view-service/    Home screen read model (GET /api/home/me), projects all events     :8084
+  world-service/        World: game clock and airport reference data                       :8085
+frontend/web/           Vite + React + TypeScript (Home and Profile pages)                 :3000
+docker-compose.yml      postgres + kafka + all services + frontend
 ```
 
-No service discovery (Eureka/Config Server) is used — services find each other via fixed
-Docker Compose service names (`postgres`, `auth-service`, `gateway-service`). Keeps startup fast
-and the moving parts few; add real discovery later if/when the service count justifies it.
+Gateway routes: `/api/auth/**` → auth, `/api/players/**` → player, `/api/wallets/**` → wallet,
+`/api/home/**` → home-view, `/api/world/**` → world. Every route except `/api/auth/**` needs a
+valid JWT.
+
+Services reach each other through fixed Docker Compose names; there is no service discovery.
+Contexts integrate through Kafka events (topics `<context>.<aggregate>.events.v1`), never by
+reading each other's tables.
 
 ## Run everything with Docker
 
 ```bash
-cp .env.example .env   # already done; edit values if you want
+cp .env.example .env   # edit values if you want
 docker compose up --build
 ```
 
 - Frontend: http://localhost:3000
 - Gateway: http://localhost:8080
-- auth-service (direct): http://localhost:8081
-- Postgres: localhost:5433 (db/user/password from `.env`) — mapped off the default 5432 because
-  a native Postgres install is already listening on that port on this machine
+- Services (direct): auth 8081, player 8082, wallet 8083, home-view 8084, world 8085
+- Kafka: localhost:9092
+- Postgres: localhost:5433 (db/user/password from `.env`). It is mapped off the default 5432
+  because a native Postgres install already listens there on the dev machine.
 
-Test the full path end-to-end:
+Try the full path:
 
 ```bash
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{"username":"pilot1","email":"pilot1@example.com","password":"password123"}'
 
-curl -X POST http://localhost:8080/api/auth/login \
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"pilot1","password":"password123"}'
+  -d '{"username":"pilot1","password":"password123"}' | jq -r .token)
+
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/home/me
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/world/airports
 ```
 
-Or open http://localhost:3000 and use the Register/Login form.
+Or open http://localhost:3000, register, and use the Home and Profile pages.
 
-## Fast local iteration (no full container rebuild)
-
-Each service has a `local` Spring profile that talks to a Postgres container running on
-localhost, while the service itself runs directly on the JVM for fast restarts:
+Watch events:
 
 ```bash
-docker compose up -d postgres
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 --topic identity.user.events.v1 --from-beginning \
+  --formatter-property print.key=true --formatter-property print.headers=true
+```
 
+## Fast local iteration
+
+Run the infrastructure in Docker and a service on the JVM with the `local` profile:
+
+```bash
+docker compose up -d postgres kafka
 ./gradlew :services:auth-service:bootRun --args="--spring.profiles.active=local"
 ./gradlew :services:gateway-service:bootRun --args="--spring.profiles.active=local"
 ```
 
-Both services disable the JMX endpoint and expose only the `health` actuator endpoint to trim
-startup overhead. (`spring.main.lazy-initialization` was deliberately left off — with Flyway +
-JPA together, global lazy init can defer the Flyway migration bean past Hibernate's schema
-validation and cause a spurious "missing table" failure on boot.)
-
-For the frontend:
+Frontend:
 
 ```bash
 cd frontend/web
 npm install
-npm run dev
+npm run dev      # :3000, proxies /api to the gateway on :8080
 ```
 
-Vite's dev server proxies `/api/*` to `http://localhost:8080` (see `vite.config.ts`), so the
-gateway (running via `bootRun` or Docker) must be up.
+## Build and test
+
+```bash
+./gradlew build              # compile, unit, web-slice and ArchUnit tests
+./gradlew integrationTest    # Testcontainers tests (Postgres, Kafka); needs Docker
+cd frontend/web && npm test  # Vitest
+```
 
 ## Database
 
-A single Postgres container (`airline_manager` database) is shared for now since there's only one
-real service. Flyway migrations live per-service under
-`services/<service>/src/main/resources/db/migration`. When a second service needs its own
-tables, give it its own database (or at minimum its own Flyway schema/history table) on the same
-Postgres container rather than sharing `auth-service`'s migration history.
+One Postgres database (`airline_manager`), **one schema per service**: `public` (auth),
+`player`, `wallet`, `home_view`, `world`. Each service owns its Flyway migrations under
+`services/<service>/src/main/resources/db/migration`; never edit an applied migration.
 
-## Adding the next service
+## Adding a service
 
-1. `services/<name>/` with its own `build.gradle.kts`, `Dockerfile`, and Flyway migrations.
-2. Add it to root `settings.gradle.kts`.
-3. Add a route for it in `gateway-service`'s `ProxyController` (or a new one, following the same
-   pattern) and a `docker-compose.yml` entry.
+Follow the checklist in ARCHITECTURE.md section 12: an ADR, `settings.gradle.kts`,
+`docker-compose.yml`, a gateway route, `outbox_event` / `processed_event` in the first
+migration, and an `ArchitectureTest`.

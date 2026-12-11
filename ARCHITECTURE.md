@@ -609,5 +609,5 @@ When you work in this repository:
 | 3 | `wallet-service` (Wallet aggregate, currencies, starting balances); credit/debit use cases and their integration events deferred to the phase 5 saga ([ADR 0003](docs/adr/0003-wallet-context.md)) | done |
 | 4 | `home-view-service` + gateway JWT validation + React Home page skeleton ([ADR 0004](docs/adr/0004-home-view.md)) | done |
 | 5 | 5a `world-service` (game clock, airports; [ADR 0005](docs/adr/0005-world-context.md)) + wallet credit/debit ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) + profile page ([ADR 0007](docs/adr/0007-frontend-routing-and-profile.md)); 5b `network-service` (routes, saga with wallet; [brief](docs/next/network-service-brief.md)) | 5a world + wallet credit/debit + profile page: done; 5b network-service (routes, saga, timeout and refund; [ADR 0008](docs/adr/0008-network-context.md)): done |
-| 6 | Fleet, notifications/badges, store, rewards, social | |
+| 6 | Fleet, notifications/badges, store, rewards, social | 6a fleet-service: in progress ([brief](docs/next/fleet-service-brief.md)) |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

@@ -1,6 +1,6 @@
 # Brief: network-service (phase 5b)
 
-> Status: **brief, not implemented.** This is the starting point for the agent that builds phase
+> Status: **implemented, see [ADR 0008](../adr/0008-network-context.md).** This was the starting point for the agent that built phase
 > 5b. Read `ARCHITECTURE.md` (sections 3, 5, 6, 7, 12 and 13), ADR 0005 (world) and ADR 0006
 > (wallet credit/debit) first. Write ADR 0008 (network context) as your first commit and record
 > any decision that differs from this brief there.

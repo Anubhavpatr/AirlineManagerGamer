@@ -75,6 +75,13 @@ unknown fields. A missing or malformed `playerId` / `aircraftId`, malformed JSON
    on two aircraft of the same player committing in the opposite order of their timestamps),
    the count drifts until a later correction. If that is observed, drop the guard for this
    projection (inbox-once alone is enough when the key guarantees order) in a follow-up ADR.
+   **Amended at integration (2026-12-12): the guard is dropped.** Fleet-service writes one
+   player's aircraft from concurrent transactions (player requests, the wallet listener, the
+   worn-out and payment-timeout jobs, route-closure unassigns), and the outbox relay publishes
+   rows as they commit. Out-of-order `occurredAt` across aircraft is therefore expected, not
+   exceptional. Every fleet delta now counts exactly once (inbox), and `event_at` keeps the
+   latest `occurredAt` seen. One aircraft's own events still arrive in order (same key, outbox order;
+   a reassign's Unassigned is 1 µs before its Assigned, ADR 0011).
 4. **Clamp, never negative.** A delta that would break `0 <= unassigned <= aircraft` is clamped
    to the range and the event is still recorded as applied (its `event_at` is kept); the listener
    logs a `WARN` with event id, aircraft id and player. This covers an `AircraftAssigned` seen

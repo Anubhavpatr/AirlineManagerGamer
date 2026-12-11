@@ -50,9 +50,6 @@ public class ProjectFleetService implements ProjectFleetUseCase {
         fleets.lockForProjection(f.playerId());
         HomeFleet fleet = fleets.findById(f.playerId()).orElseGet(() -> HomeFleet.empty(f.playerId()));
         HomeFleet.Change change = apply.apply(fleet);
-        if (change == HomeFleet.Change.STALE) {
-            return ProjectionOutcome.STALE_EVENT;
-        }
         fleets.save(fleet);
         return change == HomeFleet.Change.CLAMPED ? ProjectionOutcome.CLAMPED : ProjectionOutcome.APPLIED;
     }

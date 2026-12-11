@@ -507,7 +507,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1, `wallet.WalletCredited` v1, `wallet.WalletDebited` v1 → wallet section of `home_dashboard` (balances replaced; `WalletDebitRejected` ignored) | `wallet.wallet.events.v1.home-view-service.dlt` |
 | `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |
 | `home-view-service` | `network.route.events.v1` | `network.RouteOpened` v1 → upsert `home_route`; `network.RouteClosed` v1 → delete it and keep a tombstone (a later `RouteOpened` of a closed route is ignored); other route events ignored | `network.route.events.v1.home-view-service.dlt` |
-| `home-view-service` | `fleet.aircraft.events.v1` | `fleet.AircraftDelivered` v1 → `home_fleet` aircraft +1, unassigned +1; `fleet.AircraftAssigned` v1 → unassigned −1; `fleet.AircraftUnassigned` v1 → unassigned +1. Once per `eventId`, older `occurredAt` ignored, clamped to `0 ≤ unassigned ≤ aircraft` (WARN); other aircraft events ignored | `fleet.aircraft.events.v1.home-view-service.dlt` |
+| `home-view-service` | `fleet.aircraft.events.v1` | `fleet.AircraftDelivered` v1 → `home_fleet` aircraft +1, unassigned +1; `fleet.AircraftAssigned` v1 → unassigned −1; `fleet.AircraftUnassigned` v1 → unassigned +1. Once per `eventId` (no stale-time guard: deltas of different aircraft may arrive out of `occurredAt` order, ADR 0012), clamped to `0 ≤ unassigned ≤ aircraft` (WARN); other aircraft events ignored | `fleet.aircraft.events.v1.home-view-service.dlt` |
 
 ---
 

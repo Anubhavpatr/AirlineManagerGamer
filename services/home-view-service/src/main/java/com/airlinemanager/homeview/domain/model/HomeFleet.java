@@ -22,9 +22,7 @@ public final class HomeFleet {
     public enum Change {
         APPLIED,
         /** Applied, but a counter was clamped to keep {@code 0 <= unassigned <= aircraft}. */
-        CLAMPED,
-        /** Occurred before the last applied event: ignored. */
-        STALE
+        CLAMPED
     }
 
     private static final String INVALID = "home.invalid_fleet";
@@ -71,9 +69,10 @@ public final class HomeFleet {
 
     private Change apply(Instant occurredAt, int aircraftDelta, int unassignedDelta) {
         Preconditions.requireNonNull(occurredAt, "home.invalid_event", "occurredAt is required");
-        if (eventAt != null && occurredAt.isBefore(eventAt)) {
-            return Change.STALE;
-        }
+        // No "older event is stale" check: these are counters over all of a player's aircraft, and
+        // events of different aircraft can reach the topic out of occurredAt order (two transactions
+        // committing in the other order). Every delta must count once; the inbox (eventId) already
+        // drops redeliveries, and one aircraft's events arrive in order (same key, outbox order).
         int aircraft = aircraftCount + aircraftDelta;
         int unassigned = unassignedCount + unassignedDelta;
         boolean clamped = false;
@@ -91,7 +90,9 @@ public final class HomeFleet {
         }
         aircraftCount = aircraft;
         unassignedCount = unassigned;
-        eventAt = occurredAt;
+        if (eventAt == null || occurredAt.isAfter(eventAt)) {
+            eventAt = occurredAt;
+        }
         return clamped ? Change.CLAMPED : Change.APPLIED;
     }
 

@@ -105,11 +105,11 @@ class ProjectFleetServiceTest {
     }
 
     @Test
-    void anOlderEventWithANewIdIsStale() {
+    void anOlderEventWithANewIdStillCounts() {
         service.aircraftDelivered(fact(T0.plusSeconds(10)));
 
-        assertThat(service.aircraftDelivered(fact(T0))).isEqualTo(ProjectionOutcome.STALE_EVENT);
-        assertThat(fleet().aircraftCount()).isEqualTo(1);
+        assertThat(service.aircraftDelivered(fact(T0))).isEqualTo(ProjectionOutcome.APPLIED);
+        assertThat(fleet().aircraftCount()).isEqualTo(2);
     }
 
     @Test

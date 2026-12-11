@@ -69,10 +69,12 @@ class HomeFleetTest {
     }
 
     @Test
-    void anOlderEventIsStaleAndChangesNothing() {
+    void anOlderEventOfAnotherAircraftStillCountsAndKeepsTheLatestEventAt() {
+        // Another aircraft's transaction committed later than its occurredAt: it must still count.
         HomeFleet fleet = HomeFleet.restore(ID, 1, 1, T0);
-        assertThat(fleet.aircraftDelivered(T0.minusSeconds(1))).isEqualTo(Change.STALE);
-        assertThat(fleet.aircraftCount()).isEqualTo(1);
+        assertThat(fleet.aircraftDelivered(T0.minusSeconds(1))).isEqualTo(Change.APPLIED);
+        assertThat(fleet.aircraftCount()).isEqualTo(2);
+        assertThat(fleet.unassignedCount()).isEqualTo(2);
         assertThat(fleet.eventAt()).contains(T0);
     }
 

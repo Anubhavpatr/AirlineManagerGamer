@@ -10,10 +10,12 @@ import com.airlinemanager.network.domain.event.RoutePaymentRequested;
 import com.airlinemanager.network.domain.event.RouteRefundRequested;
 import com.airlinemanager.network.domain.exception.RouteNotActiveException;
 import com.airlinemanager.network.domain.exception.SameAirportException;
+import com.airlinemanager.network.domain.exception.TooCloseException;
 import com.airlinemanager.network.domain.model.AirportPair;
 import com.airlinemanager.network.domain.model.AirportRef;
 import com.airlinemanager.network.domain.model.CancelReason;
 import com.airlinemanager.network.domain.model.Coordinates;
+import com.airlinemanager.network.domain.model.HubId;
 import com.airlinemanager.network.domain.model.Iata;
 import com.airlinemanager.network.domain.model.Money;
 import com.airlinemanager.network.domain.model.PaymentOutcome;
@@ -30,7 +32,8 @@ import java.util.List;
 
 import static com.airlinemanager.network.domain.Fixtures.DXB;
 import static com.airlinemanager.network.domain.Fixtures.LHR;
-import static com.airlinemanager.network.domain.Fixtures.PRICING;
+import static com.airlinemanager.network.domain.Fixtures.ROUTE_PRICING;
+import static com.airlinemanager.network.domain.Fixtures.SHJ;
 import static com.airlinemanager.network.domain.Fixtures.T0;
 import static com.airlinemanager.network.domain.Fixtures.pendingRoute;
 import static com.airlinemanager.network.domain.Fixtures.player;
@@ -49,15 +52,20 @@ class RouteTest {
     // --- request -----------------------------------------------------------------------------------
 
     @Test
-    void requestWaitsForPaymentAndAsksTheWalletForTheOpeningCost() {
+    void requestWaitsForPaymentAndAsksTheWalletForTheDiscountedPrice() {
         RouteId id = RouteId.newId();
+        HubId hub = HubId.newId();
 
-        Route route = Route.request(id, player, DXB, LHR, PRICING, debit, T0);
+        Route route = Route.request(id, player, hub, DXB, LHR, ROUTE_PRICING, 0, debit, T0);
 
         assertThat(route.status()).isEqualTo(RouteStatus.PENDING_PAYMENT);
         long km = DXB.location().distanceKmTo(LHR.location());
+        assertThat(km).isEqualTo(5_497);
         assertThat(route.distanceKm()).isEqualTo(km);
-        assertThat(route.openingCost()).isEqualTo(Money.cash(50_000 + 100 * km));
+        assertThat(route.hubId()).contains(hub);
+        assertThat(route.grossCost()).isEqualTo(Money.cash(50_000 + 100 * km));
+        assertThat(route.discountPercent()).isEqualTo(70);
+        assertThat(route.openingCost()).isEqualTo(Money.cash(599_700 - 419_790)); // 30 % of the gross
         assertThat(route.debitRequestId()).isEqualTo(debit);
         assertThat(route.requestedAt()).isEqualTo(T0);
         assertThat(route.openedAt()).isEmpty();
@@ -72,6 +80,9 @@ class RouteTest {
         assertThat(requested.from()).isEqualTo(new Iata("DXB"));
         assertThat(requested.to()).isEqualTo(new Iata("LHR"));
         assertThat(requested.cost()).isEqualTo(route.openingCost());
+        assertThat(requested.grossCost()).isEqualTo(route.grossCost());
+        assertThat(requested.discountPercent()).isEqualTo(70);
+        assertThat(requested.hubId()).isEqualTo(hub);
         assertThat(requested.requestId()).isEqualTo(debit);
         RoutePaymentRequested payment = (RoutePaymentRequested) events.get(1);
         assertThat(payment.requestId()).isEqualTo(debit);
@@ -84,9 +95,39 @@ class RouteTest {
     void originAndDestinationMustDiffer() {
         AirportRef otherDxb = new AirportRef(new Iata("DXB"), new Coordinates(25, 55));
 
-        assertThatThrownBy(() -> Route.request(RouteId.newId(), player, DXB, otherDxb, PRICING, debit, T0))
+        assertThatThrownBy(() -> Route.request(RouteId.newId(), player, HubId.newId(), DXB, otherDxb, ROUTE_PRICING,
+                0, debit, T0))
                 .isInstanceOf(SameAirportException.class)
                 .hasFieldOrPropertyWithValue("code", "network.same_airport");
+    }
+
+    @Test
+    void theDiscountShrinksWithTheRoutesOpenedAtTheHub() {
+        Route third = Route.request(RouteId.newId(), player, HubId.newId(), DXB, LHR, ROUTE_PRICING, 2, debit, T0);
+
+        assertThat(third.discountPercent()).isEqualTo(51);
+        assertThat(third.openingCost().amount()).isEqualTo(599_700 - 599_700 * 51 / 100);
+    }
+
+    @Test
+    void aRouteNeedsAHubAndTheMinimumDistance() {
+        assertThatThrownBy(() -> Route.request(RouteId.newId(), player, null, DXB, LHR, ROUTE_PRICING, 0, debit, T0))
+                .isInstanceOf(InvariantViolationException.class);
+        assertThatThrownBy(() -> Route.request(RouteId.newId(), player, HubId.newId(), DXB, SHJ, ROUTE_PRICING, 0,
+                debit, T0))
+                .isInstanceOf(TooCloseException.class)
+                .hasFieldOrPropertyWithValue("code", "network.too_close");
+    }
+
+    @Test
+    void openedCarriesTheHub() {
+        HubId hub = HubId.newId();
+        Route route = Route.request(RouteId.newId(), player, hub, DXB, LHR, ROUTE_PRICING, 0, debit, T0);
+        route.pullDomainEvents();
+
+        route.confirmPayment(debit, later);
+
+        assertThat(((RouteOpened) route.pullDomainEvents().get(0)).hubId()).isEqualTo(hub);
     }
 
     // --- confirmPayment ------------------------------------------------------------------------
@@ -279,17 +320,22 @@ class RouteTest {
 
     @Test
     void restoreRecordsNoEventsAndChecksConsistency() {
-        Route route = Route.restore(RouteId.newId(), player, DXB, LHR, 5_479, Money.cash(597_900), debit,
-                RouteStatus.ACTIVE, null, null, T0, later, null, null);
+        // A route from before hubs: no hub, gross = cost, no discount.
+        Route route = Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(597_900),
+                Money.cash(597_900), 0, debit, RouteStatus.ACTIVE, null, null, T0, later, null, null);
         assertThat(route.pullDomainEvents()).isEmpty();
         assertThat(route.status()).isEqualTo(RouteStatus.ACTIVE);
+        assertThat(route.hubId()).isEmpty();
 
-        assertThatThrownBy(() -> Route.restore(RouteId.newId(), player, DXB, LHR, 5_479, Money.cash(1), debit,
-                RouteStatus.CANCELLED, null, null, T0, null, later, null))
+        assertThatThrownBy(() -> Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(1),
+                Money.cash(1), 0, debit, RouteStatus.CANCELLED, null, null, T0, null, later, null))
                 .isInstanceOf(InvariantViolationException.class);
-        assertThatThrownBy(() -> Route.restore(RouteId.newId(), player, DXB, LHR, 5_479, Money.cash(1), debit,
-                RouteStatus.ACTIVE, null, RequestId.newId(), T0, later, null, null))
+        assertThatThrownBy(() -> Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(1),
+                Money.cash(1), 0, debit, RouteStatus.ACTIVE, null, RequestId.newId(), T0, later, null, null))
                 .isInstanceOf(InvariantViolationException.class);
+        assertThatThrownBy(() -> Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(2),
+                Money.cash(1), 0, debit, RouteStatus.ACTIVE, null, null, T0, later, null, null))
+                .isInstanceOf(InvariantViolationException.class); // cost above gross
     }
 
     @Test

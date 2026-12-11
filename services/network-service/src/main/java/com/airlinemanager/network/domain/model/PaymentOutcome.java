@@ -1,6 +1,6 @@
 package com.airlinemanager.network.domain.model;
 
-/** What a wallet answer did to a route. */
+/** What a wallet answer did to a route, a hub or an audit. */
 public enum PaymentOutcome {
     /** {@code PENDING_PAYMENT → ACTIVE}; {@code RouteOpened} recorded. */
     OPENED,

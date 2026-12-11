@@ -34,6 +34,11 @@ model. Section 13 is written for you.
 `AuthController` → `RegisterUserUseCase` → `RegisterUserService` → `UserAccount` →
 `UserAccountPersistenceAdapter` → `OutboxDomainEventPublisher` → `libs/outbox/OutboxRelay`.
 
+For a Kafka consumer (idempotent, with DLT), read `services/player-service`:
+`UserRegisteredListener` → `CreatePlayerForUserAccountService` (inbox via the `ProcessedEvents` port)
+→ `KafkaConsumerConfig`. For an update under a pessimistic lock: `UpdatePlayerProfileService` →
+`PlayerPersistenceAdapter.findByIdForUpdate`.
+
 ## Commands
 
 ```bash

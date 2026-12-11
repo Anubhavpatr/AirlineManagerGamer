@@ -24,7 +24,12 @@ val archunitVersion = "1.3.0"
 // and ":libs" nodes Gradle creates implicitly from nested include() paths: those have no source
 // and no main class, so applying the Boot plugin to them makes ":services:bootJar" fail.
 val libraryModules = listOf(project(":libs:domain-core"), project(":libs:outbox"))
-val serviceModules = listOf(project(":services:gateway-service"), project(":services:auth-service"))
+val serviceModules = listOf(
+    project(":services:gateway-service"),
+    project(":services:auth-service"),
+    project(":services:player-service"),
+    project(":services:wallet-service"),
+)
 
 configure(libraryModules + serviceModules) {
     apply(plugin = "java")

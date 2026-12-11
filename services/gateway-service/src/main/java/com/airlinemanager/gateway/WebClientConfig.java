@@ -5,14 +5,25 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @Configuration
 @EnableConfigurationProperties(GatewayProperties.class)
 public class WebClientConfig {
 
     @Bean
-    public WebClient authServiceWebClient(GatewayProperties properties) {
-        return WebClient.builder()
-                .baseUrl(properties.getAuthServiceUrl())
-                .build();
+    public WebClient downstreamWebClient() {
+        return WebClient.builder().build();
+    }
+
+    /** Path prefix → downstream base URL. Add a line per new service. */
+    @Bean
+    public Map<String, String> gatewayRoutes(GatewayProperties properties) {
+        Map<String, String> routes = new LinkedHashMap<>();
+        routes.put("/api/auth/", properties.getAuthServiceUrl());
+        routes.put("/api/players/", properties.getPlayerServiceUrl());
+        routes.put("/api/wallets/", properties.getWalletServiceUrl());
+        return routes;
     }
 }

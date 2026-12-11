@@ -13,7 +13,8 @@ import java.time.Instant;
 import java.util.Date;
 
 /**
- * HS256 JWT: {@code sub} = userId, {@code preferred_username}, {@code iss}, {@code iat}, {@code exp}.
+ * HS256 JWT (pinned: other services verify with HS256, so the algorithm must not depend on the
+ * secret's length): {@code sub} = userId, {@code preferred_username}, {@code iss}, {@code iat}, {@code exp}.
  * Move to asymmetric keys + JWKS before production (ARCHITECTURE.md section 8).
  */
 public class JwtAccessTokenIssuer implements AccessTokenIssuer {
@@ -39,7 +40,7 @@ public class JwtAccessTokenIssuer implements AccessTokenIssuer {
                 .issuer(issuer)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(ttl)))
-                .signWith(signingKey)
+                .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
     }
 }

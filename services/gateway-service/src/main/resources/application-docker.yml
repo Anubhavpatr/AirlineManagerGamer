@@ -1,3 +1,5 @@
 app:
   routes:
     auth-service-url: http://auth-service:8081
+    player-service-url: http://player-service:8082
+    wallet-service-url: http://wallet-service:8083

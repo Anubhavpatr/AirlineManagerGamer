@@ -1,6 +1,7 @@
 package com.airlinemanager.gateway;
 
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -8,37 +9,58 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
+import java.net.URI;
+import java.util.Map;
+import java.util.Optional;
+
 /**
- * Hand-rolled reverse proxy: forwards /api/auth/** to auth-service.
- * Replaced by routing to additional services as they come online.
+ * Hand-rolled reverse proxy: forwards {@code /api/<prefix>/**} to the owning service. The
+ * downstream status, headers and body are passed through unchanged (a 409 stays a 409).
+ * JWT validation at the gateway comes in phase 4; services validate tokens themselves.
  */
 @RestController
 public class ProxyController {
 
-    private final WebClient authServiceWebClient;
+    private final WebClient webClient;
+    private final Map<String, String> routes;
 
-    public ProxyController(WebClient authServiceWebClient) {
-        this.authServiceWebClient = authServiceWebClient;
+    public ProxyController(WebClient downstreamWebClient, Map<String, String> gatewayRoutes) {
+        this.webClient = downstreamWebClient;
+        this.routes = gatewayRoutes;
     }
 
     @RequestMapping(
-            value = "/api/auth/**",
+            value = {"/api/auth/**", "/api/players/**", "/api/wallets/**"},
             method = {RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE}
     )
-    public Mono<ResponseEntity<byte[]>> proxyToAuthService(ServerHttpRequest request,
-                                                             @RequestBody(required = false) byte[] body) {
-        String downstreamPath = request.getPath().value();
+    public Mono<ResponseEntity<byte[]>> proxy(ServerHttpRequest request, @RequestBody(required = false) byte[] body) {
+        String path = request.getPath().value();
+        Optional<String> baseUrl = routes.entrySet().stream()
+                .filter(route -> path.startsWith(route.getKey()) || path.equals(stripSlash(route.getKey())))
+                .map(Map.Entry::getValue)
+                .findFirst();
+        if (baseUrl.isEmpty()) {
+            return Mono.just(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
+        }
 
-        return authServiceWebClient.method(request.getMethod())
-                .uri(uriBuilder -> uriBuilder.path(downstreamPath)
-                        .queryParams(request.getQueryParams())
-                        .build())
+        URI target = UriComponentsBuilder.fromHttpUrl(baseUrl.get())
+                .path(path)
+                .queryParams(request.getQueryParams())
+                .build(true)
+                .toUri();
+
+        return webClient.method(request.getMethod())
+                .uri(target)
                 .headers(headers -> copyForwardableHeaders(request.getHeaders(), headers))
                 .body(body == null ? Mono.empty() : Mono.just(body), byte[].class)
-                .retrieve()
-                .toEntity(byte[].class);
+                .exchangeToMono(response -> response.toEntity(byte[].class));
+    }
+
+    private static String stripSlash(String prefix) {
+        return prefix.substring(0, prefix.length() - 1);
     }
 
     private void copyForwardableHeaders(HttpHeaders source, HttpHeaders target) {

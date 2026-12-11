@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class GatewayProperties {
 
     private String authServiceUrl = "http://localhost:8081";
+    private String playerServiceUrl = "http://localhost:8082";
+    private String walletServiceUrl = "http://localhost:8083";
 
     public String getAuthServiceUrl() {
         return authServiceUrl;
@@ -13,5 +15,21 @@ public class GatewayProperties {
 
     public void setAuthServiceUrl(String authServiceUrl) {
         this.authServiceUrl = authServiceUrl;
+    }
+
+    public String getPlayerServiceUrl() {
+        return playerServiceUrl;
+    }
+
+    public void setPlayerServiceUrl(String playerServiceUrl) {
+        this.playerServiceUrl = playerServiceUrl;
+    }
+
+    public String getWalletServiceUrl() {
+        return walletServiceUrl;
+    }
+
+    public void setWalletServiceUrl(String walletServiceUrl) {
+        this.walletServiceUrl = walletServiceUrl;
     }
 }

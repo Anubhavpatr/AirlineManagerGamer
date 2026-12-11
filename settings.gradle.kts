@@ -5,3 +5,5 @@ include("libs:outbox")
 
 include("services:gateway-service")
 include("services:auth-service")
+include("services:player-service")
+include("services:wallet-service")

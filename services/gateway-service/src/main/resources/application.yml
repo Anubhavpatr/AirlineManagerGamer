@@ -18,3 +18,5 @@ management:
 app:
   routes:
     auth-service-url: http://localhost:8081
+    player-service-url: http://localhost:8082
+    wallet-service-url: http://localhost:8083

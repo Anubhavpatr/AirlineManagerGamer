@@ -1,0 +1,66 @@
+spring:
+  application:
+    name: player-service
+  main:
+    banner-mode: off
+  jmx:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.default_schema: player
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Own schema per service (ARCHITECTURE.md section 9). The JDBC URL also sets
+    # currentSchema=player so native queries (inbox, advisory locks) hit this schema.
+    schemas: player
+    default-schema: player
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: player-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 2147483647
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
+
+server:
+  port: 8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
+    issuer: airline-manager-auth
+
+outbox:
+  relay:
+    retention: 7d
+    poll-interval: 500ms
+    batch-size: 100
+    send-timeout: 10s
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN

@@ -63,8 +63,8 @@ identity      player             wallet            network         home-view
 | Context | Service | Type | Core aggregates | Publishes | Consumes |
 |---|---|---|---|---|---|
 | Identity & Access | `auth-service` | Generic | `UserAccount` | `UserRegistered` | – |
-| Player | `player-service` | Supporting | `Player` | `PlayerCreated`, `PlayerRankChanged`, `PlayerProfileUpdated` | `UserRegistered` |
-| Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`, `WalletCredited`, `WalletDebited` | `PlayerCreated` |
+| Player | `player-service` | Supporting | `Player` | `PlayerCreated`, `PlayerProfileUpdated`; planned: `PlayerRankChanged` | `UserRegistered` |
+| Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`; phase 5: `WalletCredited`, `WalletDebited`, `WalletDebitRejected` | `PlayerCreated` |
 | World | `world-service` | Supporting | `GameWorld` (clock), `Airport` (reference data) | `GameWorldStarted` | – |
 | Network | `network-service` | Core | `Route` | `RouteOpened`, `RouteClosed` | `PlayerCreated`, `WalletDebited` (saga) |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
@@ -87,7 +87,7 @@ Relationships:
 |---|---|
 | **User account** | Login identity (username, email, password hash). Identity context only. |
 | **Player** | The in-game persona of a user account. Same id as the user account. |
-| **Airline** | The company a player runs. Owned by Player context (name, logo, hub). |
+| **Airline** | The company a player runs. Owned by Player context (name, logo, hub). Planned: needs airports (World) first ([ADR 0002](docs/adr/0002-player-context.md)). |
 | **Rank** | Player level, displayed as stars. |
 | **Wallet** | All balances of one player. |
 | **Currency** | `CASH` ($), `CREDITS` (C coin, premium), `PRESTIGE` (pink jersey icon), `RESEARCH_POINTS` (flask). Rename in one place, `Currency` enum, if the game design uses other names. |
@@ -175,7 +175,9 @@ There is **no** shared "common domain model" across contexts. If two contexts bo
 - Java `record`s, validated in the compact constructor, immutable, no identity.
   Examples: `Username`, `EmailAddress`, `Money(Currency, long minorUnits)`, `IataCode`, `Rank`.
 - Never pass raw `String`/`long` for domain concepts across the application boundary.
-- Money is `long` minor units (or `BigDecimal` with fixed scale). **Never `double`.**
+- Money is `long` minor units (or `BigDecimal` with fixed scale). **Never `double`.** Game
+  currencies have no fractions, so the Wallet context's `Money(Currency, long amount)` counts
+  whole units ([ADR 0003](docs/adr/0003-wallet-context.md)).
 
 ### Domain events
 - Past-tense records implementing `DomainEvent`: `eventId`, `occurredAt`, plus payload.
@@ -340,6 +342,9 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   `player.player.events.v1`, `wallet.wallet.events.v1`, `network.route.events.v1`.
 - One topic per aggregate type; many event types per topic (preserves per-aggregate order).
 - Dead letters: `<topic>.<consumer-group>.dlt`.
+- Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
+- Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
+  (`auto.create.topics.enable=false` in prod).
 
 ### Event catalogue
 
@@ -349,12 +354,12 @@ each new event or version.
 | Event type | Version | Topic | Key | Payload record | Payload fields |
 |---|---|---|---|---|---|
 | `identity.UserRegistered` | 1 | `identity.user.events.v1` | `userId` | `auth-service` `adapter.out.messaging.UserRegisteredPayloadV1` | `userId` (UUID string), `username`, `email` |
+| `player.PlayerCreated` | 1 | `player.player.events.v1` | `playerId` | `player-service` `adapter.out.messaging.PlayerCreatedPayloadV1` | `playerId`, `displayName`, `avatarUrl` (null), `rank` |
+| `player.PlayerProfileUpdated` | 1 | `player.player.events.v1` | `playerId` | `player-service` `adapter.out.messaging.PlayerProfileUpdatedPayloadV1` | `playerId`, `displayName`, `avatarUrl` (null = removed); full new profile, not sent when nothing changed |
+| `wallet.WalletOpened` | 1 | `wallet.wallet.events.v1` | `playerId` | `wallet-service` `adapter.out.messaging.WalletOpenedPayloadV1` | `playerId`, `balances` (currency name → whole units; every currency present) |
 
 `identity.UserRegistered` is also backfilled once by auth-service migration `V3` for user
 accounts created before the outbox existed (`occurredAt` = account creation time).
-- Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
-- Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
-  (`auto.create.topics.enable=false` in prod).
 
 ### Event versioning
 - Additive changes (new optional field) keep the version. Consumers must ignore unknown fields.
@@ -376,11 +381,24 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 - `DefaultErrorHandler` with exponential backoff (e.g. 1 s → 30 s, 5 attempts), then
   `DeadLetterPublishingRecoverer`. Deserialization and validation errors are non-retryable.
 - Consumers must tolerate duplicates and out-of-order delivery across aggregates.
+- The inbox is reached through an application output port (e.g. `ProcessedEvents.markProcessed(eventId)`
+  in player-service, implemented in `adapter.out.messaging` with `ProcessedEventStore`), so the
+  use case does the duplicate check inside its own `@Transactional` method. The listener in
+  `adapter.in.messaging` only parses the envelope into its own payload record (never another
+  service's classes), ignores event types it does not handle, and throws a non-retryable
+  exception for unknown versions or bad shapes.
+
+| Consumer group | Topic | Handles | Dead-letter topic |
+|---|---|---|---|
+| `player-service` | `identity.user.events.v1` | `identity.UserRegistered` v1 → create `Player` | `identity.user.events.v1.player-service.dlt` |
+| `wallet-service` | `player.player.events.v1` | `player.PlayerCreated` v1 → open `Wallet` with starting balances (other player events ignored) | `player.player.events.v1.wallet-service.dlt` |
 
 ---
 
 ## 8. Security
-- `auth-service` issues JWTs (`sub` = userId, `preferred_username`, `iat`, `exp`, `iss`).
+- `auth-service` issues JWTs (`sub` = userId, `preferred_username`, `iat`, `exp`,
+  `iss` = `airline-manager-auth`), signed **HS256** (pinned, not derived from the secret length).
+  Services verify with Spring's OAuth2 resource server (`NimbusJwtDecoder`, HS256, issuer check).
   Move to asymmetric keys (RS256/EdDSA + JWKS endpoint) before production so other services
   can verify without the shared secret.
 - `gateway-service` validates the JWT on every `/api/**` route except `/api/auth/**` and
@@ -398,7 +416,10 @@ accounts created before the outbox existed (`occurredAt` = account creation time
   `NamedParameterJdbcTemplate`, jOOQ, MyBatis or raw JDBC. If a query cannot be written in JPQL
   or the Criteria API, use a native query through the `EntityManager` / `@Query(nativeQuery = true)`
   inside the persistence adapter, and comment why.
-- PostgreSQL 16, **one database (or schema) per service**, migrations with Flyway at
+- PostgreSQL 16, **one schema per service** in the shared database (`auth-service`: `public`;
+  `player-service`: `player`; `wallet-service`: `wallet`). Set `spring.flyway.schemas=<schema>`, `hibernate.default_schema`
+  **and** `currentSchema=<schema>` on the JDBC URL: native queries (inbox, advisory locks) are not
+  schema-qualified, so without it they would hit `public`. Migrations with Flyway at
   `services/<svc>/src/main/resources/db/migration`, `V<n>__<description>.sql`. Flyway owns the
   schema; Hibernate only validates it.
 - Migrations are forward-only and backward-compatible with the previous app version
@@ -508,9 +529,9 @@ When you work in this repository:
 |---|---|---|
 | 0 | `libs/domain-core`, `libs/outbox`, Kafka (KRaft, `apache/kafka:4.4.0`) in docker-compose, this guide | done |
 | 1 | `auth-service` refactored to hexagonal + outbox, publishes `UserRegistered`; ids become UUIDs (migration V2) | done |
-| 2 | `player-service` (Player aggregate, consumes `UserRegistered`) | next |
-| 3 | `wallet-service` (Wallet aggregate, currencies, starting balances) | |
-| 4 | `home-view-service` + gateway JWT validation + React Home page skeleton | |
+| 2 | `player-service` (Player aggregate, consumes `UserRegistered`); Airline and `PlayerRankChanged` deferred ([ADR 0002](docs/adr/0002-player-context.md)) | done |
+| 3 | `wallet-service` (Wallet aggregate, currencies, starting balances); credit/debit use cases and their integration events deferred to the phase 5 saga ([ADR 0003](docs/adr/0003-wallet-context.md)) | done |
+| 4 | `home-view-service` + gateway JWT validation + React Home page skeleton | next |
 | 5 | `world-service` (game clock, airports) and `network-service` (routes, saga with wallet) | |
 | 6 | Fleet, notifications/badges, store, rewards, social | |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

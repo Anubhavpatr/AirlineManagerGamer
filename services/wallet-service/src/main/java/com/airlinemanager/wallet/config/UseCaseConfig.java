@@ -1,0 +1,46 @@
+package com.airlinemanager.wallet.config;
+
+import com.airlinemanager.domaincore.DomainEventPublisher;
+import com.airlinemanager.wallet.application.port.in.GetWalletQuery;
+import com.airlinemanager.wallet.application.port.in.OpenWalletForPlayerUseCase;
+import com.airlinemanager.wallet.application.port.out.ProcessedEvents;
+import com.airlinemanager.wallet.application.port.out.WalletRepository;
+import com.airlinemanager.wallet.application.service.GetWalletService;
+import com.airlinemanager.wallet.application.service.OpenWalletForPlayerService;
+import com.airlinemanager.wallet.domain.model.StartingBalances;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
+
+/** Wires use cases to their ports. Application services carry no Spring stereotypes. */
+@Configuration
+@EnableConfigurationProperties(StartingBalancesProperties.class)
+class UseCaseConfig {
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    /** Fails startup if a currency is missing or negative. */
+    @Bean
+    StartingBalances startingBalances(StartingBalancesProperties properties) {
+        return StartingBalances.of(properties.startingBalances());
+    }
+
+    @Bean
+    OpenWalletForPlayerUseCase openWalletForPlayerUseCase(WalletRepository wallets,
+                                                          ProcessedEvents processedEvents,
+                                                          DomainEventPublisher eventPublisher,
+                                                          StartingBalances startingBalances,
+                                                          Clock clock) {
+        return new OpenWalletForPlayerService(wallets, processedEvents, eventPublisher, startingBalances, clock);
+    }
+
+    @Bean
+    GetWalletQuery getWalletQuery(WalletRepository wallets) {
+        return new GetWalletService(wallets);
+    }
+}

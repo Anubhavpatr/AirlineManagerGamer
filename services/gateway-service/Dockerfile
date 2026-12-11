@@ -4,7 +4,9 @@ COPY . /workspace
 RUN ./gradlew :services:gateway-service:bootJar --no-daemon -x test
 
 FROM eclipse-temurin:21-jre-alpine
+RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=build /workspace/services/gateway-service/build/libs/*.jar app.jar
+USER app
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

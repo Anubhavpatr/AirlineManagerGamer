@@ -25,4 +25,15 @@ question, what was chosen, and why.
 
 ## Integration
 
-(filled in during the merge)
+### Round 2 (phase 5b: network-service, home routes, network UI), verified on `main` at `c8720d2`
+
+| Check | Result |
+|---|---|
+| `./gradlew build` | passed: 362 unit, web-slice and ArchUnit tests, 0 failures |
+| `./gradlew integrationTest` (Docker 29.1) | passed: 46 Testcontainers tests (outbox 8, auth 3, home-view 11, network 7, player 5, wallet 9, world 3), 0 failures |
+| frontend `npm ci && npm test && npm run build` | passed: 17 files, 116 Vitest tests; build 217 kB JS (71 kB gzip) |
+| smoke, `docker compose up --build` | 9/9 passed. User 1: wallet 5,000,000; DXB→LHR (5,497 km, cost 599,700) became `ACTIVE`; cash 5,000,000 → 4,400,300 (exactly the cost); Home listed DXB-LHR; `DELETE` → 204, the route left Home and is `CLOSED`. User 2: SYD→LHR (1,752,000) and AKL→LHR (1,886,400) `ACTIVE`, then SYD→JFK (1,651,400) with 1,361,600 cash → `CANCELLED` `wallet.insufficient_funds`, balance unchanged at 1,361,600. |
+
+Nothing was red, so round 2 needed no `fix:` commits. Housekeeping commit `c8720d2`: README
+(network-service 8086, `/network`), network brief status → implemented (ADR 0008), roadmap row 6 →
+6a in progress.

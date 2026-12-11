@@ -1,13 +1,21 @@
 package com.airlinemanager.network.adapter.out.messaging;
 
 import com.airlinemanager.domaincore.DomainEvent;
+import com.airlinemanager.network.domain.event.AuditPaymentRequested;
+import com.airlinemanager.network.domain.event.AuditRefundRequested;
+import com.airlinemanager.network.domain.event.HubOpened;
+import com.airlinemanager.network.domain.event.HubPaymentRequested;
+import com.airlinemanager.network.domain.event.HubPurchaseCancelled;
+import com.airlinemanager.network.domain.event.HubRefundRequested;
 import com.airlinemanager.network.domain.event.RouteClosed;
 import com.airlinemanager.network.domain.event.RouteOpened;
 import com.airlinemanager.network.domain.event.RouteOpeningCancelled;
 import com.airlinemanager.network.domain.event.RouteOpeningRequested;
 import com.airlinemanager.network.domain.event.RoutePaymentRequested;
 import com.airlinemanager.network.domain.event.RouteRefundRequested;
+import com.airlinemanager.network.domain.model.AuditId;
 import com.airlinemanager.network.domain.model.CancelReason;
+import com.airlinemanager.network.domain.model.HubId;
 import com.airlinemanager.network.domain.model.Money;
 import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.RequestId;
@@ -25,7 +33,7 @@ import static com.airlinemanager.network.domain.Fixtures.LHR;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The frozen integration contract (ADR 0008): event types, topics, keys and payload JSON. */
+/** The frozen integration contract (ADR 0008, ADR 0015): event types, topics, keys and payload JSON. */
 class OutboxDomainEventPublisherTest {
 
     final ObjectMapper mapper = new ObjectMapper();
@@ -34,6 +42,8 @@ class OutboxDomainEventPublisherTest {
     final RouteId routeId = RouteId.newId();
     final PlayerId playerId = new PlayerId(UUID.randomUUID());
     final RequestId requestId = RequestId.newId();
+    final HubId hubId = HubId.newId();
+    final AuditId auditId = AuditId.newId();
 
     OutboxMessage map(DomainEvent event) {
         return OutboxDomainEventPublisher.toOutboxMessage(event);
@@ -55,27 +65,31 @@ class OutboxDomainEventPublisherTest {
 
     @Test
     void routeOpeningRequested() {
-        OutboxMessage m = map(new RouteOpeningRequested(eventId, at, routeId, playerId, DXB.iata(), LHR.iata(),
-                Money.cash(597_900), requestId));
+        OutboxMessage m = map(new RouteOpeningRequested(eventId, at, routeId, playerId, hubId, DXB.iata(), LHR.iata(),
+                Money.cash(179_370), Money.cash(597_900), 70, requestId));
 
         assertRouteEvent(m, "network.RouteOpeningRequested");
         JsonNode p = payload(m);
-        assertThat(p.size()).isEqualTo(6);
+        assertThat(p.size()).isEqualTo(9);
+        assertThat(p.get("hubId").asText()).isEqualTo(hubId.toString());
+        assertThat(p.get("grossCost").asLong()).isEqualTo(597_900);
+        assertThat(p.get("discountPercent").asInt()).isEqualTo(70);
         assertThat(p.get("routeId").asText()).isEqualTo(routeId.toString());
         assertThat(p.get("playerId").asText()).isEqualTo(playerId.toString());
         assertThat(p.get("from").asText()).isEqualTo("DXB");
         assertThat(p.get("to").asText()).isEqualTo("LHR");
-        assertThat(p.get("cost").asLong()).isEqualTo(597_900);
+        assertThat(p.get("cost").asLong()).isEqualTo(179_370);
         assertThat(p.get("requestId").asText()).isEqualTo(requestId.toString());
     }
 
     @Test
     void routeOpened() {
-        OutboxMessage m = map(new RouteOpened(eventId, at, routeId, playerId, DXB, LHR, 5_479));
+        OutboxMessage m = map(new RouteOpened(eventId, at, routeId, playerId, hubId, DXB, LHR, 5_479));
 
         assertRouteEvent(m, "network.RouteOpened");
         JsonNode p = payload(m);
-        assertThat(p.size()).isEqualTo(9);
+        assertThat(p.size()).isEqualTo(10);
+        assertThat(p.get("hubId").asText()).isEqualTo(hubId.toString());
         assertThat(p.get("from").asText()).isEqualTo("DXB");
         assertThat(p.get("to").asText()).isEqualTo("LHR");
         assertThat(p.get("fromLat").asDouble()).isEqualTo(25.2528);
@@ -85,6 +99,14 @@ class OutboxDomainEventPublisherTest {
         assertThat(p.get("distanceKm").asLong()).isEqualTo(5_479);
         assertThat(p.get("routeId").asText()).isEqualTo(routeId.toString());
         assertThat(p.get("playerId").asText()).isEqualTo(playerId.toString());
+    }
+
+    @Test
+    void routeOpenedOfARouteFromBeforeHubsHasANullHubId() {
+        JsonNode p = payload(map(new RouteOpened(eventId, at, routeId, playerId, null, DXB, LHR, 5_479)));
+
+        assertThat(p.has("hubId")).isTrue();
+        assertThat(p.get("hubId").isNull()).isTrue();
     }
 
     @Test
@@ -138,6 +160,83 @@ class OutboxDomainEventPublisherTest {
         assertThat(p.get("requestId").asText()).isEqualTo(refund.toString());
         assertThat(p.get("amount").asLong()).isEqualTo(597_900);
         assertThat(p.get("reason").asText()).isEqualTo("route.refund");
+    }
+
+    // --- hubs (network.hub.events.v1) --------------------------------------------------------------
+
+    void assertHubEvent(OutboxMessage m, String type) {
+        assertThat(m.id()).isEqualTo(eventId);
+        assertThat(m.eventType()).isEqualTo(type);
+        assertThat(m.eventVersion()).isEqualTo(1);
+        assertThat(m.topic()).isEqualTo("network.hub.events.v1");
+        assertThat(m.aggregateType()).isEqualTo("Hub");
+        assertThat(m.aggregateId()).isEqualTo(playerId.toString()); // Kafka key = playerId
+        assertThat(m.occurredAt()).isEqualTo(at);
+    }
+
+    @Test
+    void hubOpened() {
+        OutboxMessage m = map(new HubOpened(eventId, at, hubId, playerId, DXB, 10, true, Money.cash(0)));
+
+        assertHubEvent(m, "network.HubOpened");
+        JsonNode p = payload(m);
+        assertThat(p.size()).isEqualTo(8);
+        assertThat(p.get("hubId").asText()).isEqualTo(hubId.toString());
+        assertThat(p.get("playerId").asText()).isEqualTo(playerId.toString());
+        assertThat(p.get("iata").asText()).isEqualTo("DXB");
+        assertThat(p.get("latitude").asDouble()).isEqualTo(25.2528);
+        assertThat(p.get("longitude").asDouble()).isEqualTo(55.3644);
+        assertThat(p.get("runwayCategory").asInt()).isEqualTo(10);
+        assertThat(p.get("free").asBoolean()).isTrue();
+        assertThat(p.get("price").asLong()).isZero();
+    }
+
+    @Test
+    void hubPurchaseCancelled() {
+        OutboxMessage m = map(new HubPurchaseCancelled(eventId, at, hubId, playerId, LHR.iata(), CancelReason.TIMEOUT));
+
+        assertHubEvent(m, "network.HubPurchaseCancelled");
+        JsonNode p = payload(m);
+        assertThat(p.size()).isEqualTo(4);
+        assertThat(p.get("hubId").asText()).isEqualTo(hubId.toString());
+        assertThat(p.get("playerId").asText()).isEqualTo(playerId.toString());
+        assertThat(p.get("iata").asText()).isEqualTo("LHR");
+        assertThat(p.get("reason").asText()).isEqualTo("network.payment_timeout");
+    }
+
+    // --- wallet requests of hubs and audits -------------------------------------------------------
+
+    void assertWalletCommand(OutboxMessage m, String type, RequestId request, long amount, String reason) {
+        assertThat(m.eventType()).isEqualTo(type);
+        assertThat(m.eventVersion()).isEqualTo(1);
+        assertThat(m.topic()).isEqualTo("wallet.wallet.commands.v1");
+        assertThat(m.aggregateType()).isEqualTo("Wallet");
+        assertThat(m.aggregateId()).isEqualTo(playerId.toString());
+        JsonNode p = payload(m);
+        assertThat(p.size()).isEqualTo(5);
+        assertThat(p.get("requestId").asText()).isEqualTo(request.toString());
+        assertThat(p.get("playerId").asText()).isEqualTo(playerId.toString());
+        assertThat(p.get("currency").asText()).isEqualTo("CASH");
+        assertThat(p.get("amount").asLong()).isEqualTo(amount);
+        assertThat(p.get("reason").asText()).isEqualTo(reason);
+    }
+
+    @Test
+    void hubPurchaseAndRefundAreWalletCommands() {
+        assertWalletCommand(map(new HubPaymentRequested(eventId, at, hubId, playerId, requestId, Money.cash(1_350_000))),
+                "wallet.DebitRequested", requestId, 1_350_000, "hub.purchase");
+        RequestId refund = RequestId.newId();
+        assertWalletCommand(map(new HubRefundRequested(eventId, at, hubId, playerId, refund, Money.cash(1_350_000))),
+                "wallet.CreditRequested", refund, 1_350_000, "hub.refund");
+    }
+
+    @Test
+    void auditFeeAndRefundAreWalletCommands() {
+        assertWalletCommand(map(new AuditPaymentRequested(eventId, at, auditId, playerId, requestId, Money.cash(50_000))),
+                "wallet.DebitRequested", requestId, 50_000, "route.audit");
+        RequestId refund = RequestId.newId();
+        assertWalletCommand(map(new AuditRefundRequested(eventId, at, auditId, playerId, refund, Money.cash(50_000))),
+                "wallet.CreditRequested", refund, 50_000, "audit.refund");
     }
 
     @Test

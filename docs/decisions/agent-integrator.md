@@ -1,4 +1,4 @@
-# Decisions log: Agent 4 (integrator, phase 5b merge and phase 6 research)
+# Decisions log: Agent 4 (integrator: 5b close, 6a merge, phase 7 research)
 
 The project owner pre-approved every option marked "(Recommended)". Each decision lists the
 question, what was chosen, and why.
@@ -14,6 +14,14 @@ question, what was chosen, and why.
 | R5 | Home contract | Additive `fleet` object, amending section 6 through ADR 0011 (Recommended) | The Fleet button needs a count. The field is additive, so v1 stays. |
 | R6 | ADR number for fleet | 0011 | 0008–0010 were taken by the 5b agents. |
 | R7 | Sources | Both sources were fetched and summarised in our own words. Unread pages are listed in the brief. | As the task required. |
+| R8 | Who owns demand, fares and revenue? | A new **Operations** context (`operations-service`, 8088) with `RouteMarket` and `DailyResult`, fed by network and fleet events (Recommended) | If Network owned it, Network would depend on Fleet's supply. If Fleet owned it, Fleet would need a route-level aggregate. A third context keeps both unchanged except for additive fields. |
+| R9 | Where airport market size comes from | Stored `market_size` column in World (`V3`), and Network snapshots it onto `RouteOpened` (Recommended) | No existing field predicts traffic. The settlement job has no player token, so the values must arrive on events (the ADR 0011 lesson). |
+| R10 | Demand model | A weekly rate per class, linear in fare, peaking revenue at the reference fare. Never stored or ticked (Recommended) | Derived like the game clock and wear, and it makes the "ideal price" exact and testable. |
+| R11 | How revenue reaches the wallet | One net request per player per game day: `CreditRequested` `flight.revenue` or `DebitRequested` `flight.loss`. Deterministic `requestId`. An unpaid loss is carried forward (Recommended) | One request per game day, not one per flight. Idempotent on recompute, and the balance never goes negative. |
+| R12 | Oversupply penalty | It emerges from the formulas: passengers are shared by seats, and costs are paid per seat flown (Recommended) | No special case to test or explain. The simulation endpoint shows the effect. |
+| R13 | How Operations learns the seats on a route | Additive supply fields on `fleet.AircraftAssigned` (Recommended) | The cabin is frozen while assigned (ADR 0011), so no new event type is needed. |
+| R14 | Phase 7 split | 1 operations-service / 2 upstream additive changes + home-view / 3 frontend (Recommended) | Same shape as 5b and 6a, and each agent owns separate files. |
+| R15 | Sources for phase 7 | LevelWinner and help.airlines-manager.com (3 categories, 12 articles). Nothing failed. The list is in the brief (Recommended) | As the task required. Summarised in our own words, with our own numbers. |
 
 ## Integration
 

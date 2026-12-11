@@ -1,0 +1,199 @@
+package com.airlinemanager.fleet.adapter.out.persistence;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import org.springframework.data.domain.Persistable;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * JPA mapping of {@code aircraft} with its money requests (cascade, one repository per aggregate).
+ * No {@code @Version}: locking is pessimistic (ADR 0001).
+ */
+@Entity
+@Table(name = "aircraft")
+class AircraftJpaEntity implements Persistable<UUID> {
+
+    @Id
+    @Column(name = "aircraft_id")
+    private UUID aircraftId;
+
+    @Column(name = "player_id", nullable = false, updatable = false)
+    private UUID playerId;
+
+    @Column(name = "model_id", nullable = false, length = 10, updatable = false)
+    private String modelId;
+
+    @Column(name = "model_name", nullable = false, length = 100, updatable = false)
+    private String modelName;
+
+    @Column(name = "range_km", nullable = false, updatable = false)
+    private int rangeKm;
+
+    @Column(name = "cruise_kmh", nullable = false, updatable = false)
+    private int cruiseKmh;
+
+    @Column(name = "category", nullable = false, updatable = false)
+    private short category;
+
+    @Column(name = "cabin_units", nullable = false, updatable = false)
+    private int cabinUnits;
+
+    @Column(name = "max_business", nullable = false, updatable = false)
+    private int maxBusiness;
+
+    @Column(name = "max_first", nullable = false, updatable = false)
+    private int maxFirst;
+
+    @Column(name = "registration", nullable = false, length = 7, updatable = false)
+    private String registration;
+
+    @Column(name = "price", nullable = false, updatable = false)
+    private long price;
+
+    @Column(name = "economy_seats", nullable = false)
+    private int economySeats;
+
+    @Column(name = "business_seats", nullable = false)
+    private int businessSeats;
+
+    @Column(name = "first_seats", nullable = false)
+    private int firstSeats;
+
+    @Column(name = "status", nullable = false, length = 20)
+    private String status;
+
+    @Column(name = "cancel_reason", length = 100)
+    private String cancelReason;
+
+    @Column(name = "route_id")
+    private UUID routeId;
+
+    @Column(name = "weekly_rotations")
+    private Integer weeklyRotations;
+
+    @Column(name = "round_trip_minutes")
+    private Long roundTripMinutes;
+
+    @Column(name = "banked_flown_minutes", nullable = false)
+    private long bankedFlownMinutes;
+
+    @Column(name = "segment_started_at", nullable = false)
+    private Instant segmentStartedAt;
+
+    @Column(name = "age_started_at", nullable = false)
+    private Instant ageStartedAt;
+
+    @Column(name = "last_check_at")
+    private Instant lastCheckAt;
+
+    @Column(name = "ordered_at", nullable = false, updatable = false)
+    private Instant orderedAt;
+
+    @Column(name = "delivered_at")
+    private Instant deliveredAt;
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JoinColumn(name = "aircraft_id", nullable = false, updatable = false)
+    @OrderBy("requestedAt ASC")
+    private List<MoneyRequestJpaEntity> requests = new ArrayList<>();
+
+    /** Id is assigned by the domain, so tell Spring Data when to persist instead of merge. */
+    @Transient
+    private boolean isNew;
+
+    protected AircraftJpaEntity() {
+    }
+
+    static AircraftJpaEntity newRow(UUID aircraftId, UUID playerId, String modelId, String modelName, int rangeKm,
+                                    int cruiseKmh, short category, int cabinUnits, int maxBusiness, int maxFirst,
+                                    String registration, long price, Instant orderedAt) {
+        AircraftJpaEntity e = new AircraftJpaEntity();
+        e.aircraftId = aircraftId;
+        e.playerId = playerId;
+        e.modelId = modelId;
+        e.modelName = modelName;
+        e.rangeKm = rangeKm;
+        e.cruiseKmh = cruiseKmh;
+        e.category = category;
+        e.cabinUnits = cabinUnits;
+        e.maxBusiness = maxBusiness;
+        e.maxFirst = maxFirst;
+        e.registration = registration;
+        e.price = price;
+        e.orderedAt = orderedAt;
+        e.isNew = true;
+        return e;
+    }
+
+    /** The fields that change over an aircraft's life. */
+    void apply(int economySeats, int businessSeats, int firstSeats, String status, String cancelReason, UUID routeId,
+               Integer weeklyRotations, Long roundTripMinutes, long bankedFlownMinutes, Instant segmentStartedAt,
+               Instant ageStartedAt, Instant lastCheckAt, Instant deliveredAt) {
+        this.economySeats = economySeats;
+        this.businessSeats = businessSeats;
+        this.firstSeats = firstSeats;
+        this.status = status;
+        this.cancelReason = cancelReason;
+        this.routeId = routeId;
+        this.weeklyRotations = weeklyRotations;
+        this.roundTripMinutes = roundTripMinutes;
+        this.bankedFlownMinutes = bankedFlownMinutes;
+        this.segmentStartedAt = segmentStartedAt;
+        this.ageStartedAt = ageStartedAt;
+        this.lastCheckAt = lastCheckAt;
+        this.deliveredAt = deliveredAt;
+    }
+
+    @PostLoad
+    @PostPersist
+    void markNotNew() {
+        this.isNew = false;
+    }
+
+    @Override
+    public UUID getId() { return aircraftId; }
+
+    @Override
+    public boolean isNew() { return isNew; }
+
+    UUID getPlayerId() { return playerId; }
+    String getModelId() { return modelId; }
+    String getModelName() { return modelName; }
+    int getRangeKm() { return rangeKm; }
+    int getCruiseKmh() { return cruiseKmh; }
+    short getCategory() { return category; }
+    int getCabinUnits() { return cabinUnits; }
+    int getMaxBusiness() { return maxBusiness; }
+    int getMaxFirst() { return maxFirst; }
+    String getRegistration() { return registration; }
+    long getPrice() { return price; }
+    int getEconomySeats() { return economySeats; }
+    int getBusinessSeats() { return businessSeats; }
+    int getFirstSeats() { return firstSeats; }
+    String getStatus() { return status; }
+    String getCancelReason() { return cancelReason; }
+    UUID getRouteId() { return routeId; }
+    Integer getWeeklyRotations() { return weeklyRotations; }
+    Long getRoundTripMinutes() { return roundTripMinutes; }
+    long getBankedFlownMinutes() { return bankedFlownMinutes; }
+    Instant getSegmentStartedAt() { return segmentStartedAt; }
+    Instant getAgeStartedAt() { return ageStartedAt; }
+    Instant getLastCheckAt() { return lastCheckAt; }
+    Instant getOrderedAt() { return orderedAt; }
+    Instant getDeliveredAt() { return deliveredAt; }
+    List<MoneyRequestJpaEntity> getRequests() { return requests; }
+}

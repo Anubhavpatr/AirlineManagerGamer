@@ -11,6 +11,7 @@ public class GatewayProperties {
     private String homeViewServiceUrl = "http://localhost:8084";
     private String worldServiceUrl = "http://localhost:8085";
     private String networkServiceUrl = "http://localhost:8086";
+    private String fleetServiceUrl = "http://localhost:8087";
 
     public String getAuthServiceUrl() {
         return authServiceUrl;
@@ -58,5 +59,13 @@ public class GatewayProperties {
 
     public void setNetworkServiceUrl(String networkServiceUrl) {
         this.networkServiceUrl = networkServiceUrl;
+    }
+
+    public String getFleetServiceUrl() {
+        return fleetServiceUrl;
+    }
+
+    public void setFleetServiceUrl(String fleetServiceUrl) {
+        this.fleetServiceUrl = fleetServiceUrl;
     }
 }

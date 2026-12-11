@@ -23,6 +23,7 @@ app:
     home-view-service-url: http://localhost:8084
     world-service-url: http://localhost:8085
     network-service-url: http://localhost:8086
+    fleet-service-url: http://localhost:8087
   jwt:
     secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
     issuer: airline-manager-auth

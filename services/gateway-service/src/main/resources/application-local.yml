@@ -6,3 +6,4 @@ app:
     home-view-service-url: http://localhost:8084
     world-service-url: http://localhost:8085
     network-service-url: http://localhost:8086
+    fleet-service-url: http://localhost:8087

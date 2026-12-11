@@ -6,3 +6,4 @@ app:
     home-view-service-url: http://home-view-service:8084
     world-service-url: http://world-service:8085
     network-service-url: http://network-service:8086
+    fleet-service-url: http://fleet-service:8087

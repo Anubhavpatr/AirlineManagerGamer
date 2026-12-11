@@ -1,0 +1,275 @@
+package com.airlinemanager.fleet.application;
+
+import com.airlinemanager.domaincore.DomainEvent;
+import com.airlinemanager.domaincore.DomainEventPublisher;
+import com.airlinemanager.fleet.application.port.out.AircraftModelCatalogue;
+import com.airlinemanager.fleet.application.port.out.AircraftRepository;
+import com.airlinemanager.fleet.application.port.out.GameClockRepository;
+import com.airlinemanager.fleet.application.port.out.ProcessedEvents;
+import com.airlinemanager.fleet.application.port.out.RouteReplica;
+import com.airlinemanager.fleet.application.port.out.RunwayCategories;
+import com.airlinemanager.fleet.domain.exception.AirportsUnavailableException;
+import com.airlinemanager.fleet.domain.model.Aircraft;
+import com.airlinemanager.fleet.domain.model.AircraftId;
+import com.airlinemanager.fleet.domain.model.AircraftModel;
+import com.airlinemanager.fleet.domain.model.AircraftModelId;
+import com.airlinemanager.fleet.domain.model.GameClock;
+import com.airlinemanager.fleet.domain.model.Iata;
+import com.airlinemanager.fleet.domain.model.MoneyRequest;
+import com.airlinemanager.fleet.domain.model.OwnedRoute;
+import com.airlinemanager.fleet.domain.model.PlayerId;
+import com.airlinemanager.fleet.domain.model.Registration;
+import com.airlinemanager.fleet.domain.model.RequestId;
+import com.airlinemanager.fleet.domain.model.RouteId;
+import com.airlinemanager.fleet.domain.model.RunwayCategory;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/** In-memory implementations of the output ports, for application tests without Spring. */
+public final class InMemoryFakes {
+
+    private InMemoryFakes() {
+    }
+
+    /** Stores restored copies, like the real adapter, so a test never shares an instance with the service. */
+    public static class InMemoryAircraftRepository implements AircraftRepository {
+        private final Map<AircraftId, Aircraft> aircraft = new LinkedHashMap<>();
+        public final List<String> locks = new ArrayList<>();
+
+        @Override
+        public void lockRegistrations(PlayerId playerId) {
+            locks.add("registrations:" + playerId);
+        }
+
+        @Override
+        public boolean registrationExists(PlayerId playerId, Registration registration) {
+            return aircraft.values().stream().anyMatch(a -> a.isOwnedBy(playerId)
+                    && a.registration().equals(registration));
+        }
+
+        @Override
+        public Optional<Aircraft> findById(AircraftId id) {
+            return Optional.ofNullable(aircraft.get(id)).map(InMemoryAircraftRepository::copy);
+        }
+
+        @Override
+        public Optional<Aircraft> findByIdForUpdate(AircraftId id) {
+            locks.add("update:" + id);
+            return findById(id);
+        }
+
+        @Override
+        public Optional<Aircraft> findByRequestIdForUpdate(RequestId requestId) {
+            locks.add("request:" + requestId);
+            return aircraft.values().stream().filter(a -> a.hasRequest(requestId)).findFirst()
+                    .map(InMemoryAircraftRepository::copy);
+        }
+
+        @Override
+        public List<Aircraft> findByPlayer(PlayerId playerId) {
+            return aircraft.values().stream().filter(a -> a.isOwnedBy(playerId))
+                    .sorted(Comparator.comparing(Aircraft::orderedAt).reversed())
+                    .map(InMemoryAircraftRepository::copy).toList();
+        }
+
+        @Override
+        public List<AircraftId> findWithPendingRequestAtOrBefore(Instant cutoff, int limit) {
+            return aircraft.values().stream()
+                    .filter(a -> a.pendingRequest().filter(r -> !r.requestedAt().isAfter(cutoff)).isPresent())
+                    .limit(limit).map(Aircraft::id).toList();
+        }
+
+        @Override
+        public List<AircraftId> findAssignedTo(RouteId routeId) {
+            return aircraft.values().stream()
+                    .filter(a -> a.assignment().filter(x -> x.routeId().equals(routeId)).isPresent())
+                    .map(Aircraft::id).toList();
+        }
+
+        @Override
+        public List<AircraftId> findAssigned(AircraftId after, int limit) {
+            return aircraft.values().stream().filter(a -> a.assignment().isPresent()).map(Aircraft::id)
+                    .sorted(Comparator.comparing(AircraftId::value))
+                    .filter(id -> after == null || id.value().compareTo(after.value()) > 0)
+                    .limit(limit).toList();
+        }
+
+        @Override
+        public Aircraft save(Aircraft a) {
+            aircraft.put(a.id(), copy(a));
+            return a;
+        }
+
+        public Aircraft get(AircraftId id) {
+            return copy(aircraft.get(id));
+        }
+
+        public int size() {
+            return aircraft.size();
+        }
+
+        public static Aircraft copy(Aircraft a) {
+            return Aircraft.restore(a.id(), a.playerId(), a.model(), a.registration(), a.price(), a.cabin(),
+                    a.status(), a.assignment().orElse(null), a.wear(), List.<MoneyRequest>copyOf(a.requests()),
+                    a.cancelReason().orElse(null), a.orderedAt(), a.deliveredAt().orElse(null));
+        }
+    }
+
+    public static class InMemoryModelCatalogue implements AircraftModelCatalogue {
+        private final Map<AircraftModelId, AircraftModel> models = new LinkedHashMap<>();
+
+        public InMemoryModelCatalogue(AircraftModel... all) {
+            for (AircraftModel m : all) {
+                models.put(m.id(), m);
+            }
+        }
+
+        @Override
+        public List<AircraftModel> findAll() {
+            return models.values().stream().sorted(Comparator.comparing(m -> m.price().amount())).toList();
+        }
+
+        @Override
+        public Optional<AircraftModel> findById(AircraftModelId id) {
+            return Optional.ofNullable(models.get(id));
+        }
+    }
+
+    public static class InMemoryRouteReplica implements RouteReplica {
+        public final Map<RouteId, OwnedRoute> routes = new LinkedHashMap<>();
+        public final List<String> locks = new ArrayList<>();
+
+        @Override
+        public Optional<OwnedRoute> findById(RouteId id) {
+            return Optional.ofNullable(routes.get(id));
+        }
+
+        @Override
+        public Optional<OwnedRoute> findByIdForShare(RouteId id) {
+            locks.add("share:" + id);
+            return findById(id);
+        }
+
+        @Override
+        public Optional<OwnedRoute> findByIdForUpdate(RouteId id) {
+            locks.add("update:" + id);
+            return findById(id);
+        }
+
+        @Override
+        public void save(OwnedRoute route) {
+            routes.put(route.id(), route);
+        }
+    }
+
+    public static class FakeRunwayCategories implements RunwayCategories {
+        public final Map<Iata, RunwayCategory> categories = new LinkedHashMap<>();
+        public final List<Iata> lookups = new ArrayList<>();
+        public boolean unavailable;
+
+        public FakeRunwayCategories with(String iata, int category) {
+            categories.put(new Iata(iata), new RunwayCategory(category));
+            return this;
+        }
+
+        @Override
+        public Optional<RunwayCategory> categoryOf(Iata iata) {
+            lookups.add(iata);
+            if (unavailable) {
+                throw new AirportsUnavailableException("world-service is down");
+            }
+            return Optional.ofNullable(categories.get(iata));
+        }
+    }
+
+    public static class InMemoryGameClockRepository implements GameClockRepository {
+        public GameClock clock;
+        public int locks;
+
+        public InMemoryGameClockRepository(GameClock clock) {
+            this.clock = clock;
+        }
+
+        @Override
+        public Optional<GameClock> find() {
+            return Optional.ofNullable(clock);
+        }
+
+        @Override
+        public void lockForProjection() {
+            locks++;
+        }
+
+        @Override
+        public void save(GameClock clock) {
+            this.clock = clock;
+        }
+    }
+
+    public static class InMemoryProcessedEvents implements ProcessedEvents {
+        public final Set<UUID> processed = new HashSet<>();
+
+        @Override
+        public boolean markProcessed(UUID eventId) {
+            return processed.add(eventId);
+        }
+    }
+
+    public static class RecordingEventPublisher implements DomainEventPublisher {
+        public final List<DomainEvent> published = new ArrayList<>();
+
+        @Override
+        public void publish(List<? extends DomainEvent> events) {
+            published.addAll(events);
+        }
+
+        public <T extends DomainEvent> List<T> ofType(Class<T> type) {
+            return published.stream().filter(type::isInstance).map(type::cast).toList();
+        }
+
+        public List<String> types() {
+            return published.stream().map(e -> e.getClass().getSimpleName()).toList();
+        }
+    }
+
+    /** A clock the test moves by hand. */
+    public static class MutableClock extends Clock {
+        private Instant now;
+
+        public MutableClock(Instant start) {
+            this.now = start;
+        }
+
+        public void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+}

@@ -52,6 +52,9 @@ public final class Airport {
     public Coordinates location() { return location; }
     public int runwayMeters() { return runwayMeters; }
 
+    /** Derived from {@link #runwayMeters()}; see {@link RunwayCategory}. */
+    public RunwayCategory runwayCategory() { return RunwayCategory.forRunwayMeters(runwayMeters); }
+
     @Override
     public boolean equals(Object o) {
         return o instanceof Airport other && iata.equals(other.iata);

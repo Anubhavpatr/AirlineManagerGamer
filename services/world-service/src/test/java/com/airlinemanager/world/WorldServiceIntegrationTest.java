@@ -171,6 +171,7 @@ class WorldServiceIntegrationTest {
         assertThat(dxb.get("name").asText()).isEqualTo("Dubai International Airport");
         assertThat(dxb.get("countryCode").asText()).isEqualTo("AE");
         assertThat(dxb.get("runwayMeters").asInt()).isPositive();
+        assertThat(dxb.get("runwayCategory").asInt()).isBetween(1, 10);
 
         ResponseEntity<JsonNode> missing = get("/api/world/airports/XXX");
         assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);

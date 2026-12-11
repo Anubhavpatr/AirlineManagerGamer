@@ -255,22 +255,31 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 
 ```
 src/
-├── app/                 # App shell + auth guard, global styles
+├── main.tsx             # BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, * → /), global styles
 ├── shared/
 │   ├── api/httpClient.ts     # fetch wrapper, attaches JWT, maps ProblemDetail → ApiError
 │   ├── auth/session.ts       # token in sessionStorage
-│   └── ui/                   # generic components (Badge, IconButton, Counter)
+│   ├── routing/paths.ts      # every client-side path
+│   ├── lib/                  # format, initials
+│   └── ui/                   # generic components (Badge, IconButton, Counter, RankStars)
 └── features/
     ├── auth/                 # login/register
-    └── home/
-        ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract
-        ├── model/useHomeDashboard.ts   # retries briefly while home.not_ready / partial
-        ├── ui/HomePage.tsx        # layout only: same for every account
-        ├── ui/PlayerBadge.tsx
-        ├── ui/CurrencyBar.tsx
-        ├── ui/GameClock.tsx       # ticks locally from gameTime.now × speed
-        ├── ui/RouteGlobe.tsx
-        └── ui/ActionDock.tsx      # duty free, lottery, fleet, hangar, HQ, news, chat
+    ├── home/
+    │   ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract
+    │   ├── model/useHomeDashboard.ts   # retries briefly while home.not_ready / partial
+    │   ├── model/recentProfile.ts # optimistic overlay of a just-saved profile
+    │   ├── ui/HomePage.tsx        # layout only: same for every account
+    │   ├── ui/PlayerBadge.tsx     # links to /profile
+    │   ├── ui/CurrencyBar.tsx
+    │   ├── ui/GameClock.tsx       # ticks locally from gameTime.now × speed
+    │   ├── ui/RouteGlobe.tsx
+    │   └── ui/ActionDock.tsx      # duty free, lottery, fleet, hangar, HQ, news, chat
+    └── profile/
+        ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
+        ├── model/profileRules.ts  # client copy of DisplayName / AvatarUrl rules
+        ├── model/useProfile.ts    # load (retry on player.not_found) and save
+        └── ui/ProfilePage.tsx     # form, avatar preview, read-only rank stars
 ```
 
 Rules: widgets receive props, never fetch. Only `features/*/api` talks HTTP. Types for API

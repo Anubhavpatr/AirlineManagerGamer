@@ -1,3 +1,4 @@
+import { RecentProfile, withRecentProfile } from "../model/recentProfile";
 import { useHomeDashboard } from "../model/useHomeDashboard";
 import { ActionDock } from "./ActionDock";
 import { CurrencyBar } from "./CurrencyBar";
@@ -7,10 +8,12 @@ import { RouteGlobe } from "./RouteGlobe";
 
 interface Props {
   onLogout: () => void;
+  /** A profile saved moments ago, shown until the read model catches up. */
+  recentProfile?: RecentProfile | null;
 }
 
 /** Layout only: identical for every account, only the data differs. */
-export function HomePage({ onLogout }: Props) {
+export function HomePage({ onLogout, recentProfile = null }: Props) {
   const home = useHomeDashboard();
 
   if (home.status === "loading") {
@@ -33,7 +36,7 @@ export function HomePage({ onLogout }: Props) {
     );
   }
 
-  const { dashboard } = home;
+  const dashboard = withRecentProfile(home.dashboard, recentProfile);
   return (
     <main className="home">
       <header className="home__top">

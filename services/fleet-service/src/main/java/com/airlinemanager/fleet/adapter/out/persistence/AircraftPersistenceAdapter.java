@@ -1,0 +1,191 @@
+package com.airlinemanager.fleet.adapter.out.persistence;
+
+import com.airlinemanager.fleet.application.port.out.AircraftRepository;
+import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
+import com.airlinemanager.fleet.domain.model.Aircraft;
+import com.airlinemanager.fleet.domain.model.AircraftId;
+import com.airlinemanager.fleet.domain.model.AircraftModelId;
+import com.airlinemanager.fleet.domain.model.AircraftStatus;
+import com.airlinemanager.fleet.domain.model.Assignment;
+import com.airlinemanager.fleet.domain.model.CabinLayout;
+import com.airlinemanager.fleet.domain.model.CancelReason;
+import com.airlinemanager.fleet.domain.model.ModelSnapshot;
+import com.airlinemanager.fleet.domain.model.Money;
+import com.airlinemanager.fleet.domain.model.MoneyRequest;
+import com.airlinemanager.fleet.domain.model.PlayerId;
+import com.airlinemanager.fleet.domain.model.Registration;
+import com.airlinemanager.fleet.domain.model.RequestId;
+import com.airlinemanager.fleet.domain.model.RequestPurpose;
+import com.airlinemanager.fleet.domain.model.RequestState;
+import com.airlinemanager.fleet.domain.model.RoundTrip;
+import com.airlinemanager.fleet.domain.model.RouteId;
+import com.airlinemanager.fleet.domain.model.RunwayCategory;
+import com.airlinemanager.fleet.domain.model.WearState;
+import com.airlinemanager.outbox.AdvisoryLocks;
+import jakarta.persistence.EntityManager;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Component
+class AircraftPersistenceAdapter implements AircraftRepository {
+
+    static final String REGISTRATION_LOCK_NAMESPACE = "fleet.registration";
+    static final String PENDING_REQUEST_INDEX = "ux_money_request_pending";
+
+    private final AircraftSpringDataRepository repository;
+    private final EntityManager entityManager;
+
+    AircraftPersistenceAdapter(AircraftSpringDataRepository repository, EntityManager entityManager) {
+        this.repository = repository;
+        this.entityManager = entityManager;
+    }
+
+    @Override
+    public void lockRegistrations(PlayerId playerId) {
+        AdvisoryLocks.lockForTransaction(entityManager, AdvisoryLocks.key(REGISTRATION_LOCK_NAMESPACE, playerId.toString()));
+    }
+
+    @Override
+    public boolean registrationExists(PlayerId playerId, Registration registration) {
+        return repository.existsByPlayerIdAndRegistration(playerId.value(), registration.value());
+    }
+
+    @Override
+    public Optional<Aircraft> findById(AircraftId id) {
+        return repository.findById(id.value()).map(AircraftPersistenceAdapter::toDomain);
+    }
+
+    @Override
+    public Optional<Aircraft> findByIdForUpdate(AircraftId id) {
+        return repository.findByIdForUpdate(id.value()).map(AircraftPersistenceAdapter::toDomain);
+    }
+
+    @Override
+    public Optional<Aircraft> findByRequestIdForUpdate(RequestId requestId) {
+        return repository.findIdByRequestId(requestId.value())
+                .flatMap(repository::findByIdForUpdate)
+                .map(AircraftPersistenceAdapter::toDomain);
+    }
+
+    @Override
+    public List<Aircraft> findByPlayer(PlayerId playerId) {
+        return repository.findByPlayerIdOrderByOrderedAtDescAircraftIdAsc(playerId.value()).stream()
+                .map(AircraftPersistenceAdapter::toDomain).toList();
+    }
+
+    @Override
+    public List<AircraftId> findWithPendingRequestAtOrBefore(Instant cutoff, int limit) {
+        return repository.findIdsWithPendingRequestAtOrBefore(cutoff, PageRequest.of(0, limit)).stream()
+                .map(AircraftId::new).toList();
+    }
+
+    @Override
+    public List<AircraftId> findAssignedTo(RouteId routeId) {
+        return repository.findIdsByRouteId(routeId.value()).stream().map(AircraftId::new).toList();
+    }
+
+    @Override
+    public List<AircraftId> findAssigned(AircraftId after, int limit) {
+        PageRequest page = PageRequest.of(0, limit);
+        List<UUID> ids = after == null ? repository.findAssignedIds(page)
+                : repository.findAssignedIdsAfter(after.value(), page);
+        return ids.stream().map(AircraftId::new).toList();
+    }
+
+    /**
+     * Updates the managed row when the aircraft was loaded in this transaction (no extra query);
+     * otherwise inserts a new row. Money requests are matched by id: new ones are added, known ones
+     * updated (none is ever removed). Flushes so a unique-index violation surfaces here.
+     */
+    @Override
+    public Aircraft save(Aircraft aircraft) {
+        AircraftJpaEntity entity = repository.findById(aircraft.id().value()).orElseGet(() -> newRow(aircraft));
+        CabinLayout cabin = aircraft.cabin();
+        Optional<Assignment> assignment = aircraft.assignment();
+        WearState wear = aircraft.wear();
+        entity.apply(cabin.economy(), cabin.business(), cabin.first(), aircraft.status().name(),
+                aircraft.cancelReason().map(CancelReason::code).orElse(null),
+                assignment.map(a -> a.routeId().value()).orElse(null),
+                assignment.map(Assignment::weeklyRotations).orElse(null),
+                assignment.map(a -> a.roundTrip().minutes()).orElse(null),
+                wear.bankedFlownMinutes(), wear.segmentStartedAt(), wear.ageStartedAt(), wear.lastCheckAt(),
+                aircraft.deliveredAt().orElse(null));
+        syncRequests(entity, aircraft.requests());
+        try {
+            return toDomain(repository.saveAndFlush(entity));
+        } catch (DataIntegrityViolationException e) {
+            if (mentions(e, PENDING_REQUEST_INDEX)) {
+                throw new PaymentPendingException("Aircraft " + aircraft.registration() + " already waits for a payment");
+            }
+            throw e;
+        }
+    }
+
+    private static void syncRequests(AircraftJpaEntity entity, List<MoneyRequest> requests) {
+        for (MoneyRequest r : requests) {
+            MoneyRequestJpaEntity row = entity.getRequests().stream()
+                    .filter(existing -> existing.getRequestId().equals(r.requestId().value()))
+                    .findFirst()
+                    .orElseGet(() -> {
+                        MoneyRequestJpaEntity created = MoneyRequestJpaEntity.newRow(r.requestId().value(),
+                                r.purpose().name(), r.amount().amount(), r.requestedAt());
+                        entity.getRequests().add(created);
+                        return created;
+                    });
+            row.apply(r.state().name(), r.resolvedAt(),
+                    r.refundRequestId() == null ? null : r.refundRequestId().value());
+        }
+    }
+
+    private static AircraftJpaEntity newRow(Aircraft a) {
+        ModelSnapshot m = a.model();
+        return AircraftJpaEntity.newRow(a.id().value(), a.playerId().value(), m.modelId().code(), m.name(),
+                m.rangeKm(), m.cruiseKmh(), (short) m.category().value(), m.cabinUnits(), m.maxBusiness(),
+                m.maxFirst(), a.registration().value(), a.price().amount(), a.orderedAt());
+    }
+
+    private static boolean mentions(Throwable e, String text) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t.getMessage() != null && t.getMessage().contains(text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Aircraft toDomain(AircraftJpaEntity e) {
+        ModelSnapshot model = new ModelSnapshot(new AircraftModelId(e.getModelId()), e.getModelName(), e.getRangeKm(),
+                e.getCruiseKmh(), new RunwayCategory(e.getCategory()), e.getCabinUnits(), e.getMaxBusiness(),
+                e.getMaxFirst());
+        Assignment assignment = e.getRouteId() == null ? null : new Assignment(new RouteId(e.getRouteId()),
+                e.getWeeklyRotations(), new RoundTrip(e.getRoundTripMinutes()));
+        List<MoneyRequest> requests = e.getRequests().stream().map(AircraftPersistenceAdapter::toDomain).toList();
+        return Aircraft.restore(
+                new AircraftId(e.getId()),
+                new PlayerId(e.getPlayerId()),
+                model,
+                new Registration(e.getRegistration()),
+                Money.cash(e.getPrice()),
+                new CabinLayout(e.getEconomySeats(), e.getBusinessSeats(), e.getFirstSeats()),
+                AircraftStatus.valueOf(e.getStatus()),
+                assignment,
+                new WearState(e.getBankedFlownMinutes(), e.getSegmentStartedAt(), e.getAgeStartedAt(),
+                        e.getLastCheckAt()),
+                requests,
+                e.getCancelReason() == null ? null : new CancelReason(e.getCancelReason()),
+                e.getOrderedAt(),
+                e.getDeliveredAt());
+    }
+
+    private static MoneyRequest toDomain(MoneyRequestJpaEntity r) {
+        return new MoneyRequest(new RequestId(r.getRequestId()), RequestPurpose.valueOf(r.getPurpose()),
+                Money.cash(r.getAmount()), RequestState.valueOf(r.getState()), r.getRequestedAt(), r.getResolvedAt(),
+                r.getRefundRequestId() == null ? null : new RequestId(r.getRefundRequestId()));
+    }
+}

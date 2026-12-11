@@ -1,0 +1,46 @@
+package com.airlinemanager.network.application.port.out;
+
+import com.airlinemanager.network.domain.model.AirportPair;
+import com.airlinemanager.network.domain.model.PlayerId;
+import com.airlinemanager.network.domain.model.RequestId;
+import com.airlinemanager.network.domain.model.Route;
+import com.airlinemanager.network.domain.model.RouteId;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+public interface RouteRepository {
+
+    /**
+     * Transaction-scoped lock on (player, airport pair): blocks while another transaction requests a
+     * route for the same pair. Call before {@link #existsPendingOrActive} (ADR 0001).
+     */
+    void lockPair(PlayerId playerId, AirportPair pair);
+
+    /** {@code true} if the player has a {@code PENDING_PAYMENT} or {@code ACTIVE} route for the pair. */
+    boolean existsPendingOrActive(PlayerId playerId, AirportPair pair);
+
+    /** Plain read, no lock. For queries. */
+    Optional<Route> findById(RouteId id);
+
+    /** {@code SELECT … FOR UPDATE}: for use cases that change the route (ADR 0001). */
+    Optional<Route> findByIdForUpdate(RouteId id);
+
+    /** The route whose debit request id this is, locked with {@code PESSIMISTIC_WRITE}. */
+    Optional<Route> findByDebitRequestIdForUpdate(RequestId requestId);
+
+    /** Every route of the player, newest first. */
+    List<Route> findByPlayer(PlayerId playerId);
+
+    /** Ids of routes still {@code PENDING_PAYMENT} that were requested at or before {@code cutoff}, oldest first. */
+    List<RouteId> findPendingRequestedAtOrBefore(Instant cutoff, int limit);
+
+    /**
+     * Inserts or updates the route.
+     *
+     * @throws com.airlinemanager.network.domain.exception.RouteAlreadyExistsException if the unique
+     *         index on (player, pair) for pending and active routes rejects it (backstop to the lock)
+     */
+    Route save(Route route);
+}

@@ -66,7 +66,7 @@ identity      player             wallet            network         home-view
 | Player | `player-service` | Supporting | `Player` | `PlayerCreated`, `PlayerProfileUpdated`; planned: `PlayerRankChanged` | `UserRegistered` |
 | Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`, `WalletCredited`, `WalletDebited`, `WalletDebitRejected` | `PlayerCreated`; commands `DebitRequested`, `CreditRequested` on its own topic ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) |
 | World | `world-service` | Supporting | `GameWorld` (clock), `Airport` (read-only reference data) ([ADR 0005](docs/adr/0005-world-context.md)) | `GameWorldStarted` | – |
-| Network | `network-service` | Core | `Route` | `RouteOpened`, `RouteClosed` | `PlayerCreated`, `WalletDebited` (saga) |
+| Network | `network-service` | Core | `Route` ([ADR 0008](docs/adr/0008-network-context.md)) | `RouteOpeningRequested`, `RouteOpened`, `RouteOpeningCancelled`, `RouteClosed`; sends commands `DebitRequested` (and `CreditRequested` to refund a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga) |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
 
 Relationships:
@@ -373,6 +373,11 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   askers write `wallet.DebitRequested` / `wallet.CreditRequested` through their own outbox and
   read the answer, correlated by `requestId`, on `wallet.wallet.events.v1`
   ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)). There is no HTTP endpoint that moves money.
+- `network.route.events.v1` (key `playerId`, not `routeId`): all of one player's route events and
+  wallet answers share a partition and stay in order. Network-service sends `wallet.DebitRequested`
+  (reason `route.open`) and, to refund a payment that arrived after the route was cancelled,
+  `wallet.CreditRequested` (reason `route.refund`), both through its own outbox
+  ([ADR 0008](docs/adr/0008-network-context.md)).
 - Dead letters: `<topic>.<consumer-group>.dlt`.
 - Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
 - Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
@@ -395,6 +400,10 @@ each new event or version.
 | `wallet.WalletDebitRejected` | 1 | `wallet.wallet.events.v1` | `playerId` | `wallet-service` `adapter.out.messaging.WalletDebitRejectedPayloadV1` | `playerId`, `requestId`, `currency`, `amount`, `reason`, `balances` (unchanged), `rejectionCode` (`wallet.insufficient_funds`) |
 | `wallet.DebitRequested` (command) | 1 | `wallet.wallet.commands.v1` | `playerId` | `wallet-service` `adapter.in.messaging.MoneyRequestV1` | `requestId` (UUID), `playerId`, `currency`, `amount` (> 0), `reason` (lowercase dotted code, e.g. `route.open`) |
 | `wallet.CreditRequested` (command) | 1 | `wallet.wallet.commands.v1` | `playerId` | `wallet-service` `adapter.in.messaging.MoneyRequestV1` | same as `wallet.DebitRequested` |
+| `network.RouteOpeningRequested` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpeningRequestedPayloadV1` | `routeId`, `playerId`, `from`, `to` (IATA), `cost` (whole CASH units), `requestId` (of the `wallet.DebitRequested` sent with it) |
+| `network.RouteOpened` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpenedPayloadV1` | `routeId`, `playerId`, `from`, `to`, `fromLat`, `fromLon`, `toLat`, `toLon` (decimal degrees), `distanceKm` (great-circle, whole km) |
+| `network.RouteOpeningCancelled` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpeningCancelledPayloadV1` | `routeId`, `playerId`, `reason` (`wallet.insufficient_funds`, `network.payment_timeout`) |
+| `network.RouteClosed` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteClosedPayloadV1` | `routeId`, `playerId` |
 
 A repeated `requestId` is not applied again; its stored answer is published again with a new
 `eventId` and the original payload and `occurredAt`. Consumers that add up amounts must
@@ -435,6 +444,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `player-service` | `identity.user.events.v1` | `identity.UserRegistered` v1 → create `Player` | `identity.user.events.v1.player-service.dlt` |
 | `wallet-service` | `player.player.events.v1` | `player.PlayerCreated` v1 → open `Wallet` with starting balances (other player events ignored) | `player.player.events.v1.wallet-service.dlt` |
 | `wallet-service` | `wallet.wallet.commands.v1` | `wallet.DebitRequested` v1 / `wallet.CreditRequested` v1 → debit / credit under `PESSIMISTIC_WRITE`, idempotent by `eventId` (inbox) and `requestId` (`wallet_request`); unknown commands go to the DLT | `wallet.wallet.commands.v1.wallet-service.dlt` |
+| `network-service` | `wallet.wallet.events.v1` | `wallet.WalletDebited` v1 → route `ACTIVE` (or, if already cancelled by the payment timeout, a `wallet.CreditRequested` refund); `wallet.WalletDebitRejected` v1 → route `CANCELLED`. Found by `requestId` under `PESSIMISTIC_WRITE`; other event types and unknown request ids ignored | `wallet.wallet.events.v1.network-service.dlt` |
 | `home-view-service` | `player.player.events.v1` | `player.PlayerCreated` v1, `player.PlayerProfileUpdated` v1 → player section of `home_dashboard` | `player.player.events.v1.home-view-service.dlt` |
 | `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1, `wallet.WalletCredited` v1, `wallet.WalletDebited` v1 → wallet section of `home_dashboard` (balances replaced; `WalletDebitRejected` ignored) | `wallet.wallet.events.v1.home-view-service.dlt` |
 | `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |
@@ -580,6 +590,6 @@ When you work in this repository:
 | 2 | `player-service` (Player aggregate, consumes `UserRegistered`); Airline and `PlayerRankChanged` deferred ([ADR 0002](docs/adr/0002-player-context.md)) | done |
 | 3 | `wallet-service` (Wallet aggregate, currencies, starting balances); credit/debit use cases and their integration events deferred to the phase 5 saga ([ADR 0003](docs/adr/0003-wallet-context.md)) | done |
 | 4 | `home-view-service` + gateway JWT validation + React Home page skeleton ([ADR 0004](docs/adr/0004-home-view.md)) | done |
-| 5 | 5a `world-service` (game clock, airports; [ADR 0005](docs/adr/0005-world-context.md)) + wallet credit/debit ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) + profile page ([ADR 0007](docs/adr/0007-frontend-routing-and-profile.md)); 5b `network-service` (routes, saga with wallet; [brief](docs/next/network-service-brief.md)) | 5a world + wallet credit/debit + profile page: done; 5b network-service: next |
+| 5 | 5a `world-service` (game clock, airports; [ADR 0005](docs/adr/0005-world-context.md)) + wallet credit/debit ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) + profile page ([ADR 0007](docs/adr/0007-frontend-routing-and-profile.md)); 5b `network-service` (routes, saga with wallet; [brief](docs/next/network-service-brief.md)) | 5a world + wallet credit/debit + profile page: done; 5b network-service (routes, saga, timeout and refund; [ADR 0008](docs/adr/0008-network-context.md)): done |
 | 6 | Fleet, notifications/badges, store, rewards, social | |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

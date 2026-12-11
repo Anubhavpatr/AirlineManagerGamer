@@ -67,6 +67,7 @@ identity      player             wallet            network         home-view
 | Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`, `WalletCredited`, `WalletDebited`, `WalletDebitRejected` | `PlayerCreated`; commands `DebitRequested`, `CreditRequested` on its own topic ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) |
 | World | `world-service` | Supporting | `GameWorld` (clock), `Airport` (read-only reference data) ([ADR 0005](docs/adr/0005-world-context.md)) | `GameWorldStarted` | – |
 | Network | `network-service` | Core | `Route` ([ADR 0008](docs/adr/0008-network-context.md)) | `RouteOpeningRequested`, `RouteOpened`, `RouteOpeningCancelled`, `RouteClosed`; sends commands `DebitRequested` (and `CreditRequested` to refund a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga) |
+| Fleet | `fleet-service` | Core | `Aircraft` (with its money requests); `AircraftModel` (read-only reference data) ([ADR 0011](docs/adr/0011-fleet-context.md)) | `AircraftOrdered`, `AircraftDelivered`, `AircraftOrderCancelled`, `AircraftAssigned`, `AircraftUnassigned`, `MaintenanceCheckCompleted`; sends commands `DebitRequested` (purchase, checks) and `CreditRequested` (refund of a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga); `RouteOpened`, `RouteClosed` (route replica); `GameWorldStarted` (game clock); runway categories from World over HTTP |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
 
 Relationships:
@@ -94,6 +95,12 @@ Relationships:
 | **Game time** | In-world time. Runs faster than wall-clock time; derived, never stored per player. |
 | **Route** | A scheduled connection between two airports operated by an airline. |
 | **Hub** | An airport where an airline is based. |
+| **Aircraft** | One plane a player owns, bought from the catalogue. Has a registration (`AM-XXXX`), a cabin, wear and an age band. Fleet context. |
+| **Aircraft model** | A catalogue entry (range, cruise speed, runway category, cabin units, price, check costs). Fictional makers and models. |
+| **Cabin** | Seats per class: Economy (1 cabin unit), Business (2), First (3). |
+| **Assignment** | An aircraft flying one of the player's active routes a number of round trips (rotations) a week. |
+| **Wear** | 0–100 %, grows with game hours flown (faster in older age bands); at 80 % the aircraft may not fly. Check A or D sets it back to 0 (D also resets the age band). |
+| **Runway category** | 1–10, derived by World from an airport's runway length; a model needs at least its own category at both ends of a route. |
 
 ---
 
@@ -395,6 +402,10 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   (reason `route.open`) and, to refund a payment that arrived after the route was cancelled,
   `wallet.CreditRequested` (reason `route.refund`), both through its own outbox
   ([ADR 0008](docs/adr/0008-network-context.md)).
+- `fleet.aircraft.events.v1` (key `playerId`): all of one player's aircraft events in order.
+  Fleet-service sends `wallet.DebitRequested` (reasons `aircraft.purchase`, `aircraft.check_a`,
+  `aircraft.check_d`) and `wallet.CreditRequested` (reason `aircraft.refund`) through its own outbox
+  ([ADR 0011](docs/adr/0011-fleet-context.md)).
 - Dead letters: `<topic>.<consumer-group>.dlt`.
 - Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
 - Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
@@ -421,6 +432,12 @@ each new event or version.
 | `network.RouteOpened` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpenedPayloadV1` | `routeId`, `playerId`, `from`, `to`, `fromLat`, `fromLon`, `toLat`, `toLon` (decimal degrees), `distanceKm` (great-circle, whole km) |
 | `network.RouteOpeningCancelled` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpeningCancelledPayloadV1` | `routeId`, `playerId`, `reason` (`wallet.insufficient_funds`, `network.payment_timeout`) |
 | `network.RouteClosed` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteClosedPayloadV1` | `routeId`, `playerId` |
+| `fleet.AircraftOrdered` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftOrderedPayloadV1` | `aircraftId`, `playerId`, `modelId`, `price` (whole CASH units), `requestId` (of the `wallet.DebitRequested` sent with it) |
+| `fleet.AircraftDelivered` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftDeliveredPayloadV1` | `aircraftId`, `playerId`, `modelId`, `modelName`, `registration`, `economy`, `business`, `first` (seats) |
+| `fleet.AircraftOrderCancelled` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftOrderCancelledPayloadV1` | `aircraftId`, `playerId`, `reason` (`wallet.insufficient_funds`, `fleet.payment_timeout`) |
+| `fleet.AircraftAssigned` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftAssignedPayloadV1` | `aircraftId`, `playerId`, `routeId`, `weeklyRotations` |
+| `fleet.AircraftUnassigned` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftUnassignedPayloadV1` | `aircraftId`, `playerId`, `routeId`, `reason` (`player`, `route_closed`, `worn_out`); a reassignment is `AircraftUnassigned` (`player`) then `AircraftAssigned` |
+| `fleet.MaintenanceCheckCompleted` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.MaintenanceCheckCompletedPayloadV1` | `aircraftId`, `playerId`, `check` (`A`, `D`) |
 
 A repeated `requestId` is not applied again; its stored answer is published again with a new
 `eventId` and the original payload and `occurredAt`. Consumers that add up amounts must
@@ -462,6 +479,9 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `wallet-service` | `player.player.events.v1` | `player.PlayerCreated` v1 → open `Wallet` with starting balances (other player events ignored) | `player.player.events.v1.wallet-service.dlt` |
 | `wallet-service` | `wallet.wallet.commands.v1` | `wallet.DebitRequested` v1 / `wallet.CreditRequested` v1 → debit / credit under `PESSIMISTIC_WRITE`, idempotent by `eventId` (inbox) and `requestId` (`wallet_request`); unknown commands go to the DLT | `wallet.wallet.commands.v1.wallet-service.dlt` |
 | `network-service` | `wallet.wallet.events.v1` | `wallet.WalletDebited` v1 → route `ACTIVE` (or, if already cancelled by the payment timeout, a `wallet.CreditRequested` refund); `wallet.WalletDebitRejected` v1 → route `CANCELLED`. Found by `requestId` under `PESSIMISTIC_WRITE`; other event types and unknown request ids ignored | `wallet.wallet.events.v1.network-service.dlt` |
+| `fleet-service` | `wallet.wallet.events.v1` | `wallet.WalletDebited` v1 → aircraft delivered / check completed (or, after the payment timeout, a `wallet.CreditRequested` refund); `wallet.WalletDebitRejected` v1 → order cancelled / check dropped. Found by `requestId` under `PESSIMISTIC_WRITE`; other event types and unknown request ids ignored | `wallet.wallet.events.v1.fleet-service.dlt` |
+| `fleet-service` | `network.route.events.v1` | `network.RouteOpened` v1 → route replica row; `network.RouteClosed` v1 → replica closed (tombstone if unseen), then every aircraft on it unassigned (`route_closed`), one per transaction; other route events ignored | `network.route.events.v1.fleet-service.dlt` |
+| `fleet-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (wear and age run on game time) | `world.world.events.v1.fleet-service.dlt` |
 | `home-view-service` | `player.player.events.v1` | `player.PlayerCreated` v1, `player.PlayerProfileUpdated` v1 → player section of `home_dashboard` | `player.player.events.v1.home-view-service.dlt` |
 | `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1, `wallet.WalletCredited` v1, `wallet.WalletDebited` v1 → wallet section of `home_dashboard` (balances replaced; `WalletDebitRejected` ignored) | `wallet.wallet.events.v1.home-view-service.dlt` |
 | `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |
@@ -609,5 +629,5 @@ When you work in this repository:
 | 3 | `wallet-service` (Wallet aggregate, currencies, starting balances); credit/debit use cases and their integration events deferred to the phase 5 saga ([ADR 0003](docs/adr/0003-wallet-context.md)) | done |
 | 4 | `home-view-service` + gateway JWT validation + React Home page skeleton ([ADR 0004](docs/adr/0004-home-view.md)) | done |
 | 5 | 5a `world-service` (game clock, airports; [ADR 0005](docs/adr/0005-world-context.md)) + wallet credit/debit ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) + profile page ([ADR 0007](docs/adr/0007-frontend-routing-and-profile.md)); 5b `network-service` (routes, saga with wallet; [brief](docs/next/network-service-brief.md)) | 5a world + wallet credit/debit + profile page: done; 5b network-service (routes, saga, timeout and refund; [ADR 0008](docs/adr/0008-network-context.md)): done |
-| 6 | Fleet, notifications/badges, store, rewards, social | |
+| 6 | 6a `fleet-service` (aircraft catalogue, purchase saga with wallet, cabin, assignment to routes, wear and checks; [ADR 0011](docs/adr/0011-fleet-context.md)); later: notifications/badges, store, rewards, social | 6a fleet-service: done |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

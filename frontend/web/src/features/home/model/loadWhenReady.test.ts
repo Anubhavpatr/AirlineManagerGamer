@@ -40,4 +40,19 @@ describe("loadWhenReady", () => {
     await expect(loadWhenReady(fetch, options)).rejects.toMatchObject({ code: "http.500" });
     expect(fetch).toHaveBeenCalledOnce();
   });
+
+  it("with isFresh, keeps reloading a complete but stale dashboard, then returns the fresh one", async () => {
+    const route = { id: "r-1", from: "DXB", to: "LHR", fromLat: 0, fromLon: 0, toLat: 0, toLon: 0 };
+    const fetch = vi.fn().mockResolvedValueOnce(base).mockResolvedValue({ ...base, routes: [route] });
+    const isFresh = (d: HomeDashboardV1) => d.routes.some((r) => r.id === "r-1");
+
+    await expect(loadWhenReady(fetch, { ...options, isFresh })).resolves.toMatchObject({ routes: [route] });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("with isFresh, settles for the stale dashboard when attempts run out", async () => {
+    const fetch = vi.fn().mockResolvedValue(base);
+    await expect(loadWhenReady(fetch, { ...options, isFresh: () => false })).resolves.toEqual(base);
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
 });

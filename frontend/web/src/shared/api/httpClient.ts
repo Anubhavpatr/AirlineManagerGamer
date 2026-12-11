@@ -18,7 +18,7 @@ export function configureHttpClient(options: { token: TokenProvider; onUnauthori
   onUnauthorized = options.onUnauthorized;
 }
 
-export async function request<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const token = tokenProvider();

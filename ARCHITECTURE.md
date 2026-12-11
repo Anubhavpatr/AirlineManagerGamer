@@ -259,30 +259,44 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 ```
 src/
 ├── main.tsx             # BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, * → /), global styles
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, * → /), global styles
 ├── shared/
-│   ├── api/httpClient.ts     # fetch wrapper, attaches JWT, maps ProblemDetail → ApiError
+│   ├── api/httpClient.ts     # fetch wrapper (GET/POST/PUT/DELETE), attaches JWT, maps ProblemDetail → ApiError
 │   ├── auth/session.ts       # token in sessionStorage
 │   ├── routing/paths.ts      # every client-side path
 │   ├── lib/                  # format, initials
-│   └── ui/                   # generic components (Badge, IconButton, Counter, RankStars)
+│   └── ui/                   # generic components (Badge, IconButton, IconLink, Counter, RankStars)
 └── features/
     ├── auth/                 # login/register
     ├── home/
     │   ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract
+    │   ├── model/loadWhenReady.ts      # retry while not ready / partial / not yet fresh
     │   ├── model/useHomeDashboard.ts   # retries briefly while home.not_ready / partial
     │   ├── model/recentProfile.ts # optimistic overlay of a just-saved profile
+    │   ├── model/routeExpectation.ts   # route changes Home waits for after Network (ADR 0010)
     │   ├── ui/HomePage.tsx        # layout only: same for every account
     │   ├── ui/PlayerBadge.tsx     # links to /profile
     │   ├── ui/CurrencyBar.tsx
     │   ├── ui/GameClock.tsx       # ticks locally from gameTime.now × speed
-    │   ├── ui/RouteGlobe.tsx
-    │   └── ui/ActionDock.tsx      # duty free, lottery, fleet, hangar, HQ, news, chat
-    └── profile/
-        ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
-        ├── model/profileRules.ts  # client copy of DisplayName / AvatarUrl rules
-        ├── model/useProfile.ts    # load (retry on player.not_found) and save
-        └── ui/ProfilePage.tsx     # form, avatar preview, read-only rank stars
+    │   ├── ui/RouteGlobe.tsx      # arcs, airport dots, IATA labels; faces the network
+    │   ├── ui/globeGeometry.ts    # pure orthographic projection, great-circle arcs
+    │   └── ui/ActionDock.tsx      # Network (live); fleet, hangar, HQ, ... disabled
+    ├── profile/
+    │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
+    │   ├── model/profileRules.ts  # client copy of DisplayName / AvatarUrl rules
+    │   ├── model/useProfile.ts    # load (retry on player.not_found) and save
+    │   └── ui/ProfilePage.tsx     # form, avatar preview, read-only rank stars
+    └── network/                   # ADR 0010
+        ├── api/networkApi.ts      # POST/GET/DELETE /api/network/routes, GET /routes/{id}
+        ├── api/worldApi.ts        # GET /api/world/airports?q=, /api/world/airports/{iata}
+        ├── model/pollRoute.ts     # poll a PENDING_PAYMENT route until ACTIVE / CANCELLED
+        ├── model/useNetwork.ts    # list, open (202 + polling), close; changes for Home
+        ├── model/useAirportSearch.ts   # debounced search-as-you-type
+        ├── model/messages.ts      # error codes and cancel reasons in plain words
+        ├── ui/NetworkPage.tsx     # owns the hooks; form + route list
+        ├── ui/NewRouteForm.tsx    # two airport pickers, validation, server errors
+        ├── ui/AirportPicker.tsx   # ARIA combobox
+        └── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
 ```
 
 Rules: widgets receive props, never fetch. Only `features/*/api` talks HTTP. Types for API

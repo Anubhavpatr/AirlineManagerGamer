@@ -39,6 +39,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -157,14 +158,14 @@ class WorldServiceIntegrationTest {
     void airportsAreSeededAndSearchable() {
         ResponseEntity<JsonNode> all = get("/api/world/airports");
         assertThat(all.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(all.getBody().size()).isGreaterThanOrEqualTo(100);
-        assertThat(all.getBody().get(0).get("iata").asText()).isEqualTo("ACC"); // ordered by IATA
+        assertThat(all.getBody().size()).isEqualTo(250);
+        assertThat(all.getBody().get(0).get("iata").asText()).isEqualTo("ABJ"); // ordered by IATA
 
         JsonNode london = get("/api/world/airports?q=LONDON").getBody();
-        assertThat(london.findValuesAsText("iata")).containsExactly("LGW", "LHR");
+        assertThat(london.findValuesAsText("iata")).containsExactly("LGW", "LHR", "STN");
 
         assertThat(get("/api/world/airports?q=dxb").getBody().findValuesAsText("iata")).containsExactly("DXB");
-        assertThat(get("/api/world/airports?q=São").getBody().findValuesAsText("iata")).containsExactly("GRU");
+        assertThat(get("/api/world/airports?q=São").getBody().findValuesAsText("iata")).containsExactly("CGH", "GRU");
         assertThat(get("/api/world/airports?q=%25").getBody().size()).isZero(); // "%" is literal
 
         JsonNode dxb = get("/api/world/airports/dxb").getBody();
@@ -172,6 +173,21 @@ class WorldServiceIntegrationTest {
         assertThat(dxb.get("countryCode").asText()).isEqualTo("AE");
         assertThat(dxb.get("runwayMeters").asInt()).isPositive();
         assertThat(dxb.get("runwayCategory").asInt()).isBetween(1, 10);
+        // ADR 0014, additive fields, default rules from application.yml.
+        assertThat(dxb.get("countryName").asText()).isEqualTo("United Arab Emirates");
+        assertThat(dxb.get("continent").asText()).isEqualTo("AS");
+        long passengers = dxb.get("annualPassengers").asLong();
+        assertThat(passengers).isGreaterThanOrEqualTo(60_000_000);
+        assertThat(dxb.get("trafficStars").asInt()).isEqualTo(5);
+        assertThat(dxb.get("taxPerFlight").asLong()).isEqualTo(500 + passengers / 20_000);
+
+        for (JsonNode airport : all.getBody()) {
+            assertThat(airport.get("countryName").asText()).isNotBlank();
+            assertThat(airport.get("continent").asText()).isIn("AF", "AS", "EU", "NA", "SA", "OC");
+            assertThat(airport.get("annualPassengers").asLong()).isNotNegative();
+            assertThat(airport.get("trafficStars").asInt()).isBetween(1, 5);
+            assertThat(airport.get("taxPerFlight").asLong()).isGreaterThanOrEqualTo(500);
+        }
 
         ResponseEntity<JsonNode> missing = get("/api/world/airports/XXX");
         assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -179,9 +195,64 @@ class WorldServiceIntegrationTest {
     }
 
     @Test
+    void theAirportBrowserCoversTheWholeWorld() {
+        ResponseEntity<JsonNode> continents = get("/api/world/continents");
+        assertThat(continents.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(continents.getBody().findValuesAsText("code")).containsExactly("AF", "AS", "EU", "NA", "SA", "OC");
+        assertThat(continents.getBody().findValuesAsText("name")).containsExactly(
+                "Africa", "Asia", "Europe", "North America", "South America", "Oceania");
+
+        int totalCountries = 0;
+        int totalAirports = 0;
+        for (JsonNode continent : continents.getBody()) {
+            String code = continent.get("code").asText();
+            assertThat(continent.get("countries").asInt()).as(code).isPositive();
+            assertThat(continent.get("airports").asInt()).as(code).isPositive();
+
+            JsonNode countries = get("/api/world/continents/" + code.toLowerCase() + "/countries").getBody();
+            assertThat(countries.size()).as(code).isEqualTo(continent.get("countries").asInt());
+            List<String> names = countries.findValuesAsText("name");
+            assertThat(names).as(code).isSortedAccordingTo(String::compareTo);
+
+            int airportsInContinent = 0;
+            for (JsonNode country : countries) {
+                assertThat(country.get("continent").asText()).isEqualTo(code);
+                int count = country.get("airports").asInt();
+                assertThat(count).as(country.get("code").asText()).isPositive(); // every country has an airport
+
+                JsonNode airports = get("/api/world/countries/" + country.get("code").asText() + "/airports").getBody();
+                assertThat(airports.size()).isEqualTo(count);
+                List<Long> passengers = new ArrayList<>();
+                airports.forEach(a -> {
+                    assertThat(a.get("countryCode").asText()).isEqualTo(country.get("code").asText());
+                    assertThat(a.get("countryName").asText()).isEqualTo(country.get("name").asText());
+                    assertThat(a.get("continent").asText()).isEqualTo(code);
+                    passengers.add(a.get("annualPassengers").asLong());
+                });
+                assertThat(passengers).isSortedAccordingTo(Comparator.reverseOrder());
+                airportsInContinent += count;
+            }
+            assertThat(airportsInContinent).as(code).isEqualTo(continent.get("airports").asInt());
+            totalCountries += countries.size();
+            totalAirports += airportsInContinent;
+        }
+        assertThat(totalCountries).isGreaterThanOrEqualTo(60);
+        assertThat(totalAirports).isEqualTo(get("/api/world/airports").getBody().size());
+
+        assertThat(get("/api/world/countries/GB/airports").getBody().get(0).get("iata").asText()).isEqualTo("LHR");
+
+        ResponseEntity<JsonNode> noContinent = get("/api/world/continents/XX/countries");
+        assertThat(noContinent.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(noContinent.getBody().get("code").asText()).isEqualTo("world.continent_not_found");
+        ResponseEntity<JsonNode> noCountry = get("/api/world/countries/ZZ/airports");
+        assertThat(noCountry.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(noCountry.getBody().get("code").asText()).isEqualTo("world.country_not_found");
+    }
+
+    @Test
     void everythingLivesInTheWorldSchemaAndNeedsAValidToken() {
         assertThat(count("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' "
-                + "AND table_name IN ('airport', 'game_world', 'outbox_event', 'processed_event')")).isZero();
+                + "AND table_name IN ('airport', 'country', 'game_world', 'outbox_event', 'processed_event')")).isZero();
         assertThat(get("/api/world/clock", token("some-other-secret-some-other-secret-1234")).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
     }

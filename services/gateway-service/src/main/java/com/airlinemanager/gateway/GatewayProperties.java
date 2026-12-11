@@ -10,6 +10,7 @@ public class GatewayProperties {
     private String walletServiceUrl = "http://localhost:8083";
     private String homeViewServiceUrl = "http://localhost:8084";
     private String worldServiceUrl = "http://localhost:8085";
+    private String networkServiceUrl = "http://localhost:8086";
 
     public String getAuthServiceUrl() {
         return authServiceUrl;
@@ -49,5 +50,13 @@ public class GatewayProperties {
 
     public void setWorldServiceUrl(String worldServiceUrl) {
         this.worldServiceUrl = worldServiceUrl;
+    }
+
+    public String getNetworkServiceUrl() {
+        return networkServiceUrl;
+    }
+
+    public void setNetworkServiceUrl(String networkServiceUrl) {
+        this.networkServiceUrl = networkServiceUrl;
     }
 }

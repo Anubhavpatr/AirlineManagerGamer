@@ -5,3 +5,4 @@ app:
     wallet-service-url: http://localhost:8083
     home-view-service-url: http://localhost:8084
     world-service-url: http://localhost:8085
+    network-service-url: http://localhost:8086

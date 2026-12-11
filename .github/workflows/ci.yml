@@ -96,6 +96,7 @@ jobs:
           - { image: wallet-service,    context: .,            dockerfile: services/wallet-service/Dockerfile }
           - { image: home-view-service, context: .,            dockerfile: services/home-view-service/Dockerfile }
           - { image: world-service,     context: .,            dockerfile: services/world-service/Dockerfile }
+          - { image: network-service,   context: .,            dockerfile: services/network-service/Dockerfile }
           - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
     steps:
       - uses: actions/checkout@v4

@@ -5,3 +5,4 @@ app:
     wallet-service-url: http://wallet-service:8083
     home-view-service-url: http://home-view-service:8084
     world-service-url: http://world-service:8085
+    network-service-url: http://network-service:8086

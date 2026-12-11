@@ -3,8 +3,11 @@ package com.airlinemanager.world.application;
 import com.airlinemanager.domaincore.DomainEvent;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.world.application.port.out.AirportRepository;
+import com.airlinemanager.world.application.port.out.CountryRepository;
 import com.airlinemanager.world.application.port.out.GameWorldRepository;
 import com.airlinemanager.world.domain.model.Airport;
+import com.airlinemanager.world.domain.model.Country;
+import com.airlinemanager.world.domain.model.CountryCode;
 import com.airlinemanager.world.domain.model.GameWorld;
 import com.airlinemanager.world.domain.model.GameWorldId;
 import com.airlinemanager.world.domain.model.Iata;
@@ -74,6 +77,43 @@ public final class InMemoryFakes {
                             || a.city().toLowerCase(Locale.ROOT).contains(t)
                             || a.iata().code().toLowerCase(Locale.ROOT).contains(t))
                     .toList();
+        }
+
+        @Override
+        public List<Airport> findByCountry(CountryCode country) {
+            return airports.values().stream()
+                    .filter(a -> a.countryCode().equals(country))
+                    .sorted(Comparator.comparing((Airport a) -> a.annualPassengers().value()).reversed()
+                            .thenComparing(a -> a.iata().code()))
+                    .toList();
+        }
+
+        @Override
+        public Map<CountryCode, Integer> countByCountry() {
+            Map<CountryCode, Integer> counts = new LinkedHashMap<>();
+            airports.values().forEach(a -> counts.merge(a.countryCode(), 1, Integer::sum));
+            return counts;
+        }
+    }
+
+    public static class InMemoryCountryRepository implements CountryRepository {
+        public final Map<CountryCode, Country> countries = new LinkedHashMap<>();
+
+        public InMemoryCountryRepository with(Country... seed) {
+            for (Country c : seed) {
+                countries.put(c.code(), c);
+            }
+            return this;
+        }
+
+        @Override
+        public List<Country> findAll() {
+            return countries.values().stream().sorted(Comparator.comparing(Country::name)).toList();
+        }
+
+        @Override
+        public Optional<Country> findByCode(CountryCode code) {
+            return Optional.ofNullable(countries.get(code));
         }
     }
 

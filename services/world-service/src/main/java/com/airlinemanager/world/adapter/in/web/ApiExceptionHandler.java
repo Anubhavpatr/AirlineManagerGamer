@@ -3,6 +3,8 @@ package com.airlinemanager.world.adapter.in.web;
 import com.airlinemanager.domaincore.DomainException;
 import com.airlinemanager.domaincore.InvariantViolationException;
 import com.airlinemanager.world.domain.exception.AirportNotFoundException;
+import com.airlinemanager.world.domain.exception.ContinentNotFoundException;
+import com.airlinemanager.world.domain.exception.CountryNotFoundException;
 import com.airlinemanager.world.domain.exception.GameWorldNotStartedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -17,6 +19,8 @@ class ApiExceptionHandler {
 
     private static final Map<Class<? extends DomainException>, HttpStatus> STATUS = Map.of(
             AirportNotFoundException.class, HttpStatus.NOT_FOUND,
+            ContinentNotFoundException.class, HttpStatus.NOT_FOUND,
+            CountryNotFoundException.class, HttpStatus.NOT_FOUND,
             GameWorldNotStartedException.class, HttpStatus.SERVICE_UNAVAILABLE,
             InvariantViolationException.class, HttpStatus.BAD_REQUEST);
 

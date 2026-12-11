@@ -1,7 +1,5 @@
 package com.airlinemanager.world.application.port.in;
 
-import com.airlinemanager.world.domain.model.Airport;
-
 import java.util.List;
 
 public interface ListAirportsQuery {
@@ -14,5 +12,5 @@ public interface ListAirportsQuery {
      *
      * @throws com.airlinemanager.domaincore.InvariantViolationException if {@code text} is too long
      */
-    List<Airport> listAirports(String text);
+    List<AirportView> listAirports(String text);
 }

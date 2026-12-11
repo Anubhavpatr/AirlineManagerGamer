@@ -65,7 +65,7 @@ identity      player             wallet            network         home-view
 | Identity & Access | `auth-service` | Generic | `UserAccount` | `UserRegistered` | – |
 | Player | `player-service` | Supporting | `Player` | `PlayerCreated`, `PlayerProfileUpdated`; planned: `PlayerRankChanged` | `UserRegistered` |
 | Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`; phase 5: `WalletCredited`, `WalletDebited`, `WalletDebitRejected` | `PlayerCreated` |
-| World | `world-service` | Supporting | `GameWorld` (clock), `Airport` (reference data) | `GameWorldStarted` | – |
+| World | `world-service` | Supporting | `GameWorld` (clock), `Airport` (read-only reference data) ([ADR 0005](docs/adr/0005-world-context.md)) | `GameWorldStarted` | – |
 | Network | `network-service` | Core | `Route` | `RouteOpened`, `RouteClosed` | `PlayerCreated`, `WalletDebited` (saga) |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
 
@@ -221,8 +221,9 @@ logged-in player. Same response shape for everyone; values differ.
 - Until the first event creates the row, `GET /api/home/me` answers `404` with code
   `home.not_ready`; the frontend retries briefly. A section whose source has sent nothing yet is
   `null` in the response.
-- Game time is not stored: the service calls `world-service` (or computes from the
-  `GameWorld` config it caches) at read time.
+- Game time is not stored: the service caches the clock settings from `world.GameWorldStarted`
+  in a one-row `game_clock` table and computes `gameTime` at read time; no call to `world-service`
+  ([ADR 0005](docs/adr/0005-world-context.md)).
 - The `playerId` comes **only from the validated JWT** (`sub` claim), never from a path or
   query param. A player can never read another player's dashboard.
 
@@ -356,7 +357,8 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
 
 ### Topics
 - Naming: `<context>.<aggregate>.events.v<major>` → `identity.user.events.v1`,
-  `player.player.events.v1`, `wallet.wallet.events.v1`, `network.route.events.v1`.
+  `player.player.events.v1`, `wallet.wallet.events.v1`, `world.world.events.v1`,
+  `network.route.events.v1`.
 - One topic per aggregate type; many event types per topic (preserves per-aggregate order).
 - Dead letters: `<topic>.<consumer-group>.dlt`.
 - Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
@@ -374,6 +376,7 @@ each new event or version.
 | `player.PlayerCreated` | 1 | `player.player.events.v1` | `playerId` | `player-service` `adapter.out.messaging.PlayerCreatedPayloadV1` | `playerId`, `displayName`, `avatarUrl` (null), `rank` |
 | `player.PlayerProfileUpdated` | 1 | `player.player.events.v1` | `playerId` | `player-service` `adapter.out.messaging.PlayerProfileUpdatedPayloadV1` | `playerId`, `displayName`, `avatarUrl` (null = removed); full new profile, not sent when nothing changed |
 | `wallet.WalletOpened` | 1 | `wallet.wallet.events.v1` | `playerId` | `wallet-service` `adapter.out.messaging.WalletOpenedPayloadV1` | `playerId`, `balances` (currency name → whole units; every currency present) |
+| `world.GameWorldStarted` | 1 | `world.world.events.v1` | `worldId` (`main`) | `world-service` `adapter.out.messaging.GameWorldStartedPayloadV1` | `worldId`, `gameEpoch`, `startedAt` (ISO-8601 UTC), `speed` (game s per real s); game time = `gameEpoch + (now - startedAt) × speed` |
 
 `identity.UserRegistered` is also backfilled once by auth-service migration `V3` for user
 accounts created before the outbox existed (`occurredAt` = account creation time).
@@ -411,6 +414,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `wallet-service` | `player.player.events.v1` | `player.PlayerCreated` v1 → open `Wallet` with starting balances (other player events ignored) | `player.player.events.v1.wallet-service.dlt` |
 | `home-view-service` | `player.player.events.v1` | `player.PlayerCreated` v1, `player.PlayerProfileUpdated` v1 → player section of `home_dashboard` | `player.player.events.v1.home-view-service.dlt` |
 | `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1 → wallet section of `home_dashboard` | `wallet.wallet.events.v1.home-view-service.dlt` |
+| `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |
 
 ---
 
@@ -438,7 +442,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
   or the Criteria API, use a native query through the `EntityManager` / `@Query(nativeQuery = true)`
   inside the persistence adapter, and comment why.
 - PostgreSQL 16, **one schema per service** in the shared database (`auth-service`: `public`;
-  `player-service`: `player`; `wallet-service`: `wallet`; `home-view-service`: `home_view`). Set `spring.flyway.schemas=<schema>`, `hibernate.default_schema`
+  `player-service`: `player`; `wallet-service`: `wallet`; `home-view-service`: `home_view`; `world-service`: `world`). Set `spring.flyway.schemas=<schema>`, `hibernate.default_schema`
   **and** `currentSchema=<schema>` on the JDBC URL: native queries (inbox, advisory locks) are not
   schema-qualified, so without it they would hit `public`. Migrations with Flyway at
   `services/<svc>/src/main/resources/db/migration`, `V<n>__<description>.sql`. Flyway owns the
@@ -553,6 +557,6 @@ When you work in this repository:
 | 2 | `player-service` (Player aggregate, consumes `UserRegistered`); Airline and `PlayerRankChanged` deferred ([ADR 0002](docs/adr/0002-player-context.md)) | done |
 | 3 | `wallet-service` (Wallet aggregate, currencies, starting balances); credit/debit use cases and their integration events deferred to the phase 5 saga ([ADR 0003](docs/adr/0003-wallet-context.md)) | done |
 | 4 | `home-view-service` + gateway JWT validation + React Home page skeleton ([ADR 0004](docs/adr/0004-home-view.md)) | done |
-| 5 | `world-service` (game clock, airports) and `network-service` (routes, saga with wallet) | next |
+| 5 | 5a `world-service` (game clock, airports; [ADR 0005](docs/adr/0005-world-context.md)); 5b `network-service` (routes, saga with wallet) | 5a world: done; 5b network: next |
 | 6 | Fleet, notifications/badges, store, rewards, social | |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

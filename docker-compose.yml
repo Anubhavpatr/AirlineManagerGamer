@@ -118,6 +118,28 @@ services:
       kafka:
         condition: service_healthy
 
+  world-service:
+    build:
+      context: .
+      dockerfile: services/world-service/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Used only when the game world is first started (ADR 0005). Defaults: 60, 2066-01-01T00:00:00Z.
+      WORLD_SPEED: ${WORLD_SPEED:-60}
+      WORLD_EPOCH: ${WORLD_EPOCH:-2066-01-01T00:00:00Z}
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   gateway-service:
     build:
       context: .
@@ -132,6 +154,7 @@ services:
       - player-service
       - wallet-service
       - home-view-service
+      - world-service
 
   frontend:
     build:

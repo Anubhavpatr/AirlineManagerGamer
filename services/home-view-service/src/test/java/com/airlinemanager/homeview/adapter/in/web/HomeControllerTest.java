@@ -1,8 +1,10 @@
 package com.airlinemanager.homeview.adapter.in.web;
 
+import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.config.SecurityConfig;
 import com.airlinemanager.homeview.domain.exception.HomeDashboardNotReadyException;
+import com.airlinemanager.homeview.domain.model.GameTime;
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
 import com.airlinemanager.homeview.domain.model.PlayerId;
 import com.airlinemanager.homeview.domain.model.PlayerSection;
@@ -15,6 +17,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.BDDMockito.given;
@@ -36,6 +39,7 @@ class HomeControllerTest {
 
     @Autowired MockMvc mvc;
     @MockBean GetHomeDashboardQuery getDashboard;
+    @MockBean GetGameTimeQuery getGameTime;
 
     @Test
     void returnsTheV1ContractWithPlaceholdersForSectionsWithoutASource() throws Exception {
@@ -56,6 +60,19 @@ class HomeControllerTest {
                 .andExpect(jsonPath("$.routes").isEmpty())
                 .andExpect(jsonPath("$.badges.tasks").value(0))
                 .andExpect(jsonPath("$.badges.stock").value(0));
+    }
+
+    @Test
+    void gameTimeIsFilledOnceTheWorldIsKnownInWholeSeconds() throws Exception {
+        given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
+                new PlayerSection("pilot1", null, 3), T, null, null, T));
+        given(getGameTime.getGameTime()).willReturn(Optional.of(
+                new GameTime(Instant.parse("2066-09-12T05:26:00.999Z"), 60)));
+
+        mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gameTime.now").value("2066-09-12T05:26:00Z"))
+                .andExpect(jsonPath("$.gameTime.speed").value(60));
     }
 
     @Test
@@ -81,6 +98,6 @@ class HomeControllerTest {
     @Test
     void withoutTokenIs401() throws Exception {
         mvc.perform(get("/api/home/me")).andExpect(status().isUnauthorized());
-        verifyNoInteractions(getDashboard);
+        verifyNoInteractions(getDashboard, getGameTime);
     }
 }

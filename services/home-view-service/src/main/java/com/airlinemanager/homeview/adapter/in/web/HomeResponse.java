@@ -2,12 +2,15 @@ package com.airlinemanager.homeview.adapter.in.web;
 
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
 
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Response contract v1 (ARCHITECTURE.md section 6). The shape is the same for every player.
- * Sections without a source yet: {@code airline} and {@code gameTime} are null, {@code routes} is
- * empty, badges are zero. {@code player} / {@code wallet} are null until their first event.
+ * Sections without a source yet: {@code airline} is null, {@code routes} is empty, badges are zero.
+ * {@code player} / {@code wallet} / {@code gameTime} are null until their first event.
+ * {@code gameTime.now} is ISO-8601 UTC in whole seconds.
  */
 record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime gameTime,
                     List<Route> routes, Badges badges) {
@@ -30,13 +33,15 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
     record Badges(int tasks, int research, int lottery, int stock) {
     }
 
-    static HomeResponse from(HomeDashboard d) {
+    static HomeResponse from(HomeDashboard d,
+                             Optional<com.airlinemanager.homeview.domain.model.GameTime> gameTime) {
         String id = d.playerId().toString();
         return new HomeResponse(
                 d.player().map(p -> new Player(id, p.displayName(), p.avatarUrl(), p.rank())).orElse(null),
                 null,
                 d.wallet().map(w -> new Wallet(w.cash(), w.credits(), w.prestige(), w.researchPoints())).orElse(null),
-                null,
+                gameTime.map(t -> new GameTime(t.now().truncatedTo(ChronoUnit.SECONDS).toString(), t.speed()))
+                        .orElse(null),
                 List.of(),
                 new Badges(0, 0, 0, 0));
     }

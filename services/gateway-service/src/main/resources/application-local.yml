@@ -4,3 +4,4 @@ app:
     player-service-url: http://localhost:8082
     wallet-service-url: http://localhost:8083
     home-view-service-url: http://localhost:8084
+    world-service-url: http://localhost:8085

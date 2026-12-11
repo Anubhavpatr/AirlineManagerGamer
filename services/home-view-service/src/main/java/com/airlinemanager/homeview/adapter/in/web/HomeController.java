@@ -1,5 +1,6 @@
 package com.airlinemanager.homeview.adapter.in.web;
 
+import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.domain.model.PlayerId;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -12,13 +13,15 @@ import org.springframework.web.bind.annotation.RestController;
 class HomeController {
 
     private final GetHomeDashboardQuery getDashboard;
+    private final GetGameTimeQuery getGameTime;
 
-    HomeController(GetHomeDashboardQuery getDashboard) {
+    HomeController(GetHomeDashboardQuery getDashboard, GetGameTimeQuery getGameTime) {
         this.getDashboard = getDashboard;
+        this.getGameTime = getGameTime;
     }
 
     @GetMapping("/api/home/me")
     HomeResponse me(@AuthenticationPrincipal Jwt jwt) {
-        return HomeResponse.from(getDashboard.getDashboard(PlayerId.of(jwt.getSubject())));
+        return HomeResponse.from(getDashboard.getDashboard(PlayerId.of(jwt.getSubject())), getGameTime.getGameTime());
     }
 }

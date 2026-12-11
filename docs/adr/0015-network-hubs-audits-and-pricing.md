@@ -46,8 +46,8 @@ the hub, which makes a new hub worth buying.
 at the same time cannot both get the lower price. Discount curve with the defaults: n = 0 → 70 %,
 1 → 60 %, 2 → 51 %, 3 → 43 %, 4 → 37 %, 5 → 31 %, 10 → 14 %, 20 → 3 %, 30 → 1 %, 31 and later → 0 %.
 Examples: DXB (about 87 M passengers) as a first hub is free and as a second hub costs
-`(100,000 + 870,000) × 1.5 = 1,455,000`; DXB–LHR (5,479 km) grosses 597,900 and costs 179,370
-as the first route of a hub. The demand factor gives DXB–LHR about 12,900 passengers a week each way.
+`(100,000 + 870,000) × 1.5 = 1,455,000`; DXB–LHR (5,497 km) grosses 599,700 and costs 179,910
+as the first route of a hub. The demand factor gives DXB–LHR about 12,840 passengers a week each way.
 The demand formula is a placeholder: phase 7 (operations) takes demand over, and `DemandEstimator`
 moves with it.
 

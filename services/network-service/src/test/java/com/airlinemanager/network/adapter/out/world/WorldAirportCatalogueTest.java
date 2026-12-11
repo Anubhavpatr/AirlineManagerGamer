@@ -1,6 +1,8 @@
 package com.airlinemanager.network.adapter.out.world;
 
 import com.airlinemanager.network.domain.exception.AirportsUnavailableException;
+import com.airlinemanager.network.domain.model.AirportMarket;
+import com.airlinemanager.network.domain.model.AirportProfile;
 import com.airlinemanager.network.domain.model.AirportRef;
 import com.airlinemanager.network.domain.model.Coordinates;
 import com.airlinemanager.network.domain.model.Iata;
@@ -44,7 +46,20 @@ class WorldAirportCatalogueTest {
             switch (iata) {
                 case "DXB" -> { status = 200; body = """
                         {"iata":"DXB","name":"Dubai International Airport","city":"Dubai","countryCode":"AE",
-                         "latitude":25.2528,"longitude":55.3644,"runwayMeters":4447}"""; }
+                         "countryName":"United Arab Emirates","continent":"AS",
+                         "latitude":25.2528,"longitude":55.3644,"runwayMeters":4447,"runwayCategory":10,
+                         "annualPassengers":87000000,"trafficStars":5,"taxPerFlight":4850,"somethingNew":true}"""; }
+                case "OLD" -> { status = 200; body = """
+                        {"iata":"OLD","name":"Before round 4","city":"Somewhere","countryCode":"AE",
+                         "latitude":25.0,"longitude":55.0,"runwayMeters":3000,"runwayCategory":8}"""; }
+                case "MIN" -> { status = 200; body = """
+                        {"iata":"MIN","name":"Minimal","city":"Somewhere","countryCode":"AE",
+                         "latitude":25.0,"longitude":55.0,"runwayCategory":4,
+                         "annualPassengers":0,"trafficStars":1,"taxPerFlight":500}"""; }
+                case "STR" -> { status = 200; body = """
+                        {"iata":"STR","name":"Too many stars","city":"Somewhere","countryCode":"AE",
+                         "latitude":25.0,"longitude":55.0,"runwayCategory":4,
+                         "annualPassengers":1,"trafficStars":6,"taxPerFlight":500}"""; }
                 case "BAD" -> { status = 200; body = "{\"iata\":\"BAD\",\"latitude\":123,\"longitude\":0}"; }
                 case "OOP" -> { status = 500; body = "{}"; }
                 default -> { status = 404; body = "{\"code\":\"world.airport_not_found\"}"; }
@@ -70,11 +85,31 @@ class WorldAirportCatalogueTest {
     }
 
     @Test
-    void mapsWorldsAirportAndForwardsTheCallersToken() {
-        Optional<AirportRef> dxb = catalogue.findByIata(new Iata("DXB"));
+    void mapsWorldsAirportWithItsMarketDataAndForwardsTheCallersToken() {
+        Optional<AirportProfile> dxb = catalogue.findByIata(new Iata("DXB"));
 
-        assertThat(dxb).contains(new AirportRef(new Iata("DXB"), new Coordinates(25.2528, 55.3644)));
+        assertThat(dxb).contains(new AirportProfile(
+                new AirportMarket(new AirportRef(new Iata("DXB"), new Coordinates(25.2528, 55.3644)), 10, 87_000_000,
+                        5, 4_850),
+                "Dubai International Airport", "Dubai", "AE", "United Arab Emirates", "AS"));
         assertThat(requests).containsExactly("/api/world/airports/DXB Bearer caller-token");
+    }
+
+    @Test
+    void countryNameAndContinentAreOptional() {
+        AirportProfile min = catalogue.findByIata(new Iata("MIN")).orElseThrow();
+
+        assertThat(min.countryName()).isNull();
+        assertThat(min.continent()).isNull();
+        assertThat(min.market().annualPassengers()).isZero();
+    }
+
+    @Test
+    void anAirportWithoutMarketDataOrWithInvalidNumbersIsUnavailable() {
+        assertThatThrownBy(() -> catalogue.findByIata(new Iata("OLD")))
+                .isInstanceOf(AirportsUnavailableException.class)
+                .hasFieldOrPropertyWithValue("code", "network.airports_unavailable");
+        assertThatThrownBy(() -> catalogue.findByIata(new Iata("STR"))).isInstanceOf(AirportsUnavailableException.class);
     }
 
     @Test
@@ -108,7 +143,8 @@ class WorldAirportCatalogueTest {
 
     @Test
     void anAirportWithAnotherCodeIsRejected() {
-        assertThatThrownBy(() -> WorldAirportCatalogue.toAirportRef(new Iata("LHR"),
-                new WorldAirportV1("DXB", 25.0, 55.0))).isInstanceOf(AirportsUnavailableException.class);
+        assertThatThrownBy(() -> WorldAirportCatalogue.toAirportProfile(new Iata("LHR"),
+                new WorldAirportV1("DXB", "Dubai", "Dubai", "AE", null, null, 25.0, 55.0, 10, 1L, 1, 500L)))
+                .isInstanceOf(AirportsUnavailableException.class);
     }
 }

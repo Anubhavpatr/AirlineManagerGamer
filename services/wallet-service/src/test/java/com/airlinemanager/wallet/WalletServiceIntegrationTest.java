@@ -8,6 +8,15 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import com.airlinemanager.wallet.application.port.in.DebitWalletCommand;
+import com.airlinemanager.wallet.application.port.in.DebitWalletUseCase;
+import com.airlinemanager.wallet.application.port.in.OpenWalletForPlayerCommand;
+import com.airlinemanager.wallet.application.port.in.OpenWalletForPlayerUseCase;
+import com.airlinemanager.wallet.domain.model.Currency;
+import com.airlinemanager.wallet.domain.model.Money;
+import com.airlinemanager.wallet.domain.model.PlayerId;
+import com.airlinemanager.wallet.domain.model.Reason;
+import com.airlinemanager.wallet.domain.model.RequestId;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +49,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +74,8 @@ class WalletServiceIntegrationTest {
     static final String PLAYER_TOPIC = "player.player.events.v1";
     static final String DLT = "player.player.events.v1.wallet-service.dlt";
     static final String WALLET_TOPIC = "wallet.wallet.events.v1";
+    static final String COMMANDS_TOPIC = "wallet.wallet.commands.v1";
+    static final String COMMANDS_DLT = "wallet.wallet.commands.v1.wallet-service.dlt";
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -79,6 +95,8 @@ class WalletServiceIntegrationTest {
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired EntityManager entityManager;
     @Autowired TransactionTemplate tx;
+    @Autowired OpenWalletForPlayerUseCase openWallet;
+    @Autowired DebitWalletUseCase debitWallet;
     final ObjectMapper mapper = new ObjectMapper();
 
     // --- helpers -------------------------------------------------------------------------------
@@ -162,6 +180,51 @@ class WalletServiceIntegrationTest {
         }
     }
 
+    static String walletCommand(UUID eventId, String type, String playerId, String requestId, String currency,
+                                long amount) {
+        return """
+                {"eventId":"%s","eventType":"%s","eventVersion":1,
+                 "aggregateType":"Wallet","aggregateId":"%s","occurredAt":"2026-12-11T04:14:51Z",
+                 "producer":"network-service",
+                 "payload":{"requestId":"%s","playerId":"%s","currency":"%s","amount":%d,"reason":"route.open"}}
+                """.formatted(eventId, type, playerId, requestId, playerId, currency, amount);
+    }
+
+    PlayerId openWalletNow() {
+        PlayerId player = new PlayerId(UUID.randomUUID());
+        openWallet.openWallet(new OpenWalletForPlayerCommand(UUID.randomUUID(), player));
+        return player;
+    }
+
+    long cashInDatabase(PlayerId player) {
+        return tx.execute(s -> ((Number) entityManager.createNativeQuery(
+                        "SELECT amount FROM wallet.wallet_balance WHERE player_id = CAST(:id AS uuid) AND currency = 'CASH'")
+                .setParameter("id", player.toString()).getSingleResult()).longValue());
+    }
+
+    /** Runs every task on its own thread, all released at once, and returns their results. */
+    static <T> List<T> inParallel(List<Callable<T>> tasks) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(tasks.size());
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<T>> futures = new ArrayList<>();
+            for (Callable<T> task : tasks) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return task.call();
+                }));
+            }
+            start.countDown();
+            List<T> results = new ArrayList<>();
+            for (Future<T> f : futures) {
+                results.add(f.get());
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     // --- tests ---------------------------------------------------------------------------------
 
     @Test
@@ -240,5 +303,124 @@ class WalletServiceIntegrationTest {
         assertThat(getMe(token(playerId, SECRET, "someone-else")).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(getMe(token(playerId)).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void twoParallelDebitsCannotOverdraw() throws Exception {
+        PlayerId player = openWalletNow(); // 5,000,000 cash
+        Money threeMillion = new Money(Currency.CASH, 3_000_000);
+        Callable<DebitWalletUseCase.Outcome> debit = () -> debitWallet.debit(new DebitWalletCommand(UUID.randomUUID(),
+                new RequestId(UUID.randomUUID()), player, threeMillion, new Reason("route.open")));
+
+        List<DebitWalletUseCase.Outcome> outcomes = inParallel(List.of(debit, debit));
+
+        assertThat(outcomes).containsExactlyInAnyOrder(DebitWalletUseCase.Outcome.DEBITED,
+                DebitWalletUseCase.Outcome.REJECTED);
+        assertThat(cashInDatabase(player)).isEqualTo(2_000_000);
+    }
+
+    @Test
+    void manyParallelDebitsTakeExactlyWhatIsThere() throws Exception {
+        PlayerId player = openWalletNow();
+        Money oneMillion = new Money(Currency.CASH, 1_000_000);
+        List<Callable<DebitWalletUseCase.Outcome>> debits = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            debits.add(() -> debitWallet.debit(new DebitWalletCommand(UUID.randomUUID(),
+                    new RequestId(UUID.randomUUID()), player, oneMillion, new Reason("route.open"))));
+        }
+
+        List<DebitWalletUseCase.Outcome> outcomes = inParallel(debits);
+
+        assertThat(outcomes).filteredOn(o -> o == DebitWalletUseCase.Outcome.DEBITED).hasSize(5);
+        assertThat(outcomes).filteredOn(o -> o == DebitWalletUseCase.Outcome.REJECTED).hasSize(7);
+        assertThat(cashInDatabase(player)).isZero();
+    }
+
+    @Test
+    void theSameRequestSentInParallelDebitsOnce() throws Exception {
+        PlayerId player = openWalletNow();
+        RequestId request = new RequestId(UUID.randomUUID());
+        Callable<DebitWalletUseCase.Outcome> debit = () -> debitWallet.debit(new DebitWalletCommand(UUID.randomUUID(),
+                request, player, new Money(Currency.CASH, 1_000_000), new Reason("route.open")));
+
+        List<DebitWalletUseCase.Outcome> outcomes = inParallel(List.of(debit, debit, debit, debit));
+
+        assertThat(outcomes).filteredOn(o -> o == DebitWalletUseCase.Outcome.DEBITED).hasSize(1);
+        assertThat(outcomes).filteredOn(o -> o == DebitWalletUseCase.Outcome.REPEATED_REQUEST).hasSize(3);
+        assertThat(cashInDatabase(player)).isEqualTo(4_000_000);
+    }
+
+    @Test
+    void commandsAreAnsweredOnTheEventsTopicInOrder() throws Exception {
+        String playerId = UUID.randomUUID().toString();
+        send(PLAYER_TOPIC, playerId, playerCreated(UUID.randomUUID(), playerId));
+        awaitWallet(playerId);
+        String debitA = UUID.randomUUID().toString();
+        String debitB = UUID.randomUUID().toString();
+        String creditC = UUID.randomUUID().toString();
+        UUID firstMessage = UUID.randomUUID();
+
+        send(COMMANDS_TOPIC, playerId, walletCommand(firstMessage, "wallet.DebitRequested", playerId, debitA, "CASH", 1_000_000));
+        send(COMMANDS_TOPIC, playerId, walletCommand(firstMessage, "wallet.DebitRequested", playerId, debitA, "CASH", 1_000_000)); // redelivery
+        send(COMMANDS_TOPIC, playerId, walletCommand(UUID.randomUUID(), "wallet.DebitRequested", playerId, debitA, "CASH", 1_000_000)); // asker retries
+        send(COMMANDS_TOPIC, playerId, walletCommand(UUID.randomUUID(), "wallet.DebitRequested", playerId, debitB, "CASH", 10_000_000));
+        send(COMMANDS_TOPIC, playerId, walletCommand(UUID.randomUUID(), "wallet.CreditRequested", playerId, creditC, "CREDITS", 5));
+
+        List<JsonNode> events = readTopic(WALLET_TOPIC, Duration.ofSeconds(8), r -> playerId.equals(r.key()))
+                .stream().map(r -> json(r.value())).toList();
+
+        assertThat(events).extracting(e -> e.get("eventType").asText()).containsExactly(
+                "wallet.WalletOpened", "wallet.WalletDebited", "wallet.WalletDebited",
+                "wallet.WalletDebitRejected", "wallet.WalletCredited");
+        JsonNode debited = events.get(1);
+        assertThat(debited.at("/payload/requestId").asText()).isEqualTo(debitA);
+        assertThat(debited.at("/payload/amount").asLong()).isEqualTo(1_000_000);
+        assertThat(debited.at("/payload/reason").asText()).isEqualTo("route.open");
+        assertThat(debited.at("/payload/balances/CASH").asLong()).isEqualTo(4_000_000);
+        JsonNode repeated = events.get(2);
+        assertThat(repeated.get("eventId").asText()).isNotEqualTo(debited.get("eventId").asText());
+        assertThat(repeated.get("payload")).isEqualTo(debited.get("payload"));
+        assertThat(repeated.get("occurredAt")).isEqualTo(debited.get("occurredAt"));
+        JsonNode rejected = events.get(3);
+        assertThat(rejected.at("/payload/requestId").asText()).isEqualTo(debitB);
+        assertThat(rejected.at("/payload/rejectionCode").asText()).isEqualTo("wallet.insufficient_funds");
+        assertThat(rejected.at("/payload/balances/CASH").asLong()).isEqualTo(4_000_000);
+        JsonNode credited = events.get(4);
+        assertThat(credited.at("/payload/requestId").asText()).isEqualTo(creditC);
+        assertThat(credited.at("/payload/balances/CREDITS").asLong()).isEqualTo(105);
+
+        JsonNode wallet = getMe(token(playerId)).getBody();
+        assertThat(wallet.get("cash").asLong()).isEqualTo(4_000_000);
+        assertThat(wallet.get("credits").asLong()).isEqualTo(105);
+        Long requestRows = tx.execute(st -> ((Number) entityManager.createNativeQuery(
+                        "SELECT count(*) FROM wallet.wallet_request WHERE player_id = CAST(:id AS uuid)")
+                .setParameter("id", playerId).getSingleResult()).longValue());
+        assertThat(requestRows).isEqualTo(3);
+    }
+
+    @Test
+    void unprocessableCommandsGoToTheirDeadLetterTopic() throws Exception {
+        PlayerId player = openWalletNow();
+        String playerId = player.toString();
+        String reused = UUID.randomUUID().toString();
+        String badJsonKey = "bad-" + UUID.randomUUID();
+        String unknownKey = "unknown-" + UUID.randomUUID();
+        String noWalletKey = UUID.randomUUID().toString();
+
+        send(COMMANDS_TOPIC, playerId, walletCommand(UUID.randomUUID(), "wallet.DebitRequested", playerId, reused, "CASH", 1));
+        send(COMMANDS_TOPIC, playerId, walletCommand(UUID.randomUUID(), "wallet.DebitRequested", playerId, reused, "CASH", 2));
+        send(COMMANDS_TOPIC, badJsonKey, "this is not json");
+        send(COMMANDS_TOPIC, unknownKey, walletCommand(UUID.randomUUID(), "wallet.MoneyPrinted", playerId,
+                UUID.randomUUID().toString(), "CASH", 1));
+        send(COMMANDS_TOPIC, noWalletKey, walletCommand(UUID.randomUUID(), "wallet.DebitRequested", noWalletKey,
+                UUID.randomUUID().toString(), "CASH", 1)); // retried, then dead-lettered
+
+        List<ConsumerRecord<String, String>> dead = readTopic(COMMANDS_DLT, Duration.ofSeconds(12),
+                r -> List.of(playerId, badJsonKey, unknownKey, noWalletKey).contains(r.key()));
+        assertThat(dead).extracting(ConsumerRecord::key)
+                .containsExactlyInAnyOrder(playerId, badJsonKey, unknownKey, noWalletKey);
+        assertThat(json(dead.stream().filter(r -> playerId.equals(r.key())).findFirst().orElseThrow().value())
+                .at("/payload/amount").asLong()).isEqualTo(2);
+        assertThat(cashInDatabase(player)).isEqualTo(4_999_999);
     }
 }

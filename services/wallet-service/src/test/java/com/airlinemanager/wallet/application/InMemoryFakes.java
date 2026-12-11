@@ -4,7 +4,10 @@ import com.airlinemanager.domaincore.DomainEvent;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.wallet.application.port.out.ProcessedEvents;
 import com.airlinemanager.wallet.application.port.out.WalletRepository;
+import com.airlinemanager.wallet.application.port.out.WalletRequestLog;
+import com.airlinemanager.wallet.domain.event.WalletRequestEvent;
 import com.airlinemanager.wallet.domain.model.PlayerId;
+import com.airlinemanager.wallet.domain.model.RequestId;
 import com.airlinemanager.wallet.domain.model.Wallet;
 
 import java.util.ArrayList;
@@ -32,6 +35,12 @@ public final class InMemoryFakes {
         }
 
         @Override
+        public Optional<Wallet> findByIdForUpdate(PlayerId playerId) {
+            locks.add("update:" + playerId);
+            return findById(playerId);
+        }
+
+        @Override
         public void lockForOpening(PlayerId playerId) {
             locks.add("open:" + playerId);
         }
@@ -45,6 +54,22 @@ public final class InMemoryFakes {
         public Wallet save(Wallet wallet) {
             wallets.put(wallet.id(), wallet);
             return wallet;
+        }
+    }
+
+    public static class InMemoryWalletRequestLog implements WalletRequestLog {
+        public final Map<RequestId, WalletRequestEvent> answers = new LinkedHashMap<>();
+
+        @Override
+        public Optional<WalletRequestEvent> find(RequestId requestId) {
+            return Optional.ofNullable(answers.get(requestId));
+        }
+
+        @Override
+        public void record(WalletRequestEvent answer) {
+            if (answers.putIfAbsent(answer.requestId(), answer) != null) {
+                throw new IllegalStateException("Duplicate key: request " + answer.requestId() + " already recorded");
+            }
         }
     }
 

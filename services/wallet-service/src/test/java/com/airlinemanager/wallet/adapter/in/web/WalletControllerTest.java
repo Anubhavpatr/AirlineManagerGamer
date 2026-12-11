@@ -23,7 +23,9 @@ import static com.airlinemanager.wallet.domain.model.Currency.RESEARCH_POINTS;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -66,5 +68,21 @@ class WalletControllerTest {
         mvc.perform(get("/api/wallets/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("wallet.not_found"));
+    }
+
+    /** Players must not be able to mint money: credits and debits arrive only as Kafka commands. */
+    @Test
+    void thereIsNoEndpointToCreditOrDebit() throws Exception {
+        var player = jwt().jwt(j -> j.subject(ID.toString()));
+        String body = "{\"currency\":\"CASH\",\"amount\":1000000}";
+
+        mvc.perform(post("/api/wallets/me").with(player).contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isMethodNotAllowed());
+        for (String path : new String[] {"/api/wallets/me/credit", "/api/wallets/me/debit",
+                "/api/wallets/me/credits", "/api/wallets/me/debits"}) {
+            mvc.perform(post(path).with(player).contentType(APPLICATION_JSON).content(body))
+                    .andExpect(status().isNotFound());
+        }
+        verifyNoInteractions(getWallet);
     }
 }

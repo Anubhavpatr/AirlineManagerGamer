@@ -33,6 +33,11 @@ class WalletPersistenceAdapter implements WalletRepository {
     }
 
     @Override
+    public Optional<Wallet> findByIdForUpdate(PlayerId playerId) {
+        return repository.findByIdForUpdate(playerId.value()).map(WalletPersistenceAdapter::toDomain);
+    }
+
+    @Override
     public void lockForOpening(PlayerId playerId) {
         AdvisoryLocks.lockForTransaction(entityManager, AdvisoryLocks.key(OPEN_LOCK_NAMESPACE, playerId.toString()));
     }
@@ -42,6 +47,10 @@ class WalletPersistenceAdapter implements WalletRepository {
         return repository.existsById(playerId.value());
     }
 
+    /**
+     * Updates the managed row when the wallet was loaded in this transaction (findByIdForUpdate put
+     * it in the persistence context, so no extra query); otherwise inserts a new row.
+     */
     @Override
     public Wallet save(Wallet wallet) {
         WalletJpaEntity entity = repository.findById(wallet.id().value())

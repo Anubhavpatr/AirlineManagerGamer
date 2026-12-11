@@ -1,10 +1,15 @@
 package com.airlinemanager.wallet.config;
 
 import com.airlinemanager.domaincore.DomainEventPublisher;
+import com.airlinemanager.wallet.application.port.in.CreditWalletUseCase;
+import com.airlinemanager.wallet.application.port.in.DebitWalletUseCase;
 import com.airlinemanager.wallet.application.port.in.GetWalletQuery;
 import com.airlinemanager.wallet.application.port.in.OpenWalletForPlayerUseCase;
 import com.airlinemanager.wallet.application.port.out.ProcessedEvents;
 import com.airlinemanager.wallet.application.port.out.WalletRepository;
+import com.airlinemanager.wallet.application.port.out.WalletRequestLog;
+import com.airlinemanager.wallet.application.service.CreditWalletService;
+import com.airlinemanager.wallet.application.service.DebitWalletService;
 import com.airlinemanager.wallet.application.service.GetWalletService;
 import com.airlinemanager.wallet.application.service.OpenWalletForPlayerService;
 import com.airlinemanager.wallet.domain.model.StartingBalances;
@@ -42,5 +47,19 @@ class UseCaseConfig {
     @Bean
     GetWalletQuery getWalletQuery(WalletRepository wallets) {
         return new GetWalletService(wallets);
+    }
+
+    @Bean
+    CreditWalletUseCase creditWalletUseCase(WalletRepository wallets, WalletRequestLog requestLog,
+                                            ProcessedEvents processedEvents, DomainEventPublisher eventPublisher,
+                                            Clock clock) {
+        return new CreditWalletService(wallets, requestLog, processedEvents, eventPublisher, clock);
+    }
+
+    @Bean
+    DebitWalletUseCase debitWalletUseCase(WalletRepository wallets, WalletRequestLog requestLog,
+                                          ProcessedEvents processedEvents, DomainEventPublisher eventPublisher,
+                                          Clock clock) {
+        return new DebitWalletService(wallets, requestLog, processedEvents, eventPublisher, clock);
     }
 }

@@ -64,7 +64,7 @@ identity      player             wallet            network         home-view
 |---|---|---|---|---|---|
 | Identity & Access | `auth-service` | Generic | `UserAccount` | `UserRegistered` | – |
 | Player | `player-service` | Supporting | `Player` | `PlayerCreated`, `PlayerProfileUpdated`; planned: `PlayerRankChanged` | `UserRegistered` |
-| Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`; phase 5: `WalletCredited`, `WalletDebited`, `WalletDebitRejected` | `PlayerCreated` |
+| Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`, `WalletCredited`, `WalletDebited`, `WalletDebitRejected` | `PlayerCreated`; commands `DebitRequested`, `CreditRequested` on its own topic ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) |
 | World | `world-service` | Supporting | `GameWorld` (clock), `Airport` (read-only reference data) ([ADR 0005](docs/adr/0005-world-context.md)) | `GameWorldStarted` | – |
 | Network | `network-service` | Core | `Route` | `RouteOpened`, `RouteClosed` | `PlayerCreated`, `WalletDebited` (saga) |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
@@ -360,6 +360,10 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   `player.player.events.v1`, `wallet.wallet.events.v1`, `world.world.events.v1`,
   `network.route.events.v1`.
 - One topic per aggregate type; many event types per topic (preserves per-aggregate order).
+- Wallet also accepts commands on its own topic `wallet.wallet.commands.v1` (key `playerId`):
+  askers write `wallet.DebitRequested` / `wallet.CreditRequested` through their own outbox and
+  read the answer, correlated by `requestId`, on `wallet.wallet.events.v1`
+  ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)). There is no HTTP endpoint that moves money.
 - Dead letters: `<topic>.<consumer-group>.dlt`.
 - Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
 - Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
@@ -377,6 +381,15 @@ each new event or version.
 | `player.PlayerProfileUpdated` | 1 | `player.player.events.v1` | `playerId` | `player-service` `adapter.out.messaging.PlayerProfileUpdatedPayloadV1` | `playerId`, `displayName`, `avatarUrl` (null = removed); full new profile, not sent when nothing changed |
 | `wallet.WalletOpened` | 1 | `wallet.wallet.events.v1` | `playerId` | `wallet-service` `adapter.out.messaging.WalletOpenedPayloadV1` | `playerId`, `balances` (currency name → whole units; every currency present) |
 | `world.GameWorldStarted` | 1 | `world.world.events.v1` | `worldId` (`main`) | `world-service` `adapter.out.messaging.GameWorldStartedPayloadV1` | `worldId`, `gameEpoch`, `startedAt` (ISO-8601 UTC), `speed` (game s per real s); game time = `gameEpoch + (now - startedAt) × speed` |
+| `wallet.WalletCredited` | 1 | `wallet.wallet.events.v1` | `playerId` | `wallet-service` `adapter.out.messaging.WalletCreditedPayloadV1` | `playerId`, `requestId`, `currency`, `amount`, `reason`, `balances` (every currency, after the credit) |
+| `wallet.WalletDebited` | 1 | `wallet.wallet.events.v1` | `playerId` | `wallet-service` `adapter.out.messaging.WalletDebitedPayloadV1` | `playerId`, `requestId`, `currency`, `amount`, `reason`, `balances` (every currency, after the debit) |
+| `wallet.WalletDebitRejected` | 1 | `wallet.wallet.events.v1` | `playerId` | `wallet-service` `adapter.out.messaging.WalletDebitRejectedPayloadV1` | `playerId`, `requestId`, `currency`, `amount`, `reason`, `balances` (unchanged), `rejectionCode` (`wallet.insufficient_funds`) |
+| `wallet.DebitRequested` (command) | 1 | `wallet.wallet.commands.v1` | `playerId` | `wallet-service` `adapter.in.messaging.MoneyRequestV1` | `requestId` (UUID), `playerId`, `currency`, `amount` (> 0), `reason` (lowercase dotted code, e.g. `route.open`) |
+| `wallet.CreditRequested` (command) | 1 | `wallet.wallet.commands.v1` | `playerId` | `wallet-service` `adapter.in.messaging.MoneyRequestV1` | same as `wallet.DebitRequested` |
+
+A repeated `requestId` is not applied again; its stored answer is published again with a new
+`eventId` and the original payload and `occurredAt`. Consumers that add up amounts must
+de-duplicate wallet answers by `requestId` ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)).
 
 `identity.UserRegistered` is also backfilled once by auth-service migration `V3` for user
 accounts created before the outbox existed (`occurredAt` = account creation time).
@@ -412,8 +425,9 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 |---|---|---|---|
 | `player-service` | `identity.user.events.v1` | `identity.UserRegistered` v1 → create `Player` | `identity.user.events.v1.player-service.dlt` |
 | `wallet-service` | `player.player.events.v1` | `player.PlayerCreated` v1 → open `Wallet` with starting balances (other player events ignored) | `player.player.events.v1.wallet-service.dlt` |
+| `wallet-service` | `wallet.wallet.commands.v1` | `wallet.DebitRequested` v1 / `wallet.CreditRequested` v1 → debit / credit under `PESSIMISTIC_WRITE`, idempotent by `eventId` (inbox) and `requestId` (`wallet_request`); unknown commands go to the DLT | `wallet.wallet.commands.v1.wallet-service.dlt` |
 | `home-view-service` | `player.player.events.v1` | `player.PlayerCreated` v1, `player.PlayerProfileUpdated` v1 → player section of `home_dashboard` | `player.player.events.v1.home-view-service.dlt` |
-| `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1 → wallet section of `home_dashboard` | `wallet.wallet.events.v1.home-view-service.dlt` |
+| `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1, `wallet.WalletCredited` v1, `wallet.WalletDebited` v1 → wallet section of `home_dashboard` (balances replaced; `WalletDebitRejected` ignored) | `wallet.wallet.events.v1.home-view-service.dlt` |
 | `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |
 
 ---

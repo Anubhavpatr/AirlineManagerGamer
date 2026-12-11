@@ -101,4 +101,38 @@ describe("HomePage", () => {
     const fleet = await screen.findByRole("link", { name: "Fleet, 2 aircraft" });
     expect(within(fleet).getByText("2")).toBeTruthy();
   });
+
+  describe("first hub call to action", () => {
+    async function renderWith(extra: Partial<HomeDashboardV1>) {
+      vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, ...extra });
+      render(
+        <MemoryRouter>
+          <HomePage onLogout={() => {}} />
+        </MemoryRouter>
+      );
+      await screen.findByTestId("player-name");
+    }
+
+    it("invites the player to choose a free first hub when hubs is an empty list", async () => {
+      await renderWith({ hubs: [] });
+      const cta = screen.getByRole("complementary", { name: "Start your airline" });
+      expect(within(cta).getByRole("link", { name: "Choose your first hub (free)" }).getAttribute("href")).toBe("/hubs");
+    });
+
+    it("shows nothing when hubs is missing (unknown)", async () => {
+      await renderWith({});
+      expect(screen.queryByText("Choose your first hub (free)")).toBeNull();
+    });
+
+    it("shows nothing once the player has a hub", async () => {
+      await renderWith({ hubs: [{ hubId: "h-1", iata: "DXB", latitude: 25.25, longitude: 55.36 }] });
+      expect(screen.queryByText("Choose your first hub (free)")).toBeNull();
+    });
+
+    it("links to /hubs from the action dock", async () => {
+      await renderWith({});
+      expect(screen.getByRole("link", { name: "Hubs" }).getAttribute("href")).toBe("/hubs");
+    });
+  });
 });
+

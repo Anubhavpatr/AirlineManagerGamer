@@ -62,7 +62,7 @@ class ProxyControllerTest {
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) {
         String url = "http://localhost:" + downstream.getAddress().getPort();
-        for (String service : new String[]{"auth", "player", "wallet", "home-view", "world", "network"}) {
+        for (String service : new String[]{"auth", "player", "wallet", "home-view", "world", "network", "fleet"}) {
             registry.add("app.routes." + service + "-service-url", () -> url);
         }
     }
@@ -107,7 +107,8 @@ class ProxyControllerTest {
         String token = "Bearer " + token("p", SECRET, "airline-manager-auth");
         for (String path : new String[]{"/api/wallets/me", "/api/home/me", "/api/players/me",
                 "/api/world/clock", "/api/world/airports/DXB", "/api/network/routes",
-                "/api/network/routes/0b8f6a7e-1111-2222-3333-444455556666"}) {
+                "/api/network/routes/0b8f6a7e-1111-2222-3333-444455556666", "/api/fleet/models",
+                "/api/fleet/aircraft/0b8f6a7e-1111-2222-3333-444455556666"}) {
             client.get().uri(path).header("Authorization", token).exchange()
                     .expectStatus().isOk()
                     .expectBody().jsonPath("$.path").isEqualTo(path);
@@ -139,6 +140,33 @@ class ProxyControllerTest {
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.path").isEqualTo("/api/network/routes/r-1");
         client.get().uri("/api/network/routes").exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void fleetRoutesForwardEveryMethodWithTheTokensPlayerId() {
+        String token = "Bearer " + token("player-1", SECRET, "airline-manager-auth");
+        client.post().uri("/api/fleet/aircraft").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"modelId\":\"KS-40\",\"economy\":48,\"business\":0,\"first\":0}")
+                .header("Authorization", token).header("X-Player-Id", "forged")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.path").isEqualTo("/api/fleet/aircraft")
+                .jsonPath("$.playerId").isEqualTo("player-1");
+        client.put().uri("/api/fleet/aircraft/a-1/assignment").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"routeId\":\"r-1\",\"weeklyRotations\":7}").header("Authorization", token)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.path").isEqualTo("/api/fleet/aircraft/a-1/assignment");
+        client.delete().uri("/api/fleet/aircraft/a-1/assignment").header("Authorization", token)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.path").isEqualTo("/api/fleet/aircraft/a-1/assignment");
+        client.get().uri("/api/fleet/models?routeId=r-1").header("Authorization", token)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.path").isEqualTo("/api/fleet/models?routeId=r-1");
+        client.get().uri("/api/fleet/aircraft").exchange().expectStatus().isUnauthorized();
     }
 
     @Test

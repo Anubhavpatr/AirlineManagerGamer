@@ -161,6 +161,27 @@ services:
       kafka:
         condition: service_healthy
 
+  fleet-service:
+    build:
+      context: .
+      dockerfile: services/fleet-service/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Runway categories (ADR 0011); the caller's token is forwarded.
+      WORLD_SERVICE_URL: http://world-service:8085
+    ports:
+      - "8087:8087"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   gateway-service:
     build:
       context: .
@@ -177,6 +198,7 @@ services:
       - home-view-service
       - world-service
       - network-service
+      - fleet-service
 
   frontend:
     build:

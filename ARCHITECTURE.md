@@ -259,17 +259,17 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 ```
 src/
 ├── main.tsx             # BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, * → /), global styles
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /fleet, * → /), global styles
 ├── shared/
 │   ├── api/httpClient.ts     # fetch wrapper (GET/POST/PUT/DELETE), attaches JWT, maps ProblemDetail → ApiError
 │   ├── auth/session.ts       # token in sessionStorage
 │   ├── routing/paths.ts      # every client-side path
 │   ├── lib/                  # format, initials
-│   └── ui/                   # generic components (Badge, IconButton, IconLink, Counter, RankStars)
+│   └── ui/                   # generic components (Badge, IconButton, IconLink with optional caption, Counter, RankStars)
 └── features/
     ├── auth/                 # login/register
     ├── home/
-    │   ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract
+    │   ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract (+ additive `fleet`)
     │   ├── model/loadWhenReady.ts      # retry while not ready / partial / not yet fresh
     │   ├── model/useHomeDashboard.ts   # retries briefly while home.not_ready / partial
     │   ├── model/recentProfile.ts # optimistic overlay of a just-saved profile
@@ -280,23 +280,38 @@ src/
     │   ├── ui/GameClock.tsx       # ticks locally from gameTime.now × speed
     │   ├── ui/RouteGlobe.tsx      # arcs, airport dots, IATA labels; faces the network
     │   ├── ui/globeGeometry.ts    # pure orthographic projection, great-circle arcs
-    │   └── ui/ActionDock.tsx      # Network (live); fleet, hangar, HQ, ... disabled
+    │   └── ui/ActionDock.tsx      # Network and Fleet (live, fleet count caption); hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
     │   ├── model/profileRules.ts  # client copy of DisplayName / AvatarUrl rules
     │   ├── model/useProfile.ts    # load (retry on player.not_found) and save
     │   └── ui/ProfilePage.tsx     # form, avatar preview, read-only rank stars
-    └── network/                   # ADR 0010
-        ├── api/networkApi.ts      # POST/GET/DELETE /api/network/routes, GET /routes/{id}
-        ├── api/worldApi.ts        # GET /api/world/airports?q=, /api/world/airports/{iata}
-        ├── model/pollRoute.ts     # poll a PENDING_PAYMENT route until ACTIVE / CANCELLED
-        ├── model/useNetwork.ts    # list, open (202 + polling), close; changes for Home
-        ├── model/useAirportSearch.ts   # debounced search-as-you-type
-        ├── model/messages.ts      # error codes and cancel reasons in plain words
-        ├── ui/NetworkPage.tsx     # owns the hooks; form + route list
-        ├── ui/NewRouteForm.tsx    # two airport pickers, validation, server errors
-        ├── ui/AirportPicker.tsx   # ARIA combobox
-        └── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
+    ├── network/                   # ADR 0010
+    │   ├── api/networkApi.ts      # POST/GET/DELETE /api/network/routes, GET /routes/{id}
+    │   ├── api/worldApi.ts        # GET /api/world/airports?q=, /api/world/airports/{iata}
+    │   ├── model/pollRoute.ts     # poll a PENDING_PAYMENT route until ACTIVE / CANCELLED
+    │   ├── model/useNetwork.ts    # list, open (202 + polling), close; changes for Home
+    │   ├── model/useAirportSearch.ts   # debounced search-as-you-type
+    │   ├── model/messages.ts      # error codes and cancel reasons in plain words
+    │   ├── ui/NetworkPage.tsx     # owns the hooks; form + route list
+    │   ├── ui/NewRouteForm.tsx    # two airport pickers, validation, server errors
+    │   ├── ui/AirportPicker.tsx   # ARIA combobox
+    │   └── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
+    └── fleet/                     # ADR 0013
+        ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks)
+        ├── model/cabinRules.ts    # client copy of the 1:2:3 cabin rule, slider clamping
+        ├── model/pollAircraft.ts  # poll an aircraft until its order or check is paid
+        ├── model/useFleet.ts      # list, buy (202 + polling), assign, unassign, cabin, checks
+        ├── model/useCatalogue.ts  # models, optionally for one route (fits, maxWeeklyRotations)
+        ├── model/useActiveRoutes.ts    # ACTIVE routes through features/network/api
+        ├── model/messages.ts      # every fleet.* code, cancel reasons, wear, age, haul in plain words
+        ├── ui/FleetPage.tsx       # owns the hooks; fleet list, catalogue, dialogs
+        ├── ui/Catalogue.tsx       # route picker, fit filter, model cards
+        ├── ui/BuyForm.tsx, CabinForm.tsx, CabinSliders.tsx   # seats per class, space left
+        ├── ui/AssignForm.tsx      # route picker + weekly rotations stepper (capped)
+        ├── ui/FleetList.tsx, WearBar.tsx   # status, wear (bar + text), age band, actions
+        ├── ui/Dialog.tsx          # modal: focus in/out, Tab trap, Esc
+        └── testing/fixtures.ts    # test data for the fleet tests only
 ```
 
 Rules: widgets receive props, never fetch. Only `features/*/api` talks HTTP. Types for API

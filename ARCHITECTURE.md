@@ -535,7 +535,8 @@ accounts created before the outbox existed (`occurredAt` = account creation time
   or the Criteria API, use a native query through the `EntityManager` / `@Query(nativeQuery = true)`
   inside the persistence adapter, and comment why.
 - PostgreSQL 16, **one schema per service** in the shared database (`auth-service`: `public`;
-  `player-service`: `player`; `wallet-service`: `wallet`; `home-view-service`: `home_view`; `world-service`: `world`). Set `spring.flyway.schemas=<schema>`, `hibernate.default_schema`
+  `player-service`: `player`; `wallet-service`: `wallet`; `home-view-service`: `home_view`; `world-service`: `world`; `network-service`: `network`;
+  `fleet-service`: `fleet`). Set `spring.flyway.schemas=<schema>`, `hibernate.default_schema`
   **and** `currentSchema=<schema>` on the JDBC URL: native queries (inbox, advisory locks) are not
   schema-qualified, so without it they would hit `public`. Migrations with Flyway at
   `services/<svc>/src/main/resources/db/migration`, `V<n>__<description>.sql`. Flyway owns the
@@ -652,4 +653,6 @@ When you work in this repository:
 | 4 | `home-view-service` + gateway JWT validation + React Home page skeleton ([ADR 0004](docs/adr/0004-home-view.md)) | done |
 | 5 | 5a `world-service` (game clock, airports; [ADR 0005](docs/adr/0005-world-context.md)) + wallet credit/debit ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) + profile page ([ADR 0007](docs/adr/0007-frontend-routing-and-profile.md)); 5b `network-service` (routes, saga with wallet; [brief](docs/next/network-service-brief.md)) | 5a world + wallet credit/debit + profile page: done; 5b network-service (routes, saga, timeout and refund; [ADR 0008](docs/adr/0008-network-context.md)): done |
 | 6 | 6a `fleet-service` (aircraft catalogue, purchase saga with wallet, cabin, assignment to routes, wear and checks; [ADR 0011](docs/adr/0011-fleet-context.md)); later: notifications/badges, store, rewards, social | 6a fleet-service: done |
+| 6b | Selling aircraft, weekly calendar (slot-by-slot schedule), delivery delay | next |
+| 7 | Operations and revenue: demand, fares, daily settlement, Home daily profit; see [brief](docs/next/operations-revenue-brief.md) | next (brief) |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

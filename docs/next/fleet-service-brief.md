@@ -1,7 +1,9 @@
 # Brief: fleet-service (phase 6a)
 
-> Status: **brief, not implemented.** This is the starting point for the agents that build phase
-> 6a. Read `ARCHITECTURE.md` (sections 3, 5, 6, 7, 12 and 13), ADR 0005 (world), ADR 0006
+> Status: **implemented, see [ADR 0011](../adr/0011-fleet-context.md)** (with
+> [ADR 0012](../adr/0012-runway-category-and-home-fleet.md) for World and Home and
+> [ADR 0013](../adr/0013-frontend-fleet.md) for the frontend). This was the starting point for the
+> agents that built phase 6a. Read `ARCHITECTURE.md` (sections 3, 5, 6, 7, 12 and 13), ADR 0005 (world), ADR 0006
 > (wallet credit/debit) and ADR 0008 (network) first. Write ADR 0011 (fleet context) as the first
 > commit and record there any decision that differs from this brief.
 

@@ -1,0 +1,128 @@
+name: CI/CD
+
+# CI on every pull request and push to main: backend build (unit, web-slice, ArchUnit),
+# Testcontainers integration tests, frontend tests and build, Docker image builds.
+# CD on push to main only: the images are pushed to GitHub Container Registry (ghcr.io),
+# tagged with the commit SHA and `latest`.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend build (unit + ArchUnit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4   # also validates the wrapper jar
+      - run: ./gradlew build --console=plain
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: '**/build/reports/tests/'
+          retention-days: 7
+
+  integration:
+    name: Integration tests (Testcontainers)
+    runs-on: ubuntu-latest           # Docker is available on GitHub-hosted Ubuntu runners
+    timeout-minutes: 40
+    needs: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew integrationTest --console=plain
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-test-reports
+          path: '**/build/reports/tests/'
+          retention-days: 7
+
+  frontend:
+    name: Frontend test + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  images:
+    name: Image ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [backend, integration, frontend]
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: gateway-service,   context: .,            dockerfile: services/gateway-service/Dockerfile }
+          - { image: auth-service,      context: .,            dockerfile: services/auth-service/Dockerfile }
+          - { image: player-service,    context: .,            dockerfile: services/player-service/Dockerfile }
+          - { image: wallet-service,    context: .,            dockerfile: services/wallet-service/Dockerfile }
+          - { image: home-view-service, context: .,            dockerfile: services/home-view-service/Dockerfile }
+          - { image: world-service,     context: .,            dockerfile: services/world-service/Dockerfile }
+          - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image name (ghcr needs lowercase)
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/airline-manager-${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to ghcr.io
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ steps.name.outputs.image }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

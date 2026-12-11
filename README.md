@@ -98,6 +98,21 @@ npm run dev      # :3000, proxies /api to the gateway on :8080
 cd frontend/web && npm test  # Vitest
 ```
 
+## CI/CD
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to
+`main`:
+
+1. **Backend:** `./gradlew build` (unit, web-slice, ArchUnit).
+2. **Integration:** `./gradlew integrationTest` (Testcontainers on the runner's Docker).
+3. **Frontend:** `npm ci`, `npm test`, `npm run build`.
+4. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
+   they are pushed to `ghcr.io/<owner>/airline-manager-<service>`, tagged `sha-<commit>` and
+   `latest`. Pull requests build the images but do not push them.
+
+Images are private by default on ghcr.io; change visibility in the repository's Packages
+settings if needed. Deploying the images to a server is not automated yet.
+
 ## Database
 
 One Postgres database (`airline_manager`), **one schema per service**: `public` (auth),

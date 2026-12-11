@@ -102,8 +102,8 @@ id, IATA code or coordinate is not retryable and goes to the DLT.
 ### Decisions
 
 1. **Table.** `home_hub(hub_id PK, player_id, iata, latitude, longitude, event_at)`, migration
-   `V5__create_home_hub.sql`, index on `player_id`. No foreign key to `home_dashboard` (hub events
-   may arrive first).
+   `V5__create_home_hub.sql`, index on `(player_id, event_at)`, `CHECK`s on the IATA format and the
+   coordinate ranges. No foreign key to `home_dashboard` (hub events may arrive first).
 2. **Same rules as the routes projection (ADR 0009).** Inbox by `eventId` first (a duplicate takes
    no lock and changes nothing), then a transaction-scoped advisory lock on `home.hub:<hubId>`
    (ADR 0001), then upsert. A `HubOpened` that occurred before the stored one is stale and ignored;

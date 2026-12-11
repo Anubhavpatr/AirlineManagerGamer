@@ -65,7 +65,7 @@ identity      player             wallet            network         home-view
 | Identity & Access | `auth-service` | Generic | `UserAccount` | `UserRegistered` | – |
 | Player | `player-service` | Supporting | `Player` | `PlayerCreated`, `PlayerProfileUpdated`; planned: `PlayerRankChanged` | `UserRegistered` |
 | Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`, `WalletCredited`, `WalletDebited`, `WalletDebitRejected` | `PlayerCreated`; commands `DebitRequested`, `CreditRequested` on its own topic ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) |
-| World | `world-service` | Supporting | `GameWorld` (clock), `Airport` (read-only reference data) ([ADR 0005](docs/adr/0005-world-context.md)) | `GameWorldStarted` | – |
+| World | `world-service` | Supporting | `GameWorld` (clock), `Airport` and `Country` (read-only reference data: about 250 airports in 148 countries on six continents, with yearly passengers; traffic stars and tax per flight derived by configurable rules) ([ADR 0005](docs/adr/0005-world-context.md), [ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)) | `GameWorldStarted` | – |
 | Network | `network-service` | Core | `Route` ([ADR 0008](docs/adr/0008-network-context.md)) | `RouteOpeningRequested`, `RouteOpened`, `RouteOpeningCancelled`, `RouteClosed`; sends commands `DebitRequested` (and `CreditRequested` to refund a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga) |
 | Fleet | `fleet-service` | Core | `Aircraft` (with its money requests); `AircraftModel` (read-only reference data) ([ADR 0011](docs/adr/0011-fleet-context.md)) | `AircraftOrdered`, `AircraftDelivered`, `AircraftOrderCancelled`, `AircraftAssigned`, `AircraftUnassigned`, `MaintenanceCheckCompleted`; sends commands `DebitRequested` (purchase, checks) and `CreditRequested` (refund of a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga); `RouteOpened`, `RouteClosed` (route replica); `GameWorldStarted` (game clock); runway categories from World over HTTP |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
@@ -101,6 +101,8 @@ Relationships:
 | **Assignment** | An aircraft flying one of the player's active routes a number of round trips (rotations) a week. |
 | **Wear** | 0–100 %, grows with game hours flown (faster in older age bands); at 80 % the aircraft may not fly. Check A or D sets it back to 0 (D also resets the age band). |
 | **Runway category** | 1–10, derived by World from an airport's runway length; a model needs at least its own category at both ends of a route. |
+| **Traffic stars** | 1–5, derived by World from an airport's yearly passengers (defaults: below 5 M = 1, 15 M = 2, 30 M = 3, 60 M = 4, otherwise 5; [ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)). |
+| **Tax per flight** | Whole CASH an airport charges per flight, derived by World: `500 + yearlyPassengers / 20,000` by default ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)). |
 
 ---
 
@@ -221,6 +223,8 @@ logged-in player. Same response shape for everyone; values differ.
   Fleet counters live in `home_fleet(player_id PK, aircraft_count, unassigned_count, event_at)`,
   one row per player from its first fleet event, changed once per `eventId` and clamped to
   `0 <= unassigned_count <= aircraft_count` ([ADR 0012](docs/adr/0012-runway-category-and-home-fleet.md)).
+  Hubs live in `home_hub(hub_id PK, player_id, iata, latitude, longitude, event_at)` (index on
+  `player_id, event_at`), one row per opened hub ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)).
   Columns for airline and badges arrive in later migrations, with the contexts that feed them.
 - Kafka listeners consume `player.*` and `wallet.*` events (later `network.*`) and **upsert** the
   row. Each handler is idempotent (inbox check) and order-tolerant: per source it stores the
@@ -250,6 +254,7 @@ logged-in player. Same response shape for everyone; values differ.
   "gameTime": { "now": "2066-09-12T05:26:00Z", "speed": 60 },
   "routes":   [ { "id": "…", "from": "DXB", "to": "LHR", "fromLat": 0, "fromLon": 0, "toLat": 0, "toLon": 0 } ],
   "fleet":    { "aircraft": 3, "unassigned": 1 },
+  "hubs":     [ { "hubId": "…", "iata": "DXB", "latitude": 25.2528, "longitude": 55.3644 } ],
   "badges":   { "tasks": 1, "research": 1, "lottery": 1, "stock": 1 }
 }
 ```
@@ -258,7 +263,10 @@ The shape never changes between players or phases. Until their source context ex
 `airline` and `gameTime` are `null`, `routes` is `[]`, every badge is `0`. `player` and `wallet`
 are `null` until their first event is projected. `fleet` was added to v1 as an additive field
 ([ADR 0012](docs/adr/0012-runway-category-and-home-fleet.md)): `null` until the player's first
-fleet event, then the aircraft count and how many of them are on no route.
+fleet event, then the aircraft count and how many of them are on no route. `hubs` was added to v1 as
+an additive field ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)): `[]` until the
+player's first `network.HubOpened`, then the opened hubs in the order they were opened; the frontend
+reads `[]` as "choose your first hub". `airline` stays `null`.
 
 ### Consistency trade-off
 The dashboard is eventually consistent (typically < 1 s). Screens that must be authoritative
@@ -507,6 +515,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1, `wallet.WalletCredited` v1, `wallet.WalletDebited` v1 → wallet section of `home_dashboard` (balances replaced; `WalletDebitRejected` ignored) | `wallet.wallet.events.v1.home-view-service.dlt` |
 | `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |
 | `home-view-service` | `network.route.events.v1` | `network.RouteOpened` v1 → upsert `home_route`; `network.RouteClosed` v1 → delete it and keep a tombstone (a later `RouteOpened` of a closed route is ignored); other route events ignored | `network.route.events.v1.home-view-service.dlt` |
+| `home-view-service` | `network.hub.events.v1` | `network.HubOpened` v1 → upsert `home_hub` (inbox by `eventId`, advisory lock per hub, an older `occurredAt` is ignored); `network.HubPurchaseCancelled` and other hub events ignored ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)) | `network.hub.events.v1.home-view-service.dlt` |
 | `home-view-service` | `fleet.aircraft.events.v1` | `fleet.AircraftDelivered` v1 → `home_fleet` aircraft +1, unassigned +1; `fleet.AircraftAssigned` v1 → unassigned −1; `fleet.AircraftUnassigned` v1 → unassigned +1. Once per `eventId` (no stale-time guard: deltas of different aircraft may arrive out of `occurredAt` order, ADR 0012), clamped to `0 ≤ unassigned ≤ aircraft` (WARN); other aircraft events ignored | `fleet.aircraft.events.v1.home-view-service.dlt` |
 
 ---

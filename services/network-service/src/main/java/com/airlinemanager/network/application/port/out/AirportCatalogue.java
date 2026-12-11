@@ -1,6 +1,6 @@
 package com.airlinemanager.network.application.port.out;
 
-import com.airlinemanager.network.domain.model.AirportRef;
+import com.airlinemanager.network.domain.model.AirportProfile;
 import com.airlinemanager.network.domain.model.Iata;
 
 import java.util.Optional;
@@ -12,8 +12,8 @@ import java.util.Optional;
 public interface AirportCatalogue {
 
     /**
-     * @return the airport, or empty if the World context knows no such airport
+     * @return the airport with its market data (ADR 0015), or empty if the World context knows no such airport
      * @throws com.airlinemanager.network.domain.exception.AirportsUnavailableException if the lookup failed
      */
-    Optional<AirportRef> findByIata(Iata iata);
+    Optional<AirportProfile> findByIata(Iata iata);
 }

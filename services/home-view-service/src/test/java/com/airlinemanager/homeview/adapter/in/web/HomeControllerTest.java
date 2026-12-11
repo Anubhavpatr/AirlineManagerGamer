@@ -2,12 +2,17 @@ package com.airlinemanager.homeview.adapter.in.web;
 
 import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.config.SecurityConfig;
 import com.airlinemanager.homeview.domain.exception.HomeDashboardNotReadyException;
+import com.airlinemanager.homeview.domain.model.Coordinates;
 import com.airlinemanager.homeview.domain.model.GameTime;
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
+import com.airlinemanager.homeview.domain.model.HomeRoute;
+import com.airlinemanager.homeview.domain.model.Iata;
 import com.airlinemanager.homeview.domain.model.PlayerId;
 import com.airlinemanager.homeview.domain.model.PlayerSection;
+import com.airlinemanager.homeview.domain.model.RouteId;
 import com.airlinemanager.homeview.domain.model.WalletSection;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,6 +46,7 @@ class HomeControllerTest {
     @Autowired MockMvc mvc;
     @MockBean GetHomeDashboardQuery getDashboard;
     @MockBean GetGameTimeQuery getGameTime;
+    @MockBean GetHomeRoutesQuery getRoutes;
 
     @Test
     void returnsTheV1ContractWithPlaceholdersForSectionsWithoutASource() throws Exception {
@@ -87,17 +94,40 @@ class HomeControllerTest {
     }
 
     @Test
+    void routesAreTheJwtPlayersOpenRoutes() throws Exception {
+        RouteId routeId = new RouteId(UUID.fromString("0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e11"));
+        given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
+                new PlayerSection("pilot1", null, 1), T, null, null, T));
+        given(getRoutes.getRoutes(ID)).willReturn(List.of(new HomeRoute(routeId, ID, new Iata("DXB"), new Iata("LHR"),
+                new Coordinates(25.2532, 55.3657), new Coordinates(51.47, -0.4543))));
+
+        mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.routes.length()").value(1))
+                .andExpect(jsonPath("$.routes[0].id").value(routeId.toString()))
+                .andExpect(jsonPath("$.routes[0].from").value("DXB"))
+                .andExpect(jsonPath("$.routes[0].to").value("LHR"))
+                .andExpect(jsonPath("$.routes[0].fromLat").value(25.2532))
+                .andExpect(jsonPath("$.routes[0].fromLon").value(55.3657))
+                .andExpect(jsonPath("$.routes[0].toLat").value(51.47))
+                .andExpect(jsonPath("$.routes[0].toLon").value(-0.4543))
+                .andExpect(jsonPath("$.routes[0].playerId").doesNotExist())
+                .andExpect(jsonPath("$.routes[0].distanceKm").doesNotExist());
+    }
+
+    @Test
     void notReadyIs404ProblemWithCode() throws Exception {
         given(getDashboard.getDashboard(ID)).willThrow(new HomeDashboardNotReadyException(ID));
 
         mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("home.not_ready"));
+        verifyNoInteractions(getRoutes);
     }
 
     @Test
     void withoutTokenIs401() throws Exception {
         mvc.perform(get("/api/home/me")).andExpect(status().isUnauthorized());
-        verifyNoInteractions(getDashboard, getGameTime);
+        verifyNoInteractions(getDashboard, getGameTime, getRoutes);
     }
 }

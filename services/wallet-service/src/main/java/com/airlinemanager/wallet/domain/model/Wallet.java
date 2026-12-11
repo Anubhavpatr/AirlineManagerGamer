@@ -3,9 +3,9 @@ package com.airlinemanager.wallet.domain.model;
 import com.airlinemanager.domaincore.AggregateRoot;
 import com.airlinemanager.domaincore.Preconditions;
 import com.airlinemanager.wallet.domain.event.WalletCredited;
+import com.airlinemanager.wallet.domain.event.WalletDebitRejected;
 import com.airlinemanager.wallet.domain.event.WalletDebited;
 import com.airlinemanager.wallet.domain.event.WalletOpened;
-import com.airlinemanager.wallet.domain.exception.InsufficientFundsException;
 
 import java.time.Instant;
 import java.util.Collections;
@@ -15,7 +15,8 @@ import java.util.UUID;
 
 /**
  * All balances of one player. Same id as the player. Invariant: every currency has a balance and
- * no balance is ever negative (no overdraft).
+ * no balance is ever negative (no overdraft). Credits and debits answer a request ({@link RequestId});
+ * remembering which requests were already answered is the application's job (ADR 0006).
  */
 public final class Wallet extends AggregateRoot<PlayerId> {
 
@@ -46,30 +47,43 @@ public final class Wallet extends AggregateRoot<PlayerId> {
         return new Wallet(playerId, balances, openedAt, updatedAt);
     }
 
-    /** Adds a positive amount and records {@link WalletCredited}. */
-    public void credit(Money amount, Instant now) {
-        requirePositive(amount);
+    /**
+     * Adds a positive amount for {@code requestId} and records {@link WalletCredited}.
+     *
+     * @throws com.airlinemanager.domaincore.InvariantViolationException {@code wallet.balance_overflow}
+     *         if the balance would exceed {@code Long.MAX_VALUE}; nothing changes
+     */
+    public void credit(RequestId requestId, Money amount, Reason reason, Instant now) {
+        requireRequest(requestId, amount, reason);
         Money newBalance = balance(amount.currency()).plus(amount);
         balances.put(amount.currency(), newBalance);
         updatedAt = now;
-        registerEvent(new WalletCredited(UUID.randomUUID(), now, playerId, amount, newBalance));
+        registerEvent(new WalletCredited(UUID.randomUUID(), now, playerId, requestId, amount, reason, balances()));
     }
 
     /**
-     * Takes a positive amount and records {@link WalletDebited}.
-     *
-     * @throws InsufficientFundsException if the balance is lower than {@code amount}; nothing changes
+     * Takes a positive amount for {@code requestId} and records {@link WalletDebited}. If the balance
+     * is lower than {@code amount}, nothing changes and {@link WalletDebitRejected} is recorded
+     * instead: a wallet never goes negative, and a refused debit is an outcome, not an error.
      */
-    public void debit(Money amount, Instant now) {
-        requirePositive(amount);
+    public DebitOutcome debit(RequestId requestId, Money amount, Reason reason, Instant now) {
+        requireRequest(requestId, amount, reason);
         Money balance = balance(amount.currency());
         if (balance.isLessThan(amount)) {
-            throw new InsufficientFundsException(amount, balance);
+            registerEvent(new WalletDebitRejected(UUID.randomUUID(), now, playerId, requestId, amount, reason,
+                    balances(), WalletDebitRejected.INSUFFICIENT_FUNDS));
+            return DebitOutcome.REJECTED;
         }
-        Money newBalance = balance.minus(amount);
-        balances.put(amount.currency(), newBalance);
+        balances.put(amount.currency(), balance.minus(amount));
         updatedAt = now;
-        registerEvent(new WalletDebited(UUID.randomUUID(), now, playerId, amount, newBalance));
+        registerEvent(new WalletDebited(UUID.randomUUID(), now, playerId, requestId, amount, reason, balances()));
+        return DebitOutcome.DEBITED;
+    }
+
+    private static void requireRequest(RequestId requestId, Money amount, Reason reason) {
+        Preconditions.requireNonNull(requestId, RequestId.INVALID, "Request id is required");
+        Preconditions.requireNonNull(reason, Reason.INVALID, "Reason is required");
+        requirePositive(amount);
     }
 
     private static void requirePositive(Money amount) {

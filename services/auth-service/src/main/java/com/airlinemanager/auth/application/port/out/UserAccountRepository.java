@@ -13,6 +13,13 @@ public interface UserAccountRepository {
     UserId nextId();
 
     /**
+     * Pessimistic lock for a registration: blocks until no other transaction is registering the
+     * same username or email, and holds the lock until the current transaction ends. Call it
+     * before the uniqueness checks so they cannot race.
+     */
+    void lockForRegistration(Username username, EmailAddress email);
+
+    /**
      * Saves the account. A concurrent registration with the same username or email is reported as
      * the corresponding domain exception, not as a database error.
      */

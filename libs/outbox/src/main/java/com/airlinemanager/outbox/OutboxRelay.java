@@ -1,19 +1,19 @@
 package com.airlinemanager.outbox;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.internals.RecordHeader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
  * Polling publisher (ARCHITECTURE.md section 7). Each run, in one transaction:
  * <ol>
  *   <li>take a per-service advisory lock, so only one replica relays (keeps per-aggregate order);</li>
- *   <li>lock the oldest unpublished rows;</li>
+ *   <li>lock the oldest unpublished rows ({@code PESSIMISTIC_WRITE}, i.e. {@code FOR UPDATE});</li>
  *   <li>send them in order and wait for the broker ack; mark each as published;</li>
  *   <li>on the first failure, record the error and <b>stop the batch</b>: skipping ahead would
  *       break ordering.</li>
@@ -34,99 +34,90 @@ public class OutboxRelay {
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 
     private static final String SELECT_BATCH = """
-            SELECT id, aggregate_type, aggregate_id, event_type, event_version, topic,
-                   payload::text AS payload, occurred_at
-              FROM outbox_event
-             WHERE published_at IS NULL
-             ORDER BY occurred_at, id
-             LIMIT ?
-               FOR UPDATE
+            SELECT e FROM OutboxEventEntity e
+             WHERE e.publishedAt IS NULL
+             ORDER BY e.occurredAt, e.id
             """;
-    private static final String MARK_PUBLISHED =
-            "UPDATE outbox_event SET published_at = now(), last_error = NULL WHERE id = ?";
-    private static final String MARK_FAILED =
-            "UPDATE outbox_event SET attempts = attempts + 1, last_error = ? WHERE id = ?";
     private static final String DELETE_PUBLISHED =
-            "DELETE FROM outbox_event WHERE published_at IS NOT NULL AND published_at < ?";
+            "DELETE FROM OutboxEventEntity e WHERE e.publishedAt IS NOT NULL AND e.publishedAt < :cutoff";
 
-    private final JdbcTemplate jdbcTemplate;
+    private final EntityManager entityManager;
     private final TransactionTemplate transactionTemplate;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
     private final OutboxProperties properties;
     private final String producer;
+    private final Clock clock;
     private final long lockKey;
 
-    public OutboxRelay(JdbcTemplate jdbcTemplate,
+    public OutboxRelay(EntityManager entityManager,
                        TransactionTemplate transactionTemplate,
                        KafkaTemplate<String, String> kafkaTemplate,
                        ObjectMapper objectMapper,
                        OutboxProperties properties,
-                       String producer) {
-        this.jdbcTemplate = jdbcTemplate;
+                       String producer,
+                       Clock clock) {
+        this.entityManager = entityManager;
         this.transactionTemplate = transactionTemplate;
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
         this.properties = properties;
         this.producer = producer;
+        this.clock = clock;
         this.lockKey = advisoryLockKey(producer);
     }
 
     /** Runs one relay pass. Returns how many rows were published. */
     public int relayOnce() {
         Integer published = transactionTemplate.execute(status -> {
-            Boolean locked = jdbcTemplate.queryForObject(
-                    "SELECT pg_try_advisory_xact_lock(?)", Boolean.class, lockKey);
-            if (!Boolean.TRUE.equals(locked)) {
+            if (!AdvisoryLocks.tryLockForTransaction(entityManager, lockKey)) {
                 return 0; // another replica is the active relay
             }
-            List<Row> batch = jdbcTemplate.query(SELECT_BATCH, (rs, i) -> new Row(
-                    rs.getObject("id", UUID.class),
-                    rs.getString("aggregate_type"),
-                    rs.getString("aggregate_id"),
-                    rs.getString("event_type"),
-                    rs.getInt("event_version"),
-                    rs.getString("topic"),
-                    rs.getString("payload"),
-                    rs.getTimestamp("occurred_at").toInstant()
-            ), properties.getRelay().getBatchSize());
+            List<OutboxEventEntity> batch = entityManager
+                    .createQuery(SELECT_BATCH, OutboxEventEntity.class)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                    .setMaxResults(properties.getRelay().getBatchSize())
+                    .getResultList();
 
             int count = 0;
-            for (Row row : batch) {
+            for (OutboxEventEntity row : batch) {
                 try {
                     send(row);
-                    jdbcTemplate.update(MARK_PUBLISHED, row.id());
+                    row.markPublished(clock.instant());
                     count++;
                 } catch (Exception e) {
                     String error = describe(e);
                     log.warn("Outbox relay could not publish event {} ({}) to {}: {}. Stopping batch.",
-                            row.id(), row.eventType(), row.topic(), error);
-                    jdbcTemplate.update(MARK_FAILED, error, row.id());
+                            row.getId(), row.getEventType(), row.getTopic(), error);
+                    row.markFailed(error);
                     break;
                 }
             }
-            return count;
+            return count; // dirty entities are flushed on commit
         });
         return published == null ? 0 : published;
     }
 
-    /** Deletes published rows older than {@code outbox.retention}. Returns rows deleted. */
+    /** Deletes published rows older than {@code outbox.relay.retention}. Returns rows deleted. */
     public int cleanup() {
-        Instant cutoff = Instant.now().minus(properties.getRetention());
-        return transactionTemplate.execute(status ->
-                jdbcTemplate.update(DELETE_PUBLISHED, Timestamp.from(cutoff)));
+        Instant cutoff = clock.instant().minus(properties.getRelay().getRetention());
+        Integer deleted = transactionTemplate.execute(status -> entityManager
+                .createQuery(DELETE_PUBLISHED)
+                .setParameter("cutoff", cutoff)
+                .executeUpdate());
+        return deleted == null ? 0 : deleted;
     }
 
-    private void send(Row row) throws Exception {
+    private void send(OutboxEventEntity row) throws Exception {
         EventEnvelope envelope = new EventEnvelope(
-                row.id(), row.eventType(), row.eventVersion(), row.aggregateType(), row.aggregateId(),
-                row.occurredAt(), producer, objectMapper.readTree(row.payload()));
+                row.getId(), row.getEventType(), row.getEventVersion(), row.getAggregateType(),
+                row.getAggregateId(), row.getOccurredAt(), producer, objectMapper.readTree(row.getPayload()));
         ProducerRecord<String, String> record = new ProducerRecord<>(
-                row.topic(), row.aggregateId(), objectMapper.writeValueAsString(envelope));
+                row.getTopic(), row.getAggregateId(), objectMapper.writeValueAsString(envelope));
         record.headers()
-                .add(new RecordHeader(EventHeaders.EVENT_ID, bytes(row.id().toString())))
-                .add(new RecordHeader(EventHeaders.EVENT_TYPE, bytes(row.eventType())))
-                .add(new RecordHeader(EventHeaders.EVENT_VERSION, bytes(Integer.toString(row.eventVersion()))));
+                .add(new RecordHeader(EventHeaders.EVENT_ID, bytes(row.getId().toString())))
+                .add(new RecordHeader(EventHeaders.EVENT_TYPE, bytes(row.getEventType())))
+                .add(new RecordHeader(EventHeaders.EVENT_VERSION, bytes(Integer.toString(row.getEventVersion()))));
         try {
             kafkaTemplate.send(record)
                     .get(properties.getRelay().getSendTimeout().toMillis(), TimeUnit.MILLISECONDS);
@@ -144,17 +135,7 @@ public class OutboxRelay {
         return message.length() > 2000 ? message.substring(0, 2000) : message;
     }
 
-    /** Stable 64-bit FNV-1a hash, so every replica of one service contends for the same lock. */
     static long advisoryLockKey(String producer) {
-        long hash = 0xcbf29ce484222325L;
-        for (byte b : ("outbox-relay:" + producer).getBytes(StandardCharsets.UTF_8)) {
-            hash ^= (b & 0xff);
-            hash *= 0x100000001b3L;
-        }
-        return hash;
-    }
-
-    private record Row(UUID id, String aggregateType, String aggregateId, String eventType,
-                       int eventVersion, String topic, String payload, Instant occurredAt) {
+        return AdvisoryLocks.key("outbox-relay", producer);
     }
 }

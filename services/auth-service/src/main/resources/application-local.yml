@@ -3,3 +3,5 @@ spring:
     url: jdbc:postgresql://localhost:5433/${POSTGRES_DB:airline_manager}
     username: ${POSTGRES_USER:airline}
     password: ${POSTGRES_PASSWORD:airline}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}

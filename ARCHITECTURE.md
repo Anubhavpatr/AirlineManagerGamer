@@ -145,7 +145,7 @@ adapter.in ──► application.port.in ◄── application.service ──►
 | Module | Contents | Rule |
 |---|---|---|
 | `libs/domain-core` | `AggregateRoot`, `DomainEvent`, `DomainException`, `DomainEventPublisher` (shared output port), `Preconditions` | Pure Java. No Spring. Tiny. Grows only by ADR. |
-| `libs/outbox` | `OutboxWriter`, `OutboxRelay` + scheduler, `EventEnvelope`, `ProcessedEventStore` (inbox), Spring Boot auto-configuration | Infrastructure only. Never holds domain types of a context. Each service writes its own `OutboxDomainEventPublisher` in `adapter.out.messaging` that maps its domain events to `OutboxMessage`s. |
+| `libs/outbox` | JPA entities `OutboxEventEntity` and `ProcessedEventEntity`, `OutboxWriter`, `OutboxRelay` + scheduler, `EventEnvelope`, `ProcessedEventStore` (inbox), `AdvisoryLocks` (transaction-scoped PostgreSQL advisory locks), Spring Boot auto-configuration | Infrastructure only. Never holds domain types of a context. Each service writes its own `OutboxDomainEventPublisher` in `adapter.out.messaging` that maps its domain events to `OutboxMessage`s. |
 
 There is **no** shared "common domain model" across contexts. If two contexts both need
 `Money`, each defines its own, or it is promoted to `domain-core` via ADR as a shared kernel.
@@ -165,7 +165,11 @@ There is **no** shared "common domain model" across contexts. If two contexts bo
   `pullDomainEvents()` after saving and hands them to `DomainEventPublisher`.
 - Reference other aggregates **by id only** (`PlayerId`, not `Player`).
 - Keep aggregates small. If an aggregate needs to load thousands of children, split it.
-- Use optimistic locking (`version` column) on every aggregate table.
+- Concurrency control is **pessimistic** ([ADR 0001](docs/adr/0001-pessimistic-locking.md)):
+  no `version` column, no `@Version`. A use case that changes an existing aggregate loads it with
+  `PESSIMISTIC_WRITE` (`SELECT … FOR UPDATE`); creating something that must be unique takes a
+  transaction-scoped advisory lock on the unique value before checking it
+  (`AdvisoryLocks.lockForTransaction`), with locks always taken in a fixed order.
 
 ### Value objects
 - Java `record`s, validated in the compact constructor, immutable, no identity.
@@ -283,15 +287,24 @@ CREATE TABLE outbox_event (
 CREATE INDEX ix_outbox_unpublished ON outbox_event (occurred_at) WHERE published_at IS NULL;
 ```
 
-### Relay (polling publisher, in `libs/outbox`)
-1. Every `outbox.relay.poll-interval` (default 500 ms), open a transaction.
-2. Take `pg_try_advisory_xact_lock(<service hash>)`. If not acquired, another instance is the
-   active relay: return. This keeps **per-aggregate ordering** with multiple replicas.
-3. `SELECT … WHERE published_at IS NULL ORDER BY occurred_at, id LIMIT :batch FOR UPDATE`.
-4. For each row, in order: `kafkaTemplate.send(topic, aggregateId, envelope).get(timeout)`.
-   On success set `published_at = now()`. On failure increment `attempts`, store `last_error`,
-   **stop the batch** (do not skip ahead; that would break ordering).
-5. A cleanup job deletes rows with `published_at < now() - outbox.retention` (default 7 days).
+The table is mapped by the JPA entity `OutboxEventEntity` in `libs/outbox`. Its auto-configuration
+registers the package for entity scanning, so services need no `@EntityScan`. `OutboxWriter`
+calls `entityManager.persist(...)` with `Propagation.MANDATORY`, so the event joins the same
+persistence context and transaction as the aggregate.
+
+### Relay (polling publisher, in `libs/outbox`, JPA)
+1. Every `outbox.relay.poll-interval` (default 500 ms), open a transaction (`TransactionTemplate`).
+2. Take `pg_try_advisory_xact_lock(<service hash>)` (a native query through the `EntityManager`).
+   If not acquired, another instance is the active relay: return. This keeps
+   **per-aggregate ordering** with multiple replicas.
+3. JPQL `SELECT e FROM OutboxEventEntity e WHERE e.publishedAt IS NULL ORDER BY e.occurredAt, e.id`
+   with `LockModeType.PESSIMISTIC_WRITE` and `setMaxResults(batch)` (Hibernate emits `FOR UPDATE`).
+4. For each entity, in order: `kafkaTemplate.send(topic, aggregateId, envelope).get(timeout)`.
+   On success call `markPublished(now)`; on failure `markFailed(error)` and
+   **stop the batch** (do not skip ahead; that would break ordering). Dirty entities are flushed
+   on commit.
+5. A cleanup job runs a JPQL bulk `DELETE` for rows with `publishedAt` older than
+   `outbox.relay.retention` (default 7 days).
 
 At-least-once means duplicates are normal: if a send times out but the broker later accepts it,
 the retry publishes the same `eventId` again. This was observed when testing a Kafka outage.
@@ -327,6 +340,18 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   `player.player.events.v1`, `wallet.wallet.events.v1`, `network.route.events.v1`.
 - One topic per aggregate type; many event types per topic (preserves per-aggregate order).
 - Dead letters: `<topic>.<consumer-group>.dlt`.
+
+### Event catalogue
+
+Every integration event, its topic and the payload record that defines its JSON. Add a row for
+each new event or version.
+
+| Event type | Version | Topic | Key | Payload record | Payload fields |
+|---|---|---|---|---|---|
+| `identity.UserRegistered` | 1 | `identity.user.events.v1` | `userId` | `auth-service` `adapter.out.messaging.UserRegisteredPayloadV1` | `userId` (UUID string), `username`, `email` |
+
+`identity.UserRegistered` is also backfilled once by auth-service migration `V3` for user
+accounts created before the outbox existed (`occurredAt` = account creation time).
 - Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
 - Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
   (`auto.create.topics.enable=false` in prod).
@@ -339,8 +364,14 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
 ### Consumers (idempotent / inbox)
 - Each consuming service has `processed_event(consumer VARCHAR, event_id UUID, processed_at,
   PRIMARY KEY(consumer, event_id))`.
-- Listener → input port, in one transaction: insert into `processed_event` (on conflict →
-  already handled, return), then apply the change (and possibly write its own outbox rows).
+- Mapped by the JPA entity `ProcessedEventEntity` (composite key). Every service creates the table
+  in its migrations, even before it consumes anything, because Hibernate validates all mapped
+  entities at startup.
+- Listener → input port, in one transaction: `processedEventStore.markProcessed(consumer, eventId)`
+  (a native `INSERT … ON CONFLICT DO NOTHING` through the `EntityManager`; returns `false` if
+  already handled → return), then apply the change (and possibly write its own outbox rows).
+  Native because `find` + `persist` races on concurrent duplicate delivery: the loser's
+  constraint violation marks its whole transaction rollback-only.
 - Manual ack after commit (`AckMode.RECORD`, `enable.auto.commit=false`).
 - `DefaultErrorHandler` with exponential backoff (e.g. 1 s → 30 s, 5 attempts), then
   `DeadLetterPublishingRecoverer`. Deserialization and validation errors are non-retryable.
@@ -361,14 +392,34 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
 
 ---
 
-## 9. Persistence
+## 9. Persistence (JPA only)
+- **All database access goes through JPA** (Hibernate via Spring Data JPA, or the
+  `EntityManager` for infrastructure such as the outbox). Do **not** use `JdbcTemplate`,
+  `NamedParameterJdbcTemplate`, jOOQ, MyBatis or raw JDBC. If a query cannot be written in JPQL
+  or the Criteria API, use a native query through the `EntityManager` / `@Query(nativeQuery = true)`
+  inside the persistence adapter, and comment why.
 - PostgreSQL 16, **one database (or schema) per service**, migrations with Flyway at
-  `services/<svc>/src/main/resources/db/migration`, `V<n>__<description>.sql`.
+  `services/<svc>/src/main/resources/db/migration`, `V<n>__<description>.sql`. Flyway owns the
+  schema; Hibernate only validates it.
 - Migrations are forward-only and backward-compatible with the previous app version
   (expand → migrate → contract) so rolling deploys work.
 - `spring.jpa.hibernate.ddl-auto=validate`, `open-in-view=false`.
 - JPA entities live in `adapter.out.persistence` and are mapped to/from domain objects.
-  Domain classes are never annotated with `@Entity`.
+  Domain classes are never annotated with `@Entity`. Naming: `<Aggregate>JpaEntity`,
+  `<Aggregate>SpringDataRepository` (package-private), `<Aggregate>PersistenceAdapter`
+  (implements the application's repository port and does the mapping).
+- One Spring Data repository per aggregate root, never per child entity. Child entities and
+  collections are mapped with cascade from the aggregate's JPA entity.
+- **Pessimistic locking, no `@Version`** (section 5, [ADR 0001](docs/adr/0001-pessimistic-locking.md)).
+  Adapters expose `findByIdForUpdate` (`@Lock(LockModeType.PESSIMISTIC_WRITE)`) for use cases that
+  change an aggregate, and use `AdvisoryLocks` to serialise creation of unique values.
+- Use `saveAndFlush` in adapters when the application needs constraint violations to surface
+  inside the use case (e.g. unique username race), otherwise `save`.
+- Map JSON columns with `@JdbcTypeCode(SqlTypes.JSON)`; map `TEXT` with `columnDefinition = "text"`.
+- Fetching: associations are `LAZY` by default; load what a use case needs with `JOIN FETCH` or
+  an entity graph in the adapter. `open-in-view` stays off, so lazy loading outside the
+  transaction is a bug.
+- Read models (e.g. `home_dashboard`) are also JPA entities, owned by the query service.
 - Ids: UUIDv7 or database sequences generated in the adapter; expose as typed ids
   (`UserId`, `PlayerId`) in the domain.
 
@@ -384,6 +435,9 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
 | Adapter integration | JPA mappings, Flyway, outbox relay, Kafka listeners | `@DataJpaTest`, Testcontainers (Postgres, Kafka) | `src/test/.../adapter` |
 | Web | Controllers, validation, ProblemDetail mapping | `@WebMvcTest` | `src/test/.../adapter/in/web` |
 | Contract | Event and HTTP contracts between services | JSON schema snapshot tests | `libs/*/src/test` |
+
+`./gradlew build` runs unit, web-slice and ArchUnit tests. Tests tagged `@Tag("integration")`
+(Testcontainers; need Docker) run with `./gradlew integrationTest`.
 
 Rules: every aggregate method has a test for its happy path and each invariant. Every bug fix
 starts with a failing test. Do not mock domain objects.
@@ -406,8 +460,8 @@ starts with a failing test. Do not mock domain objects.
 
 1. Write a short ADR: purpose, aggregates, events published/consumed, ubiquitous language.
 2. `services/<ctx>-service/` with `build.gradle.kts` (depends on `libs:domain-core`,
-   `libs:outbox`), `Dockerfile`, Flyway `V1__…` including `outbox_event` and
-   `processed_event` tables.
+   `libs:outbox`, `spring-boot-starter-data-jpa`), `Dockerfile`, Flyway `V1__…` including
+   `outbox_event` and `processed_event` tables (required: the outbox library maps both with JPA).
 3. Add to `settings.gradle.kts`, `docker-compose.yml`, gateway routes.
 4. Create the package skeleton from section 4. Start with the domain model and its tests.
 5. Add `ArchitectureTest` (copy from `auth-service`).
@@ -425,6 +479,10 @@ When you work in this repository:
 - **Place code by layer rules.** Before creating a class, decide: domain, application port,
   application service, or adapter? If unsure, it is probably an adapter.
 - **Never** put Spring/JPA/Jackson/Kafka annotations or imports in `..domain..`.
+- **Persistence is JPA only.** Never introduce `JdbcTemplate` or raw JDBC; use Spring Data JPA
+  repositories or the `EntityManager` inside `adapter.out.persistence` (section 9).
+- **Locking is pessimistic.** Never add `@Version`; lock with `PESSIMISTIC_WRITE` or
+  `AdvisoryLocks` (section 5, ADR 0001).
 - **Never** publish to Kafka directly from an application service or controller. Use the
   `DomainEventPublisher` port (backed by the outbox).
 - **Never** read another service's database or import another service's classes. Use events,

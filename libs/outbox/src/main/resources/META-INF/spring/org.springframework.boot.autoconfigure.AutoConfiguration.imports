@@ -1,1 +1,2 @@
+com.airlinemanager.outbox.OutboxEntityScanAutoConfiguration
 com.airlinemanager.outbox.OutboxAutoConfiguration

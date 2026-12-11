@@ -10,9 +10,6 @@ public class OutboxProperties {
     /** Name written to the envelope's {@code producer} field. Defaults to spring.application.name. */
     private String producer;
 
-    /** How long published rows are kept before the cleanup job deletes them. */
-    private Duration retention = Duration.ofDays(7);
-
     private final Relay relay = new Relay();
 
     public static class Relay {
@@ -23,6 +20,8 @@ public class OutboxProperties {
         /** Max wait for a broker acknowledgement per message. */
         private Duration sendTimeout = Duration.ofSeconds(10);
         private Duration cleanupInterval = Duration.ofHours(1);
+        /** How long published rows are kept before the cleanup job deletes them. */
+        private Duration retention = Duration.ofDays(7);
 
         public boolean isEnabled() { return enabled; }
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -34,11 +33,11 @@ public class OutboxProperties {
         public void setSendTimeout(Duration sendTimeout) { this.sendTimeout = sendTimeout; }
         public Duration getCleanupInterval() { return cleanupInterval; }
         public void setCleanupInterval(Duration cleanupInterval) { this.cleanupInterval = cleanupInterval; }
+        public Duration getRetention() { return retention; }
+        public void setRetention(Duration retention) { this.retention = retention; }
     }
 
     public String getProducer() { return producer; }
     public void setProducer(String producer) { this.producer = producer; }
-    public Duration getRetention() { return retention; }
-    public void setRetention(Duration retention) { this.retention = retention; }
     public Relay getRelay() { return relay; }
 }

@@ -3,7 +3,7 @@
 Airline Manager: a browser airline-management game. Java 21 / Spring Boot microservices,
 PostgreSQL + Flyway, Kafka (transactional outbox), React + TypeScript frontend, Docker Compose.
 
-**Before writing any code, read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).** It defines the
+**Before writing any code, read [`ARCHITECTURE.md`](ARCHITECTURE.md).** It defines the
 bounded contexts, the hexagonal package layout, the outbox/Kafka rules and the Home screen read
 model. Section 13 is written for you.
 
@@ -15,6 +15,11 @@ model. Section 13 is written for you.
   build if you break this.
 - Application services: load aggregate → call domain method → save → `eventPublisher.publish(aggregate.pullDomainEvents())`,
   all in one `@Transactional` method. Never call `KafkaTemplate` from application or web code.
+- Persistence is **JPA only** (Spring Data JPA / `EntityManager`). No `JdbcTemplate` or raw JDBC.
+  JPA entities live in `adapter.out.persistence`, separate from domain aggregates, with a mapper
+  in the `<Aggregate>PersistenceAdapter`.
+- Pessimistic locking, no `@Version`: load an aggregate you change with `PESSIMISTIC_WRITE`; guard
+  unique values with an advisory lock (`AdvisoryLocks`). See `docs/adr/0001-pessimistic-locking.md`.
 - One aggregate per transaction. Cross-context effects happen through Kafka events.
 - No service reads another service's tables or imports another service's classes.
 - Domain errors extend `DomainException` with a stable code; the web adapter maps them to
@@ -34,6 +39,7 @@ model. Section 13 is written for you.
 ```bash
 ./gradlew build                                   # compile + unit, web-slice and ArchUnit tests
 ./gradlew :services:auth-service:test             # one service
+./gradlew integrationTest                         # Testcontainers tests (Postgres, Kafka); needs Docker
 docker compose up --build                         # full stack (postgres, kafka, services, frontend)
 docker compose up -d postgres kafka               # infra only, then run a service with:
 ./gradlew :services:auth-service:bootRun --args="--spring.profiles.active=local"
@@ -45,7 +51,7 @@ Watch events locally:
 ```bash
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
   --bootstrap-server localhost:9092 --topic identity.user.events.v1 --from-beginning \
-  --property print.key=true --property print.headers=true
+  --formatter-property print.key=true --formatter-property print.headers=true
 ```
 
 ## Definition of done

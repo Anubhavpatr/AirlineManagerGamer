@@ -1,26 +1,24 @@
 package com.airlinemanager.outbox;
 
+import com.airlinemanager.outbox.testapp.OutboxTestApplication;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zaxxer.hikari.HikariDataSource;
+import jakarta.persistence.EntityManager;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
-import org.apache.kafka.common.serialization.StringSerializer;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -28,6 +26,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -42,6 +41,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Tag("integration")
 @Testcontainers
+@SpringBootTest(classes = OutboxTestApplication.class, properties = {
+        "spring.application.name=test-service",
+        "spring.jpa.hibernate.ddl-auto=validate",
+        "spring.sql.init.mode=always",
+        "spring.sql.init.schema-locations=classpath:outbox-schema.sql",
+        "outbox.relay.enabled=false" // tests drive the relay by hand
+})
 class OutboxIntegrationTest {
 
     static final String TOPIC = "test.thing.events.v1";
@@ -52,40 +58,32 @@ class OutboxIntegrationTest {
     @Container
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
 
-    static HikariDataSource dataSource;
-    static JdbcTemplate jdbc;
-    static TransactionTemplate tx;
-    static KafkaTemplate<String, String> kafkaTemplate;
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        registry.add("spring.kafka.producer.acks", () -> "all");
+    }
+
+    @Autowired EntityManager entityManager;
+    @Autowired PlatformTransactionManager transactionManager;
+    @Autowired OutboxWriter writer;
+    @Autowired OutboxRelay relay;
+    @Autowired ProcessedEventStore processedEvents;
+    @Autowired OutboxProperties properties;
+
+    TransactionTemplate tx;
     final ObjectMapper mapper = OutboxAutoConfiguration.outboxObjectMapper();
-    final OutboxProperties properties = new OutboxProperties();
-
-    @BeforeAll
-    static void setUp() {
-        dataSource = new HikariDataSource();
-        dataSource.setJdbcUrl(POSTGRES.getJdbcUrl());
-        dataSource.setUsername(POSTGRES.getUsername());
-        dataSource.setPassword(POSTGRES.getPassword());
-        new ResourceDatabasePopulator(new ClassPathResource("outbox-schema.sql")).execute(dataSource);
-        jdbc = new JdbcTemplate(dataSource);
-        tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-        kafkaTemplate = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(Map.of(
-                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
-                ProducerConfig.ACKS_CONFIG, "all",
-                ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true,
-                ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
-                ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class)));
-    }
-
-    @AfterAll
-    static void tearDown() {
-        kafkaTemplate.destroy();
-        dataSource.close();
-    }
 
     @BeforeEach
     void clean() {
-        jdbc.update("DELETE FROM outbox_event");
-        jdbc.update("DELETE FROM processed_event");
+        tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(s -> {
+            entityManager.createQuery("DELETE FROM OutboxEventEntity").executeUpdate();
+            entityManager.createQuery("DELETE FROM ProcessedEventEntity").executeUpdate();
+        });
     }
 
     record ThingHappenedV1(String thingId, String name) {
@@ -96,24 +94,36 @@ class OutboxIntegrationTest {
                 TOPIC, new ThingHappenedV1(aggregateId, "n-" + aggregateId), at);
     }
 
-    private OutboxWriter writer() {
-        return new OutboxWriter(jdbc, mapper);
+    private OutboxEventEntity row(OutboxMessage m) {
+        return tx.execute(s -> entityManager.find(OutboxEventEntity.class, m.id()));
+    }
+
+    private long rowCount(String where) {
+        return tx.execute(s -> entityManager
+                .createQuery("SELECT count(e) FROM OutboxEventEntity e " + where, Long.class)
+                .getSingleResult());
+    }
+
+    private OutboxRelay relayWith(KafkaTemplate<String, String> kafka) {
+        return new OutboxRelay(entityManager, tx, kafka, mapper, properties, "test-service", Clock.systemUTC());
     }
 
     @Test
     void writerRefusesToRunOutsideATransaction() {
-        assertThatThrownBy(() -> writer().write(List.of(message("a", Instant.now()))))
+        assertThatThrownBy(() -> writer.write(List.of(message("a", Instant.now()))))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> new OutboxWriter(entityManager, mapper).write(List.of(message("a", Instant.now()))))
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void rolledBackTransactionLeavesNoOutboxRow() {
         tx.executeWithoutResult(status -> {
-            writer().write(List.of(message("a", Instant.now())));
+            writer.write(List.of(message("a", Instant.now())));
             status.setRollbackOnly();
         });
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_event", Integer.class)).isZero();
+        assertThat(rowCount("")).isZero();
     }
 
     @Test
@@ -121,13 +131,11 @@ class OutboxIntegrationTest {
         Instant t0 = Instant.parse("2026-12-11T04:14:51Z");
         OutboxMessage first = message("agg-1", t0);
         OutboxMessage second = message("agg-1", t0.plusSeconds(1));
-        tx.executeWithoutResult(s -> writer().write(List.of(second, first)));
+        tx.executeWithoutResult(s -> writer.write(List.of(second, first)));
 
-        OutboxRelay relay = new OutboxRelay(jdbc, tx, kafkaTemplate, mapper, properties, "test-service");
         assertThat(relay.relayOnce()).isEqualTo(2);
         assertThat(relay.relayOnce()).isZero();
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM outbox_event WHERE published_at IS NULL", Integer.class)).isZero();
+        assertThat(rowCount("WHERE e.publishedAt IS NULL")).isZero();
 
         List<ConsumerRecord<String, String>> records = consumeAll(2);
         assertThat(records).extracting(ConsumerRecord::key).containsOnly("agg-1");
@@ -150,7 +158,7 @@ class OutboxIntegrationTest {
         OutboxMessage m1 = message("a", t0);
         OutboxMessage m2 = message("b", t0.plusMillis(1));
         OutboxMessage m3 = message("c", t0.plusMillis(2));
-        tx.executeWithoutResult(s -> writer().write(List.of(m1, m2, m3)));
+        tx.executeWithoutResult(s -> writer.write(List.of(m1, m2, m3)));
 
         AtomicInteger sends = new AtomicInteger();
         KafkaTemplate<String, String> failingOnSecond = new KafkaTemplate<>(
@@ -164,33 +172,31 @@ class OutboxIntegrationTest {
             }
         };
 
-        OutboxRelay relay = new OutboxRelay(jdbc, tx, failingOnSecond, mapper, properties, "test-service");
-        assertThat(relay.relayOnce()).isEqualTo(1);
+        OutboxRelay failingRelay = relayWith(failingOnSecond);
+        assertThat(failingRelay.relayOnce()).isEqualTo(1);
         assertThat(sends.get()).isEqualTo(2); // m3 was never attempted
 
-        assertThat(publishedAt(m1)).isNotNull();
-        assertThat(publishedAt(m2)).isNull();
-        assertThat(publishedAt(m3)).isNull();
-        assertThat(jdbc.queryForMap("SELECT attempts, last_error FROM outbox_event WHERE id = ?", m2.id()))
-                .containsEntry("attempts", 1)
-                .hasEntrySatisfying("last_error", v -> assertThat((String) v).contains("broker down"));
+        assertThat(row(m1).getPublishedAt()).isNotNull();
+        assertThat(row(m2).getPublishedAt()).isNull();
+        assertThat(row(m3).getPublishedAt()).isNull();
+        assertThat(row(m2).getAttempts()).isEqualTo(1);
+        assertThat(row(m2).getLastError()).contains("broker down");
 
         // Broker back: the next pass resumes from m2, preserving order.
         sends.set(10);
-        assertThat(relay.relayOnce()).isEqualTo(2);
+        assertThat(failingRelay.relayOnce()).isEqualTo(2);
+        assertThat(row(m2).getLastError()).isNull();
     }
 
     @Test
     void onlyOneReplicaRelaysAtATime() {
-        tx.executeWithoutResult(s -> writer().write(List.of(message("a", Instant.now()))));
-        OutboxRelay relay = new OutboxRelay(jdbc, tx, kafkaTemplate, mapper, properties, "test-service");
+        tx.executeWithoutResult(s -> writer.write(List.of(message("a", Instant.now()))));
         long key = OutboxRelay.advisoryLockKey("test-service");
 
         // Another "replica" holds the lock in its own open transaction.
-        TransactionTemplate other = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-        other.executeWithoutResult(s -> {
-            jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class, key);
-            Integer published = runInNewThread(relay::relayOnce);
+        tx.executeWithoutResult(s -> {
+            assertThat(AdvisoryLocks.tryLockForTransaction(entityManager, key)).isTrue();
+            Integer published = CompletableFuture.supplyAsync(relay::relayOnce).join();
             assertThat(published).isZero();
         });
 
@@ -198,46 +204,59 @@ class OutboxIntegrationTest {
     }
 
     @Test
+    void advisoryLockBlocksASecondTransactionUntilTheFirstCommits() throws Exception {
+        long key = AdvisoryLocks.key("identity.username", "pilot1");
+        List<String> order = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        CompletableFuture<Void> second;
+        java.util.concurrent.CountDownLatch firstHasLock = new java.util.concurrent.CountDownLatch(1);
+        CompletableFuture<Void> first = CompletableFuture.runAsync(() -> tx.executeWithoutResult(s -> {
+            AdvisoryLocks.lockForTransaction(entityManager, key);
+            firstHasLock.countDown();
+            sleep(500);
+            order.add("first-done");
+        }));
+        firstHasLock.await();
+        second = CompletableFuture.runAsync(() -> tx.executeWithoutResult(s -> {
+            AdvisoryLocks.lockForTransaction(entityManager, key);
+            order.add("second-got-lock");
+        }));
+        CompletableFuture.allOf(first, second).join();
+
+        assertThat(order).containsExactly("first-done", "second-got-lock");
+    }
+
+    @Test
     void cleanupDeletesOnlyOldPublishedRows() {
         OutboxMessage old = message("a", Instant.now());
         OutboxMessage recent = message("b", Instant.now());
         OutboxMessage pending = message("c", Instant.now());
-        tx.executeWithoutResult(s -> writer().write(List.of(old, recent, pending)));
-        jdbc.update("UPDATE outbox_event SET published_at = now() - interval '8 days' WHERE id = ?", old.id());
-        jdbc.update("UPDATE outbox_event SET published_at = now() WHERE id = ?", recent.id());
+        tx.executeWithoutResult(s -> writer.write(List.of(old, recent, pending)));
+        tx.executeWithoutResult(s -> {
+            entityManager.find(OutboxEventEntity.class, old.id()).markPublished(Instant.now().minus(Duration.ofDays(8)));
+            entityManager.find(OutboxEventEntity.class, recent.id()).markPublished(Instant.now());
+        });
 
-        OutboxRelay relay = new OutboxRelay(jdbc, tx, kafkaTemplate, mapper, properties, "test-service");
         assertThat(relay.cleanup()).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_event", Integer.class)).isEqualTo(2);
+        assertThat(rowCount("")).isEqualTo(2);
     }
 
     @Test
     void processedEventStoreDetectsDuplicatesPerConsumer() {
-        ProcessedEventStore store = new ProcessedEventStore(jdbc);
         UUID eventId = UUID.randomUUID();
 
-        assertThat((boolean) tx.execute(s -> store.markProcessed("player-service", eventId))).isTrue();
-        assertThat((boolean) tx.execute(s -> store.markProcessed("player-service", eventId))).isFalse();
-        assertThat((boolean) tx.execute(s -> store.markProcessed("wallet-service", eventId))).isTrue();
-        assertThatThrownBy(() -> store.markProcessed("player-service", UUID.randomUUID()))
+        assertThat((boolean) tx.execute(s -> processedEvents.markProcessed("player-service", eventId))).isTrue();
+        assertThat((boolean) tx.execute(s -> processedEvents.markProcessed("player-service", eventId))).isFalse();
+        assertThat((boolean) tx.execute(s -> processedEvents.markProcessed("wallet-service", eventId))).isTrue();
+        assertThatThrownBy(() -> processedEvents.markProcessed("player-service", UUID.randomUUID()))
                 .isInstanceOf(IllegalStateException.class);
     }
 
-    private Object publishedAt(OutboxMessage m) {
-        return jdbc.queryForObject("SELECT published_at FROM outbox_event WHERE id = ?", Object.class, m.id());
-    }
-
-    private static <T> T runInNewThread(java.util.concurrent.Callable<T> task) {
+    private static void sleep(long millis) {
         try {
-            return CompletableFuture.supplyAsync(() -> {
-                try {
-                    return task.call();
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-            }).get();
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

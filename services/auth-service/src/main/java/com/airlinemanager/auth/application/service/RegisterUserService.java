@@ -38,6 +38,10 @@ public class RegisterUserService implements RegisterUserUseCase {
     @Override
     @Transactional
     public AuthenticatedUser register(RegisterUserCommand command) {
+        // Serialises concurrent registrations of the same username/email, so the checks below
+        // are reliable and the second request gets a clean "taken" error.
+        userAccounts.lockForRegistration(command.username(), command.email());
+
         if (userAccounts.existsByUsername(command.username())) {
             throw new UsernameAlreadyTakenException();
         }

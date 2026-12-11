@@ -1,6 +1,6 @@
 package com.airlinemanager.outbox;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import jakarta.persistence.EntityManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.UUID;
@@ -10,19 +10,24 @@ import java.util.UUID;
  * {@link #markProcessed(String, UUID)} first, in the same transaction as its state change, and
  * skips the event when it returns {@code false} (a duplicate). Delivery is at-least-once, so
  * duplicates are normal.
+ *
+ * <p>Native query (allowed by ARCHITECTURE.md section 9): {@code INSERT … ON CONFLICT DO NOTHING}
+ * has no JPQL equivalent. {@code find} + {@code persist} races when the same event is delivered
+ * twice concurrently: both finds miss, and the loser's constraint violation marks its whole
+ * transaction rollback-only, undoing the consumer's work and forcing a retry.
  */
 public class ProcessedEventStore {
 
     private static final String INSERT = """
             INSERT INTO processed_event (consumer, event_id, processed_at)
-            VALUES (?, ?, now())
+            VALUES (:consumer, :eventId, now())
             ON CONFLICT (consumer, event_id) DO NOTHING
             """;
 
-    private final JdbcTemplate jdbcTemplate;
+    private final EntityManager entityManager;
 
-    public ProcessedEventStore(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ProcessedEventStore(EntityManager entityManager) {
+        this.entityManager = entityManager;
     }
 
     /**
@@ -34,6 +39,10 @@ public class ProcessedEventStore {
             throw new IllegalStateException(
                     "ProcessedEventStore must be called inside the transaction that applies the event");
         }
-        return jdbcTemplate.update(INSERT, consumer, eventId) == 1;
+        int inserted = entityManager.createNativeQuery(INSERT)
+                .setParameter("consumer", consumer)
+                .setParameter("eventId", eventId)
+                .executeUpdate();
+        return inserted == 1;
     }
 }

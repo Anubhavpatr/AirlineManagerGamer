@@ -1,5 +1,9 @@
 # ADR 0003: Wallet context (wallet-service)
 
+> **Update:** the credit and debit part deferred below is built in
+> [ADR 0006](0006-wallet-credit-debit.md) (commands on `wallet.wallet.commands.v1`, answers
+> `WalletCredited` / `WalletDebited` / `WalletDebitRejected`, idempotency by `requestId`).
+
 - Status: accepted
 - Date: 2026-12-11
 

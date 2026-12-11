@@ -53,7 +53,7 @@ export function HomePage({ onLogout, recentProfile = null, routeExpectation = nu
         </div>
       </header>
       <RouteGlobe routes={dashboard.routes} />
-      <ActionDock badges={dashboard.badges} />
+      <ActionDock badges={dashboard.badges} fleet={dashboard.fleet ?? null} />
     </main>
   );
 }

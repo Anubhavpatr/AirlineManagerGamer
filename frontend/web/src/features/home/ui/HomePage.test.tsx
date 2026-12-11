@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { HomePage } from "./HomePage";
 import * as homeApi from "../api/homeApi";
@@ -35,7 +35,8 @@ describe("HomePage", () => {
     expect(screen.getByText("No airline yet")).toBeTruthy();
     expect(screen.getByText("No routes yet")).toBeTruthy();
     expect(screen.getByLabelText("Game time").textContent).toContain("not started");
-    expect((screen.getByText("Fleet").closest("button") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("link", { name: "Fleet" }).getAttribute("href")).toBe("/fleet");
+    expect(screen.queryByText(/idle/)).toBeNull();
     expect(screen.getByRole("link", { name: "Network" }).getAttribute("href")).toBe("/network");
   });
 
@@ -61,5 +62,43 @@ describe("HomePage", () => {
     );
 
     expect((await screen.findByTestId("player-name")).textContent).toBe("Sky Captain");
+  });
+
+  it("shows no fleet count while the read model has no fleet (null or missing field)", async () => {
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: null });
+    render(
+      <MemoryRouter>
+        <HomePage onLogout={() => {}} />
+      </MemoryRouter>
+    );
+
+    const fleet = await screen.findByRole("link", { name: "Fleet" });
+    expect(fleet.getAttribute("href")).toBe("/fleet");
+    expect(fleet.textContent).toBe("✈Fleet");
+  });
+
+  it("shows the fleet count and idle aircraft on the Fleet link", async () => {
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: { aircraft: 3, unassigned: 1 } });
+    render(
+      <MemoryRouter>
+        <HomePage onLogout={() => {}} />
+      </MemoryRouter>
+    );
+
+    const fleet = await screen.findByRole("link", { name: "Fleet, 3 aircraft, 1 unassigned" });
+    expect(fleet.getAttribute("href")).toBe("/fleet");
+    expect(within(fleet).getByText("3 · 1 idle")).toBeTruthy();
+  });
+
+  it("shows only the aircraft count when every aircraft is assigned", async () => {
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: { aircraft: 2, unassigned: 0 } });
+    render(
+      <MemoryRouter>
+        <HomePage onLogout={() => {}} />
+      </MemoryRouter>
+    );
+
+    const fleet = await screen.findByRole("link", { name: "Fleet, 2 aircraft" });
+    expect(within(fleet).getByText("2")).toBeTruthy();
   });
 });

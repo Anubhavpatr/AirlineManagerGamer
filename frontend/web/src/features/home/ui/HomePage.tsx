@@ -1,4 +1,5 @@
 import { RecentProfile, withRecentProfile } from "../model/recentProfile";
+import { RouteExpectation } from "../model/routeExpectation";
 import { useHomeDashboard } from "../model/useHomeDashboard";
 import { ActionDock } from "./ActionDock";
 import { CurrencyBar } from "./CurrencyBar";
@@ -10,11 +11,13 @@ interface Props {
   onLogout: () => void;
   /** A profile saved moments ago, shown until the read model catches up. */
   recentProfile?: RecentProfile | null;
+  /** Route changes made moments ago; Home reloads until its read model shows them. */
+  routeExpectation?: RouteExpectation | null;
 }
 
 /** Layout only: identical for every account, only the data differs. */
-export function HomePage({ onLogout, recentProfile = null }: Props) {
-  const home = useHomeDashboard();
+export function HomePage({ onLogout, recentProfile = null, routeExpectation = null }: Props) {
+  const home = useHomeDashboard(routeExpectation);
 
   if (home.status === "loading") {
     return (

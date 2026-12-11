@@ -36,6 +36,7 @@ describe("HomePage", () => {
     expect(screen.getByText("No routes yet")).toBeTruthy();
     expect(screen.getByLabelText("Game time").textContent).toContain("not started");
     expect((screen.getByText("Fleet").closest("button") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("link", { name: "Network" }).getAttribute("href")).toBe("/network");
   });
 
   it("links the player badge to the profile and shows its rank as stars", async () => {

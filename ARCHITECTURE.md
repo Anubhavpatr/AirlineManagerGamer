@@ -207,8 +207,11 @@ logged-in player. Same response shape for everyone; values differ.
 - Schema `home_view`, consumer group `home-view-service`, port 8084. Owns table
   `home_dashboard(player_id PK, display_name, avatar_url, rank, player_event_at, cash, credits,
   prestige, research_points, wallet_event_at, updated_at)` plus `processed_event` (inbox) and
-  `outbox_event` (mapped by the outbox library; this service publishes nothing). Columns for
-  airline, routes and badges arrive in later migrations, with the contexts that feed them.
+  `outbox_event` (mapped by the outbox library; this service publishes nothing). Routes live in
+  `home_route(route_id PK, player_id, from_iata, to_iata, from_lat, from_lon, to_lat, to_lon,
+  event_at)` (index on `player_id`), one row per open route, plus tombstones of closed routes in
+  `home_route_closed(route_id PK, player_id, event_at)` ([ADR 0009](docs/adr/0009-home-routes-projection.md)).
+  Columns for airline and badges arrive in later migrations, with the contexts that feed them.
 - Kafka listeners consume `player.*` and `wallet.*` events (later `network.*`) and **upsert** the
   row. Each handler is idempotent (inbox check) and order-tolerant: per source it stores the
   `occurredAt` of the last applied event (`player_event_at`, `wallet_event_at`) and ignores an
@@ -448,6 +451,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `home-view-service` | `player.player.events.v1` | `player.PlayerCreated` v1, `player.PlayerProfileUpdated` v1 → player section of `home_dashboard` | `player.player.events.v1.home-view-service.dlt` |
 | `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1, `wallet.WalletCredited` v1, `wallet.WalletDebited` v1 → wallet section of `home_dashboard` (balances replaced; `WalletDebitRejected` ignored) | `wallet.wallet.events.v1.home-view-service.dlt` |
 | `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |
+| `home-view-service` | `network.route.events.v1` | `network.RouteOpened` v1 → upsert `home_route`; `network.RouteClosed` v1 → delete it and keep a tombstone (a later `RouteOpened` of a closed route is ignored); other route events ignored | `network.route.events.v1.home-view-service.dlt` |
 
 ---
 

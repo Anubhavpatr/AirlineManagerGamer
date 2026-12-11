@@ -1,5 +1,8 @@
 # ADR 0004: Home view (home-view-service), gateway JWT and the Home page skeleton
 
+> **Update (ADR 0009):** `routes` is now projected from `network.route.events.v1` into `home_route`;
+> closed routes leave a tombstone so a late `RouteOpened` cannot bring them back.
+
 - Status: accepted
 - Date: 2026-12-11
 

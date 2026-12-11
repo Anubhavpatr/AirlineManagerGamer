@@ -1,5 +1,6 @@
 package com.airlinemanager.homeview.config;
 
+import com.airlinemanager.homeview.adapter.in.messaging.NetworkEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.SourceEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.WorldEvents;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -34,6 +35,11 @@ class KafkaTopicConfig {
     @Bean
     NewTopic worldEventsDeadLetterTopic() {
         return dlt(WorldEvents.WORLD_TOPIC);
+    }
+
+    @Bean
+    NewTopic routeEventsDeadLetterTopic() {
+        return dlt(NetworkEvents.ROUTE_TOPIC);
     }
 
     private NewTopic dlt(String source) {

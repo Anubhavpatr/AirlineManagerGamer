@@ -2,16 +2,21 @@ package com.airlinemanager.homeview.config;
 
 import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.application.port.in.ProjectGameWorldUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectPlayerUseCase;
+import com.airlinemanager.homeview.application.port.in.ProjectRouteUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectWalletUseCase;
 import com.airlinemanager.homeview.application.port.out.GameClockRepository;
 import com.airlinemanager.homeview.application.port.out.HomeDashboardRepository;
+import com.airlinemanager.homeview.application.port.out.HomeRouteRepository;
 import com.airlinemanager.homeview.application.port.out.ProcessedEvents;
 import com.airlinemanager.homeview.application.service.GetGameTimeService;
 import com.airlinemanager.homeview.application.service.GetHomeDashboardService;
+import com.airlinemanager.homeview.application.service.GetHomeRoutesService;
 import com.airlinemanager.homeview.application.service.ProjectGameWorldService;
 import com.airlinemanager.homeview.application.service.ProjectPlayerService;
+import com.airlinemanager.homeview.application.service.ProjectRouteService;
 import com.airlinemanager.homeview.application.service.ProjectWalletService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -52,5 +57,15 @@ class UseCaseConfig {
     @Bean
     GetGameTimeQuery getGameTimeQuery(GameClockRepository clocks, Clock clock) {
         return new GetGameTimeService(clocks, clock);
+    }
+
+    @Bean
+    ProjectRouteUseCase projectRouteUseCase(HomeRouteRepository routes, ProcessedEvents processedEvents) {
+        return new ProjectRouteService(routes, processedEvents);
+    }
+
+    @Bean
+    GetHomeRoutesQuery getHomeRoutesQuery(HomeRouteRepository routes) {
+        return new GetHomeRoutesService(routes);
     }
 }

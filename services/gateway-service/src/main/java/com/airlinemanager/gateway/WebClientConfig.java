@@ -25,6 +25,7 @@ public class WebClientConfig {
         routes.put("/api/players/", properties.getPlayerServiceUrl());
         routes.put("/api/wallets/", properties.getWalletServiceUrl());
         routes.put("/api/home/", properties.getHomeViewServiceUrl());
+        routes.put("/api/world/", properties.getWorldServiceUrl());
         return routes;
     }
 }

@@ -62,7 +62,7 @@ class ProxyControllerTest {
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) {
         String url = "http://localhost:" + downstream.getAddress().getPort();
-        for (String service : new String[]{"auth", "player", "wallet", "home-view"}) {
+        for (String service : new String[]{"auth", "player", "wallet", "home-view", "world"}) {
             registry.add("app.routes." + service + "-service-url", () -> url);
         }
     }
@@ -105,7 +105,8 @@ class ProxyControllerTest {
     @Test
     void routesEveryService() {
         String token = "Bearer " + token("p", SECRET, "airline-manager-auth");
-        for (String path : new String[]{"/api/wallets/me", "/api/home/me", "/api/players/me"}) {
+        for (String path : new String[]{"/api/wallets/me", "/api/home/me", "/api/players/me",
+                "/api/world/clock", "/api/world/airports/DXB"}) {
             client.get().uri(path).header("Authorization", token).exchange()
                     .expectStatus().isOk()
                     .expectBody().jsonPath("$.path").isEqualTo(path);
@@ -113,7 +114,17 @@ class ProxyControllerTest {
     }
 
     @Test
+    void worldRoutesForwardTheSearchQuery() {
+        client.get().uri("/api/world/airports?q=london")
+                .header("Authorization", "Bearer " + token("p", SECRET, "airline-manager-auth"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.path").isEqualTo("/api/world/airports?q=london");
+    }
+
+    @Test
     void protectedRoutesNeedAValidToken() {
+        client.get().uri("/api/world/clock").exchange().expectStatus().isUnauthorized();
         client.get().uri("/api/home/me").exchange().expectStatus().isUnauthorized();
         client.get().uri("/api/home/me").header("Authorization", "Bearer " + token("p", "wrong-secret-wrong-secret-wrong-secret-12", "airline-manager-auth"))
                 .exchange().expectStatus().isUnauthorized();

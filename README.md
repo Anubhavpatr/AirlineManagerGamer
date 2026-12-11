@@ -22,12 +22,14 @@ services/
   home-view-service/    Home screen read model (GET /api/home/me), projects all events     :8084
   world-service/        World: game clock and airport reference data                       :8085
   network-service/      Network: routes between airports, paid through the wallet saga     :8086
-frontend/web/           Vite + React + TypeScript (Home, Profile and Network pages)        :3000
+  fleet-service/        Fleet: aircraft catalogue, buying, cabins, route assignment, wear  :8087
+frontend/web/           Vite + React + TypeScript (Home, Profile, Network, Fleet pages)    :3000
 docker-compose.yml      postgres + kafka + all services + frontend
 ```
 
 Gateway routes: `/api/auth/**` → auth, `/api/players/**` → player, `/api/wallets/**` → wallet,
-`/api/home/**` → home-view, `/api/world/**` → world, `/api/network/**` → network. Every route except `/api/auth/**` needs a
+`/api/home/**` → home-view, `/api/world/**` → world, `/api/network/**` → network,
+`/api/fleet/**` → fleet. Every route except `/api/auth/**` needs a
 valid JWT.
 
 Services reach each other through fixed Docker Compose names; there is no service discovery.
@@ -44,7 +46,7 @@ docker compose up --build
 - Frontend: http://localhost:3000
 - Gateway: http://localhost:8080
 - Services (direct): auth 8081, player 8082, wallet 8083, home-view 8084, world 8085,
-  network 8086
+  network 8086, fleet 8087
 - Kafka: localhost:9092
 - Postgres: localhost:5433 (db/user/password from `.env`). It is mapped off the default 5432
   because a native Postgres install already listens there on the dev machine.
@@ -64,9 +66,16 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/home/me
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/world/airports
 ```
 
-Or open http://localhost:3000, register, and use the Home, Profile and Network (`/network`)
-pages. On `/network` you open a route between two airports; it costs cash and shows up on the
-Home globe once the wallet has paid for it.
+Or open http://localhost:3000, register, and use the Home, Profile, Network (`/network`) and
+Fleet (`/fleet`) pages. On `/network` you open a route between two airports; it costs cash and
+shows up on the Home globe once the wallet has paid for it. On `/fleet` you pick one of your
+routes to see which aircraft models fit it (range and runway category), buy one with a cabin
+layout, assign it to a route for a number of weekly round trips and pay for its checks as it
+wears. Home's Fleet button shows how many aircraft you own and how many have no route.
+
+World's airport answer (`GET /api/world/airports/{iata}`) includes `runwayCategory` (1..10,
+derived from the longest runway; ADR 0012): an aircraft model needs at least its own category
+at both ends of a route.
 
 Watch events:
 
@@ -120,7 +129,7 @@ settings if needed. Deploying the images to a server is not automated yet.
 ## Database
 
 One Postgres database (`airline_manager`), **one schema per service**: `public` (auth),
-`player`, `wallet`, `home_view`, `world`, `network`. Each service owns its Flyway migrations under
+`player`, `wallet`, `home_view`, `world`, `network`, `fleet`. Each service owns its Flyway migrations under
 `services/<service>/src/main/resources/db/migration`; never edit an applied migration.
 
 ## Adding a service

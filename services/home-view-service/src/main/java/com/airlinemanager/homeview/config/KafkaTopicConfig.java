@@ -1,6 +1,7 @@
 package com.airlinemanager.homeview.config;
 
 import com.airlinemanager.homeview.adapter.in.messaging.SourceEvents;
+import com.airlinemanager.homeview.adapter.in.messaging.WorldEvents;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -28,6 +29,11 @@ class KafkaTopicConfig {
     @Bean
     NewTopic walletEventsDeadLetterTopic() {
         return dlt(SourceEvents.WALLET_TOPIC);
+    }
+
+    @Bean
+    NewTopic worldEventsDeadLetterTopic() {
+        return dlt(WorldEvents.WORLD_TOPIC);
     }
 
     private NewTopic dlt(String source) {

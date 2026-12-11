@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Env / secrets
+.env
+*.env.local
+
+# Node / frontend
+node_modules/
+dist/
+frontend/web/dist/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

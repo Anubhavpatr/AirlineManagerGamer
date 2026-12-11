@@ -1,6 +1,7 @@
 package com.airlinemanager.homeview.application.service;
 
 import com.airlinemanager.homeview.application.port.in.ProjectWalletUseCase;
+import com.airlinemanager.homeview.application.port.in.WalletBalancesChangedFact;
 import com.airlinemanager.homeview.application.port.in.ProjectionOutcome;
 import com.airlinemanager.homeview.application.port.in.WalletOpenedFact;
 import com.airlinemanager.homeview.application.port.out.HomeDashboardRepository;
@@ -22,6 +23,17 @@ public class ProjectWalletService implements ProjectWalletUseCase {
     @Override
     @Transactional
     public ProjectionOutcome walletOpened(WalletOpenedFact f) {
+        return projector.project(f.eventId(), f.playerId(), dashboard ->
+                dashboard.walletOpened(f.balances(), f.occurredAt(), clock.instant()));
+    }
+
+    /**
+     * Every wallet event carries all balances, so a credit or debit is applied like an opening:
+     * replace the wallet section, guarded by {@code wallet_event_at} against stale replays.
+     */
+    @Override
+    @Transactional
+    public ProjectionOutcome walletBalancesChanged(WalletBalancesChangedFact f) {
         return projector.project(f.eventId(), f.playerId(), dashboard ->
                 dashboard.walletOpened(f.balances(), f.occurredAt(), clock.instant()));
     }

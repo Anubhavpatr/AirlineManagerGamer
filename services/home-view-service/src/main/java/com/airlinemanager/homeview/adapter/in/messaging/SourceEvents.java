@@ -12,6 +12,8 @@ public final class SourceEvents {
 
     public static final String WALLET_TOPIC = "wallet.wallet.events.v1";
     public static final String WALLET_OPENED = "wallet.WalletOpened";
+    public static final String WALLET_CREDITED = "wallet.WalletCredited";
+    public static final String WALLET_DEBITED = "wallet.WalletDebited";
 
     private SourceEvents() {
     }

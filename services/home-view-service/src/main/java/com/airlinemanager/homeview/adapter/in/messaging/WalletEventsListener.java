@@ -1,6 +1,7 @@
 package com.airlinemanager.homeview.adapter.in.messaging;
 
 import com.airlinemanager.homeview.application.port.in.ProjectWalletUseCase;
+import com.airlinemanager.homeview.application.port.in.WalletBalancesChangedFact;
 import com.airlinemanager.homeview.application.port.in.WalletOpenedFact;
 import com.airlinemanager.homeview.domain.model.PlayerId;
 import com.airlinemanager.homeview.domain.model.WalletSection;
@@ -16,15 +17,21 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 import java.util.Set;
 
-/** Projects {@code wallet.wallet.events.v1} into the dashboard's wallet section. */
+/**
+ * Projects {@code wallet.wallet.events.v1} into the dashboard's wallet section. WalletOpened,
+ * WalletCredited and WalletDebited v1 all carry {@code playerId} and the full {@code balances} map;
+ * other wallet events (e.g. WalletDebitRejected: nothing changed) are ignored.
+ */
 @Component
 class WalletEventsListener {
 
     private static final Logger log = LoggerFactory.getLogger(WalletEventsListener.class);
-    private static final Set<String> HANDLED = Set.of(SourceEvents.WALLET_OPENED);
+    private static final Set<String> HANDLED = Set.of(
+            SourceEvents.WALLET_OPENED, SourceEvents.WALLET_CREDITED, SourceEvents.WALLET_DEBITED);
 
+    /** Our reading of the v1 payloads we handle: only the player and the balances after the event. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record WalletOpenedV1(String playerId, Map<String, Long> balances) {
+    record WalletBalancesV1(String playerId, Map<String, Long> balances) {
     }
 
     private final ProjectWalletUseCase projectWallet;
@@ -41,18 +48,24 @@ class WalletEventsListener {
         if (envelope == null) {
             return;
         }
-        WalletOpenedV1 p = reader.payload(envelope, WalletOpenedV1.class);
-        WalletSection balances = new WalletSection(
-                balance(p, "CASH"), balance(p, "CREDITS"), balance(p, "PRESTIGE"), balance(p, "RESEARCH_POINTS"));
-        var outcome = projectWallet.walletOpened(new WalletOpenedFact(envelope.eventId(), envelope.occurredAt(),
-                PlayerId.of(p.playerId()), balances));
-        log.info("{} {} for player {}: {}", envelope.eventType(), envelope.eventId(), envelope.aggregateId(), outcome);
+        WalletBalancesV1 p = reader.payload(envelope, WalletBalancesV1.class);
+        String type = envelope.eventType();
+        WalletSection balances = new WalletSection(balance(type, p, "CASH"), balance(type, p, "CREDITS"),
+                balance(type, p, "PRESTIGE"), balance(type, p, "RESEARCH_POINTS"));
+        PlayerId playerId = PlayerId.of(p.playerId());
+
+        var outcome = SourceEvents.WALLET_OPENED.equals(type)
+                ? projectWallet.walletOpened(new WalletOpenedFact(envelope.eventId(), envelope.occurredAt(),
+                        playerId, balances))
+                : projectWallet.walletBalancesChanged(new WalletBalancesChangedFact(envelope.eventId(),
+                        envelope.occurredAt(), playerId, balances));
+        log.info("{} {} for player {}: {}", type, envelope.eventId(), envelope.aggregateId(), outcome);
     }
 
-    private static long balance(WalletOpenedV1 payload, String currency) {
+    private static long balance(String eventType, WalletBalancesV1 payload, String currency) {
         Long amount = payload.balances() == null ? null : payload.balances().get(currency);
         if (amount == null) {
-            throw new UnprocessableEventException("WalletOpened without a " + currency + " balance");
+            throw new UnprocessableEventException(eventType + " without a " + currency + " balance");
         }
         return amount;
     }

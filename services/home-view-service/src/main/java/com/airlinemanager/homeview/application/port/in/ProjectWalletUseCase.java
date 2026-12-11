@@ -4,4 +4,7 @@ package com.airlinemanager.homeview.application.port.in;
 public interface ProjectWalletUseCase {
 
     ProjectionOutcome walletOpened(WalletOpenedFact fact);
+
+    /** A credit or debit: replaces the balances unless a later wallet event was already applied. */
+    ProjectionOutcome walletBalancesChanged(WalletBalancesChangedFact fact);
 }

@@ -24,6 +24,10 @@ class RouteJpaEntity implements Persistable<UUID> {
     @Column(name = "player_id", nullable = false, updatable = false)
     private UUID playerId;
 
+    /** Null for routes requested before routes started at hubs (ADR 0015). */
+    @Column(name = "hub_id", updatable = false)
+    private UUID hubId;
+
     @Column(name = "origin_iata", nullable = false, length = 3, updatable = false)
     private String originIata;
 
@@ -53,6 +57,14 @@ class RouteJpaEntity implements Persistable<UUID> {
 
     @Column(name = "opening_cost", nullable = false, updatable = false)
     private long openingCost;
+
+    /** Nullable only for rows a previous app version wrote during a rolling deploy (read as the cost). */
+    @Column(name = "gross_cost", updatable = false)
+    private Long grossCost;
+
+    /** Nullable only for rows a previous app version wrote during a rolling deploy (read as 0). */
+    @Column(name = "discount_percent", updatable = false)
+    private Integer discountPercent;
 
     @Column(name = "debit_request_id", nullable = false, updatable = false)
     private UUID debitRequestId;
@@ -85,13 +97,15 @@ class RouteJpaEntity implements Persistable<UUID> {
     protected RouteJpaEntity() {
     }
 
-    static RouteJpaEntity newRow(UUID routeId, UUID playerId, String originIata, double originLat, double originLon,
-                                 String destinationIata, double destinationLat, double destinationLon,
-                                 String pairFirst, String pairSecond, long distanceKm, long openingCost,
-                                 UUID debitRequestId, Instant requestedAt) {
+    static RouteJpaEntity newRow(UUID routeId, UUID playerId, UUID hubId, String originIata, double originLat,
+                                 double originLon, String destinationIata, double destinationLat,
+                                 double destinationLon, String pairFirst, String pairSecond, long distanceKm,
+                                 long openingCost, long grossCost, int discountPercent, UUID debitRequestId,
+                                 Instant requestedAt) {
         RouteJpaEntity e = new RouteJpaEntity();
         e.routeId = routeId;
         e.playerId = playerId;
+        e.hubId = hubId;
         e.originIata = originIata;
         e.originLat = originLat;
         e.originLon = originLon;
@@ -102,6 +116,8 @@ class RouteJpaEntity implements Persistable<UUID> {
         e.pairSecond = pairSecond;
         e.distanceKm = distanceKm;
         e.openingCost = openingCost;
+        e.grossCost = grossCost;
+        e.discountPercent = discountPercent;
         e.debitRequestId = debitRequestId;
         e.requestedAt = requestedAt;
         e.isNew = true;
@@ -132,6 +148,7 @@ class RouteJpaEntity implements Persistable<UUID> {
     public boolean isNew() { return isNew; }
 
     UUID getPlayerId() { return playerId; }
+    UUID getHubId() { return hubId; }
     String getOriginIata() { return originIata; }
     double getOriginLat() { return originLat; }
     double getOriginLon() { return originLon; }
@@ -140,6 +157,8 @@ class RouteJpaEntity implements Persistable<UUID> {
     double getDestinationLon() { return destinationLon; }
     long getDistanceKm() { return distanceKm; }
     long getOpeningCost() { return openingCost; }
+    Long getGrossCost() { return grossCost; }
+    Integer getDiscountPercent() { return discountPercent; }
     UUID getDebitRequestId() { return debitRequestId; }
     UUID getRefundRequestId() { return refundRequestId; }
     String getStatus() { return status; }

@@ -6,6 +6,9 @@ import { saveSession } from "../shared/auth/session";
 import * as homeApi from "../features/home/api/homeApi";
 import { HomeDashboardV1 } from "../features/home/api/homeApi";
 import * as profileApi from "../features/profile/api/profileApi";
+import * as networkApi from "../features/network/api/networkApi";
+import { RouteView } from "../features/network/api/networkApi";
+import { toRouteExpectation } from "./App";
 
 const dashboard: HomeDashboardV1 = {
   player: { id: "p", displayName: "pilot1", avatarUrl: null, rank: 1 },
@@ -15,6 +18,18 @@ const dashboard: HomeDashboardV1 = {
   routes: [],
   badges: { tasks: 0, research: 0, lottery: 0, stock: 0 }
 };
+const activeRoute: RouteView = {
+  routeId: "r-1",
+  from: "DXB",
+  to: "LHR",
+  status: "ACTIVE",
+  cost: 1_000,
+  distanceKm: 5_492,
+  cancelReason: null,
+  requestedAt: "2026-12-11T10:00:00Z",
+  openedAt: "2026-12-11T10:00:01Z"
+};
+const homeRoute = { id: "r-1", from: "DXB", to: "LHR", fromLat: 25.25, fromLon: 55.36, toLat: 51.47, toLon: -0.45 };
 const profile = { id: "p", displayName: "pilot1", avatarUrl: null, rank: 1, createdAt: "2026-12-11T10:00:00Z" };
 
 function CurrentPath() {
@@ -96,5 +111,50 @@ describe("App routing and auth guard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
     expect(screen.getByRole("heading", { name: "Airline Manager" })).toBeTruthy();
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("guards /network: login without a session", () => {
+    renderAt("/network");
+    expect(screen.getByRole("heading", { name: "Airline Manager" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Route network" })).toBeNull();
+  });
+
+  it("opens /network on a deep link with a session", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    renderAt("/network");
+
+    expect(await screen.findByRole("heading", { name: "Route network" })).toBeTruthy();
+    expect(screen.getByTestId("path").textContent).toBe("/network");
+  });
+
+  it("goes Home → Network via the action dock, closes a route, and Home waits until it is gone", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    const withRoute = { ...dashboard, routes: [homeRoute] };
+    const home = vi
+      .spyOn(homeApi, "getHomeDashboard")
+      .mockResolvedValueOnce(withRoute) // first visit
+      .mockResolvedValueOnce(withRoute) // read model not caught up yet
+      .mockResolvedValue(dashboard);
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([activeRoute]);
+    vi.spyOn(networkApi, "closeRoute").mockResolvedValue(undefined);
+    renderAt("/");
+
+    expect(await screen.findByRole("img", { name: "1 route: DXB to LHR" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Network" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close route DXB to LHR" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, close it" }));
+    await screen.findByText("Closed");
+    fireEvent.click(screen.getByRole("link", { name: /Back to Home/ }));
+
+    expect(await screen.findByRole("img", { name: "No routes" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByTestId("path").textContent).toBe("/");
+    expect(home).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("toRouteExpectation", () => {
+  it("expects opened routes present and closed ones gone, an opened-then-closed route gone", () => {
+    expect(toRouteExpectation({ opened: ["a", "b"], closed: ["b", "c"] })).toEqual({ present: ["a"], absent: ["b", "c"] });
   });
 });

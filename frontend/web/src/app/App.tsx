@@ -6,11 +6,14 @@ import { paths } from "../shared/routing/paths";
 import { AuthPage } from "../features/auth/ui/AuthPage";
 import { HomePage } from "../features/home/ui/HomePage";
 import { RecentProfile } from "../features/home/model/recentProfile";
+import { RouteExpectation } from "../features/home/model/routeExpectation";
+import { RouteChanges } from "../features/network/model/useNetwork";
+import { NetworkPage } from "../features/network/ui/NetworkPage";
 import { ProfilePage } from "../features/profile/ui/ProfilePage";
 
 /**
  * App shell and auth guard. Without a session every path shows login/register; after logging in
- * the player lands on the path they asked for. With a session: Home, Profile, anything else → Home.
+ * the player lands on the path they asked for. With a session: Home, Profile, Network, anything else → Home.
  */
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
@@ -39,14 +42,16 @@ export default function App() {
     <Routes>
       <Route path={paths.home} element={<HomeRoute onLogout={logout} />} />
       <Route path={paths.profile} element={<ProfileRoute />} />
+      <Route path={paths.network} element={<NetworkRoute />} />
       <Route path="*" element={<Navigate to={paths.home} replace />} />
     </Routes>
   );
 }
 
-/** Navigation state Profile hands to Home after a save. */
+/** Navigation state other pages hand to Home: a just-saved profile, or route changes to wait for. */
 interface HomeLocationState {
   recentProfile?: RecentProfile;
+  routeExpectation?: RouteExpectation;
 }
 
 function HomeRoute({ onLogout }: { onLogout: () => void }) {
@@ -54,13 +59,14 @@ function HomeRoute({ onLogout }: { onLogout: () => void }) {
   const navigate = useNavigate();
   // Kept for the life of this page, so the optimistic name survives clearing the history entry.
   const [recentProfile] = useState(() => (location.state as HomeLocationState | null)?.recentProfile ?? null);
+  const [routeExpectation] = useState(() => (location.state as HomeLocationState | null)?.routeExpectation ?? null);
 
   useEffect(() => {
     // Drop the state from history so a later reload or Back does not resurrect stale values.
     if (location.state) navigate(location.pathname, { replace: true, state: null });
   }, [location.pathname, location.state, navigate]);
 
-  return <HomePage onLogout={onLogout} recentProfile={recentProfile} />;
+  return <HomePage onLogout={onLogout} recentProfile={recentProfile} routeExpectation={routeExpectation} />;
 }
 
 function ProfileRoute() {
@@ -72,6 +78,23 @@ function ProfileRoute() {
         navigate(paths.home, { state });
       }}
       onCancel={() => navigate(paths.home)}
+    />
+  );
+}
+
+/** A route opened and then closed in the same visit is expected to be gone. */
+export function toRouteExpectation(changes: RouteChanges): RouteExpectation {
+  return { present: changes.opened.filter((id) => !changes.closed.includes(id)), absent: changes.closed };
+}
+
+function NetworkRoute() {
+  const navigate = useNavigate();
+  return (
+    <NetworkPage
+      onNavigateHome={(changes) => {
+        const state: HomeLocationState = { routeExpectation: toRouteExpectation(changes) };
+        navigate(paths.home, { state });
+      }}
     />
   );
 }

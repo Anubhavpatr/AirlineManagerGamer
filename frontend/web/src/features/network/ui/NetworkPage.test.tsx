@@ -7,6 +7,7 @@ import { RouteView } from "../api/networkApi";
 import * as worldApi from "../api/worldApi";
 import { Airport } from "../api/worldApi";
 import { NetworkPage } from "./NetworkPage";
+import { hub } from "../testing/fixtures";
 
 const airport = (iata: string, name: string, city: string, countryCode: string): Airport => ({
   iata,
@@ -45,7 +46,7 @@ function mockWorld() {
 function renderPage(onNavigateHome = vi.fn()) {
   render(
     <MemoryRouter>
-      <NetworkPage onNavigateHome={onNavigateHome} searchDebounceMs={0} pollOptions={{ intervalMs: 20, timeoutMs: 200 }} />
+      <NetworkPage onNavigateHome={onNavigateHome} pollOptions={{ intervalMs: 20, timeoutMs: 200 }} />
     </MemoryRouter>
   );
   return onNavigateHome;
@@ -60,112 +61,11 @@ async function pick(label: "From" | "To", query: string, iata: string) {
 
 beforeEach(() => {
   mockWorld();
+  vi.spyOn(networkApi, "listHubs").mockResolvedValue([hub()]);
 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-
-describe("NetworkPage: new route form", () => {
-  it("has labelled airport pickers that search as you type and show IATA, name and city", async () => {
-    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
-    renderPage();
-
-    const from = screen.getByRole("combobox", { name: "From" });
-    expect(screen.getByRole("combobox", { name: "To" })).toBeTruthy();
-    fireEvent.focus(from);
-    fireEvent.change(from, { target: { value: "dubai" } });
-
-    const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["DWCAl Maktoum InternationalDubai, AE", "DXBDubai InternationalDubai, AE"]);
-    expect(from.getAttribute("aria-expanded")).toBe("true");
-    expect(worldApi.searchAirports).toHaveBeenLastCalledWith("dubai");
-  });
-
-  it("picks with the keyboard", async () => {
-    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
-    renderPage();
-    const from = screen.getByRole("combobox", { name: "From" });
-    fireEvent.focus(from);
-    fireEvent.change(from, { target: { value: "dubai" } });
-    await screen.findAllByRole("option");
-
-    fireEvent.keyDown(from, { key: "ArrowDown" });
-    fireEvent.keyDown(from, { key: "ArrowDown" });
-    expect(from.getAttribute("aria-activedescendant")).toBe("route-from-option-DXB");
-    fireEvent.keyDown(from, { key: "Enter" });
-
-    expect((from as HTMLInputElement).value).toBe("DXB · Dubai International, Dubai");
-    expect(from.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("asks for both airports before sending anything", async () => {
-    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
-    const open = vi.spyOn(networkApi, "openRoute");
-    renderPage();
-
-    fireEvent.click(screen.getByRole("button", { name: "Open route" }));
-
-    expect(await screen.findByText("Choose an origin airport.")).toBeTruthy();
-    expect(screen.getByText("Choose a destination airport.")).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "From" }).getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "From" }));
-    expect(open).not.toHaveBeenCalled();
-  });
-
-  it("does not let the same airport be picked twice", async () => {
-    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
-    renderPage();
-    await pick("From", "dubai", "DXB");
-
-    const to = screen.getByRole("combobox", { name: "To" });
-    fireEvent.focus(to);
-    fireEvent.change(to, { target: { value: "dubai" } });
-    const dxb = await screen.findByRole("option", { name: /^DXB/ });
-    expect(dxb.getAttribute("aria-disabled")).toBe("true");
-    expect(dxb.textContent).toContain("already the origin");
-
-    fireEvent.click(dxb);
-    expect((to as HTMLInputElement).value).toBe("dubai");
-  });
-
-  it("requests the route, shows the server's cost, and polls it from PENDING_PAYMENT to ACTIVE", async () => {
-    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
-    const open = vi.spyOn(networkApi, "openRoute").mockResolvedValue({ routeId: "r-9", status: "PENDING_PAYMENT", cost: 1_250_000 });
-    const pending = route({ routeId: "r-9", status: "PENDING_PAYMENT", openedAt: null, requestedAt: "2026-12-11T10:00:00Z" });
-    vi.spyOn(networkApi, "getRoute").mockResolvedValueOnce(pending).mockResolvedValue({ ...pending, status: "ACTIVE", openedAt: "2026-12-11T10:00:02Z" });
-    renderPage();
-    expect(screen.queryByText(/Opening cost:/)).toBeNull(); // no price before the server names one
-
-    await pick("From", "dubai", "DXB");
-    await pick("To", "lon", "LHR");
-    fireEvent.click(screen.getByRole("button", { name: "Open route" }));
-
-    expect(open).toHaveBeenCalledWith({ from: "DXB", to: "LHR" });
-    expect(await screen.findByText(/Route DXB → LHR requested\. Opening cost: 1,250,000 cash/)).toBeTruthy();
-    const card = await screen.findByTestId("route-r-9");
-    expect(within(card).getByText("Awaiting payment")).toBeTruthy();
-
-    await waitFor(() => expect(within(screen.getByTestId("route-r-9")).getByText("Active")).toBeTruthy());
-    expect((screen.getByRole("combobox", { name: "From" }) as HTMLInputElement).value).toBe("");
-  });
-
-  it.each([
-    ["network.same_airport", 400, "Origin and destination must be two different airports."],
-    ["network.airport_not_found", 404, "One of these airports is not part of the game world. Pick it again from the list."],
-    ["network.route_exists", 409, "You already fly, or have requested, a route between these two airports."]
-  ])("explains %s in plain words", async (code, status, message) => {
-    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
-    vi.spyOn(networkApi, "openRoute").mockRejectedValue(new ApiError(status, code, "raw detail"));
-    renderPage();
-    await pick("From", "dubai", "DXB");
-    await pick("To", "lon", "LHR");
-    fireEvent.click(screen.getByRole("button", { name: "Open route" }));
-
-    const alert = await screen.findByText(message);
-    expect(alert.closest("[role=alert]")).toBeTruthy();
-    expect(screen.queryByText("raw detail")).toBeNull();
-  });
 });
 
 describe("NetworkPage: route list and closing", () => {
@@ -263,5 +163,37 @@ describe("NetworkPage: route list and closing", () => {
     });
 
     expect(onNavigateHome).toHaveBeenCalledWith({ opened: [], closed: ["r-1"] });
+  });
+});
+
+describe("NetworkPage: hubs", () => {
+  it("shows 'You need a hub first' with a link to the free first hub when the player has no ACTIVE hub", async () => {
+    vi.mocked(networkApi.listHubs).mockResolvedValue([hub({ status: "CANCELLED", cancelReason: "network.payment_timeout" })]);
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    renderPage();
+
+    const notice = await screen.findByRole("region", { name: "You need a hub first" });
+    expect(within(notice).getByRole("link", { name: "Choose your first hub (free)" }).getAttribute("href")).toBe("/hubs");
+    expect(screen.queryByRole("link", { name: "Open a new route" })).toBeNull();
+  });
+
+  it("links to the route flow and the hubs page once there is an ACTIVE hub", async () => {
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    renderPage();
+
+    expect((await screen.findByRole("link", { name: "Open a new route" })).getAttribute("href")).toBe("/network/new");
+    expect(screen.getByRole("link", { name: "Your hubs" }).getAttribute("href")).toBe("/hubs");
+    expect(screen.getByText(/Routes start at your hub DXB/)).toBeTruthy();
+    expect(screen.queryByText("You need a hub first")).toBeNull();
+  });
+
+  it("does not claim there is no hub when the hub list cannot be read", async () => {
+    vi.mocked(networkApi.listHubs).mockRejectedValue(new ApiError(503, "http.503", "Down"));
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    renderPage();
+
+    expect(await screen.findByRole("link", { name: "Open a new route" })).toBeTruthy();
+    await screen.findByText(/No routes yet/);
+    expect(screen.queryByText("You need a hub first")).toBeNull();
   });
 });

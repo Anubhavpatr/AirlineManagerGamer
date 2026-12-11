@@ -3,9 +3,9 @@ import { Link } from "react-router-dom";
 import { paths } from "../../../shared/routing/paths";
 import { errorMessage } from "../model/messages";
 import { PollOptions } from "../model/pollRoute";
-import { useAirportSearch } from "../model/useAirportSearch";
+import { activeHubs, useHubs } from "../model/useHubs";
 import { RouteChanges, useNetwork } from "../model/useNetwork";
-import { NewRouteForm } from "./NewRouteForm";
+import { NeedHubNotice } from "./NeedHubNotice";
 import { RouteList } from "./RouteList";
 
 interface Props {
@@ -13,15 +13,19 @@ interface Props {
   onNavigateHome: (changes: RouteChanges) => void;
   /** Polling tuning; tests shorten it. */
   pollOptions?: Pick<PollOptions, "intervalMs" | "timeoutMs">;
-  /** Search debounce; tests set 0. */
-  searchDebounceMs?: number;
 }
 
-/** Open and manage routes. The page owns the hooks; the form, pickers and list only get props. */
-export function NetworkPage({ onNavigateHome, pollOptions, searchDebounceMs }: Props) {
+/**
+ * The player's routes: list and close. New routes start at a hub, so the page links to the route
+ * flow (/network/new) or, without an ACTIVE hub, to choosing the first hub. The page owns the
+ * hooks; the list only gets props.
+ */
+export function NetworkPage({ onNavigateHome, pollOptions }: Props) {
   const network = useNetwork(pollOptions);
-  const fromSearch = useAirportSearch(searchDebounceMs);
-  const toSearch = useAirportSearch(searchDebounceMs);
+  const hubs = useHubs(pollOptions);
+  const active = activeHubs(hubs.list);
+  // Unknown (loading or unreadable) is not "no hub": the call to action needs a list that says so.
+  const needsHub = hubs.list.status === "ready" && active.length === 0;
   const [closeErrors, setCloseErrors] = useState<Record<string, string>>({});
   const { close, changes } = network;
 
@@ -56,8 +60,26 @@ export function NetworkPage({ onNavigateHome, pollOptions, searchDebounceMs }: P
         Route network
       </h1>
 
-      <section className="network__card">
-        <NewRouteForm fromSearch={fromSearch} toSearch={toSearch} onSubmit={network.open} />
+      <section className="network__card" aria-label="New routes">
+        {needsHub ? (
+          <NeedHubNotice />
+        ) : (
+          <div className="network__start">
+            <p className="network__start-text">
+              {active.length > 0
+                ? `Routes start at your ${active.length === 1 ? `hub ${active[0]!.iata}` : `${active.length} hubs`}. Browse the world for a destination, audit it, and open it at the quoted price.`
+                : "Routes start at one of your hubs. Browse the world for a destination, audit it, and open it at the quoted price."}
+            </p>
+            <div className="network__start-links">
+              <Link to={paths.newRoute} className="button button--primary">
+                Open a new route
+              </Link>
+              <Link to={paths.hubs} className="button button--secondary">
+                Your hubs
+              </Link>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="network__card" aria-labelledby="routes-title">

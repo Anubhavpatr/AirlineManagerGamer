@@ -3,5 +3,7 @@ export const paths = {
   home: "/",
   profile: "/profile",
   network: "/network",
+  newRoute: "/network/new",
+  hubs: "/hubs",
   fleet: "/fleet"
 } as const;

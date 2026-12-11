@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: fleet-service
+  main:
+    banner-mode: off
+  jmx:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.default_schema: fleet
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Own schema per service (ARCHITECTURE.md section 9). The JDBC URL also sets
+    # currentSchema=fleet so native queries (inbox, advisory locks) hit this schema.
+    schemas: fleet
+    default-schema: fleet
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: fleet-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 2147483647
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
+
+server:
+  port: 8087
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
+    issuer: airline-manager-auth
+  fleet:
+    # A money request (purchase or check) still waiting for the wallet's answer after this long
+    # expires (fleet.payment_timeout). The job checks every payment-timeout-check-interval (ISO-8601).
+    payment-timeout: 10m
+    payment-timeout-check-interval: PT30S
+    # How often worn-out aircraft are taken off their routes (ADR 0011).
+    worn-out-check-interval: PT1M
+    world-url: ${WORLD_SERVICE_URL:http://localhost:8085}
+    world-timeout: PT5S
+
+outbox:
+  relay:
+    retention: 7d
+    poll-interval: 500ms
+    batch-size: 100
+    send-timeout: 10s
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN

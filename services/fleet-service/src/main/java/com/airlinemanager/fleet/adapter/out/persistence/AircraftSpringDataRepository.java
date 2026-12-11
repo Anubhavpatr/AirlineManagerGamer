@@ -23,6 +23,11 @@ interface AircraftSpringDataRepository extends JpaRepository<AircraftJpaEntity, 
     @Query("SELECT a FROM AircraftJpaEntity a WHERE a.aircraftId = :id")
     Optional<AircraftJpaEntity> findByIdForUpdate(@Param("id") UUID id);
 
+    /** Without a lock, with the money requests fetched: usable outside a transaction. */
+    @EntityGraph(attributePaths = "requests")
+    @Query("SELECT a FROM AircraftJpaEntity a WHERE a.aircraftId = :id")
+    Optional<AircraftJpaEntity> findWithRequestsById(@Param("id") UUID id);
+
     @Query("SELECT a.aircraftId FROM AircraftJpaEntity a JOIN a.requests r WHERE r.requestId = :requestId")
     Optional<UUID> findIdByRequestId(@Param("requestId") UUID requestId);
 

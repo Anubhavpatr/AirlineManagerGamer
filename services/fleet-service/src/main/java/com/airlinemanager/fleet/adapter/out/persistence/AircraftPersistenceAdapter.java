@@ -58,7 +58,7 @@ class AircraftPersistenceAdapter implements AircraftRepository {
 
     @Override
     public Optional<Aircraft> findById(AircraftId id) {
-        return repository.findById(id.value()).map(AircraftPersistenceAdapter::toDomain);
+        return repository.findWithRequestsById(id.value()).map(AircraftPersistenceAdapter::toDomain);
     }
 
     @Override

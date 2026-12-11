@@ -58,8 +58,9 @@ against the frozen contract while the services are being written, with `fetch` m
    level live in `model/useAirportBrowser`; prices in `model/useQuotes`.
 6. **No pricing, distance or category arithmetic in the browser.** Every number shown is the
    server's: prices from `GET /api/network/hubs/quote` and `GET /api/network/routes/quote` (one per
-   airport row, fetched when a country opens, at most 4 at a time; the hub itself, and in hub mode
-   the player's own hubs, are not quoted), distances from the route quote's `distanceKm`.
+   airport row, fetched when a country opens, at most 4 at a time; rows that are disabled anyway
+   are not quoted: the hub itself and destinations already flown in route mode, the player's own
+   hubs in hub mode), distances from the route quote's `distanceKm`.
    "Closer than 100 km" comes from the quote (`distanceKm < 100` or `network.too_close`), so a row is
    enabled until its quote says otherwise, and the server's `network.too_close` stays the backstop.
    Rows whose quote is still loading show "…" and sort last by distance. The only derived values are
@@ -101,8 +102,8 @@ against the frozen contract while the services are being written, with `fetch` m
     continents and countries are buttons; the airport table has `aria-sort` on sortable columns and
     a labelled sort select; disabled rows keep their reason visible; every action is a real button
     or link, `:focus-visible` everywhere, status as `role="status"`, errors as `role="alert"`. At
-    ≤ 760 px the table rows become stacked cards with a label per cell, and the detail panel follows
-    the table instead of sitting beside it.
+    ≤ 760 px the table rows become stacked cards with a label per cell. The detail panel always
+    follows the browser (focus moves to its heading when a destination is chosen).
 
 ## Consequences
 

@@ -7,6 +7,7 @@ import * as homeApi from "../features/home/api/homeApi";
 import { HomeDashboardV1 } from "../features/home/api/homeApi";
 import * as profileApi from "../features/profile/api/profileApi";
 import * as networkApi from "../features/network/api/networkApi";
+import * as fleetApi from "../features/fleet/api/fleetApi";
 import { RouteView } from "../features/network/api/networkApi";
 import { toRouteExpectation } from "./App";
 
@@ -150,6 +151,42 @@ describe("App routing and auth guard", () => {
     expect(await screen.findByRole("img", { name: "No routes" }, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByTestId("path").textContent).toBe("/");
     expect(home).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("App: /fleet", () => {
+  it("guards /fleet: login without a session", () => {
+    const list = vi.spyOn(fleetApi, "listAircraft");
+    renderAt("/fleet");
+    expect(screen.getByRole("heading", { name: "Airline Manager" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Fleet" })).toBeNull();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("opens /fleet on a deep link with a session", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([]);
+    vi.spyOn(fleetApi, "listModels").mockResolvedValue([]);
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    renderAt("/fleet");
+
+    expect(await screen.findByRole("heading", { name: "Fleet", level: 1 })).toBeTruthy();
+    expect(screen.getByTestId("path").textContent).toBe("/fleet");
+  });
+
+  it("goes Home → Fleet via the action dock and back", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: { aircraft: 0, unassigned: 0 } });
+    vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([]);
+    vi.spyOn(fleetApi, "listModels").mockResolvedValue([]);
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    renderAt("/");
+
+    fireEvent.click(await screen.findByRole("link", { name: /^Fleet/ }));
+    expect(await screen.findByRole("heading", { name: "Fleet", level: 1 })).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: /Back to Home/ }));
+    expect(await screen.findByTestId("player-name")).toBeTruthy();
+    expect(screen.getByTestId("path").textContent).toBe("/");
   });
 });
 

@@ -20,6 +20,17 @@ export interface HomeDashboardV1 {
     toLon: number;
   }>;
   badges: { tasks: number; research: number; lottery: number; stock: number };
+  /**
+   * Additive v1 field (fleet phase 6a): null until the first fleet event is projected. Optional so
+   * a home-view without the field yet still type-checks at runtime (treated like null).
+   */
+  fleet?: HomeFleet | null;
+}
+
+/** Counts behind the Home Fleet button. */
+export interface HomeFleet {
+  aircraft: number;
+  unassigned: number;
 }
 
 /** Error code while nothing has been projected for this player yet. */

@@ -2,5 +2,6 @@
 export const paths = {
   home: "/",
   profile: "/profile",
-  network: "/network"
+  network: "/network",
+  fleet: "/fleet"
 } as const;

@@ -99,18 +99,39 @@ services:
       kafka:
         condition: service_healthy
 
+  home-view-service:
+    build:
+      context: .
+      dockerfile: services/home-view-service/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   gateway-service:
     build:
       context: .
       dockerfile: services/gateway-service/Dockerfile
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      JWT_SECRET: ${JWT_SECRET}
     ports:
       - "8080:8080"
     depends_on:
       - auth-service
       - player-service
       - wallet-service
+      - home-view-service
 
   frontend:
     build:

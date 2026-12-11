@@ -4,6 +4,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -19,10 +21,13 @@ import java.util.Optional;
 /**
  * Hand-rolled reverse proxy: forwards {@code /api/<prefix>/**} to the owning service. The
  * downstream status, headers and body are passed through unchanged (a 409 stays a 409).
- * JWT validation at the gateway comes in phase 4; services validate tokens themselves.
+ * {@link SecurityConfig} has already validated the token on non-auth routes; the gateway forwards
+ * {@code X-Player-Id} from its {@code sub} and drops any {@code X-Player-Id} the client sent.
  */
 @RestController
 public class ProxyController {
+
+    public static final String PLAYER_ID_HEADER = "X-Player-Id";
 
     private final WebClient webClient;
     private final Map<String, String> routes;
@@ -33,10 +38,12 @@ public class ProxyController {
     }
 
     @RequestMapping(
-            value = {"/api/auth/**", "/api/players/**", "/api/wallets/**"},
+            value = {"/api/auth/**", "/api/players/**", "/api/wallets/**", "/api/home/**"},
             method = {RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE}
     )
-    public Mono<ResponseEntity<byte[]>> proxy(ServerHttpRequest request, @RequestBody(required = false) byte[] body) {
+    public Mono<ResponseEntity<byte[]>> proxy(ServerHttpRequest request,
+                                              @RequestBody(required = false) byte[] body,
+                                              @AuthenticationPrincipal Jwt jwt) {
         String path = request.getPath().value();
         Optional<String> baseUrl = routes.entrySet().stream()
                 .filter(route -> path.startsWith(route.getKey()) || path.equals(stripSlash(route.getKey())))
@@ -54,7 +61,12 @@ public class ProxyController {
 
         return webClient.method(request.getMethod())
                 .uri(target)
-                .headers(headers -> copyForwardableHeaders(request.getHeaders(), headers))
+                .headers(headers -> {
+                    copyForwardableHeaders(request.getHeaders(), headers);
+                    if (jwt != null) {
+                        headers.set(PLAYER_ID_HEADER, jwt.getSubject());
+                    }
+                })
                 .body(body == null ? Mono.empty() : Mono.just(body), byte[].class)
                 .exchangeToMono(response -> response.toEntity(byte[].class));
     }
@@ -65,7 +77,8 @@ public class ProxyController {
 
     private void copyForwardableHeaders(HttpHeaders source, HttpHeaders target) {
         source.forEach((name, values) -> {
-            if (!HttpHeaders.HOST.equalsIgnoreCase(name) && !HttpHeaders.CONTENT_LENGTH.equalsIgnoreCase(name)) {
+            if (!HttpHeaders.HOST.equalsIgnoreCase(name) && !HttpHeaders.CONTENT_LENGTH.equalsIgnoreCase(name)
+                    && !PLAYER_ID_HEADER.equalsIgnoreCase(name)) {
                 target.addAll(name, values);
             }
         });

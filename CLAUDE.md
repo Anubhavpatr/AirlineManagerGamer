@@ -48,7 +48,8 @@ For a Kafka consumer (idempotent, with DLT), read `services/player-service`:
 docker compose up --build                         # full stack (postgres, kafka, services, frontend)
 docker compose up -d postgres kafka               # infra only, then run a service with:
 ./gradlew :services:auth-service:bootRun --args="--spring.profiles.active=local"
-cd frontend/web && npm install && npm run dev     # frontend on :5173, proxies /api to :8080
+cd frontend/web && npm install && npm run dev     # frontend on :3000, proxies /api to :8080
+cd frontend/web && npm test                       # Vitest unit tests
 ```
 
 Watch events locally:

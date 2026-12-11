@@ -8,6 +8,7 @@ public class GatewayProperties {
     private String authServiceUrl = "http://localhost:8081";
     private String playerServiceUrl = "http://localhost:8082";
     private String walletServiceUrl = "http://localhost:8083";
+    private String homeViewServiceUrl = "http://localhost:8084";
 
     public String getAuthServiceUrl() {
         return authServiceUrl;
@@ -31,5 +32,13 @@ public class GatewayProperties {
 
     public void setWalletServiceUrl(String walletServiceUrl) {
         this.walletServiceUrl = walletServiceUrl;
+    }
+
+    public String getHomeViewServiceUrl() {
+        return homeViewServiceUrl;
+    }
+
+    public void setHomeViewServiceUrl(String homeViewServiceUrl) {
+        this.homeViewServiceUrl = homeViewServiceUrl;
     }
 }

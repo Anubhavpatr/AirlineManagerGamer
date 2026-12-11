@@ -1,0 +1,7 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/${POSTGRES_DB:airline_manager}?currentSchema=home_view
+    username: ${POSTGRES_USER:airline}
+    password: ${POSTGRES_PASSWORD:airline}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:29092}

@@ -204,12 +204,23 @@ There is **no** shared "common domain model" across contexts. If two contexts bo
 logged-in player. Same response shape for everyone; values differ.
 
 ### home-view-service
-- Owns table `home_dashboard(player_id PK, display_name, avatar_url, rank, airline_name,
-  hub_iata, cash, credits, prestige, research_points, routes JSONB, badges JSONB,
-  version, updated_at)` plus `processed_event` (inbox).
-- Kafka listeners consume `player.*`, `wallet.*`, `network.*` events and **upsert** the row.
-  Each handler is idempotent (inbox check) and order-tolerant (ignore events whose aggregate
-  version is lower than what is stored, per source).
+- Schema `home_view`, consumer group `home-view-service`, port 8084. Owns table
+  `home_dashboard(player_id PK, display_name, avatar_url, rank, player_event_at, cash, credits,
+  prestige, research_points, wallet_event_at, updated_at)` plus `processed_event` (inbox) and
+  `outbox_event` (mapped by the outbox library; this service publishes nothing). Columns for
+  airline, routes and badges arrive in later migrations, with the contexts that feed them.
+- Kafka listeners consume `player.*` and `wallet.*` events (later `network.*`) and **upsert** the
+  row. Each handler is idempotent (inbox check) and order-tolerant: per source it stores the
+  `occurredAt` of the last applied event (`player_event_at`, `wallet_event_at`) and ignores an
+  event that occurred earlier. No aggregate version is needed (ADR 0001: no `version` columns).
+  Events of one aggregate already arrive in order (same key, same partition); the check guards
+  against replays and redeliveries.
+- Player and wallet events of the same player are consumed in parallel and may arrive before the
+  row exists, so each handler takes a transaction-scoped advisory lock on the player id
+  (`AdvisoryLocks`) before loading or creating the row.
+- Until the first event creates the row, `GET /api/home/me` answers `404` with code
+  `home.not_ready`; the frontend retries briefly. A section whose source has sent nothing yet is
+  `null` in the response.
 - Game time is not stored: the service calls `world-service` (or computes from the
   `GameWorld` config it caches) at read time.
 - The `playerId` comes **only from the validated JWT** (`sub` claim), never from a path or
@@ -228,6 +239,10 @@ logged-in player. Same response shape for everyone; values differ.
 }
 ```
 
+The shape never changes between players or phases. Until their source context exists:
+`airline` and `gameTime` are `null`, `routes` is `[]`, every badge is `0`. `player` and `wallet`
+are `null` until their first event is projected.
+
 ### Consistency trade-off
 The dashboard is eventually consistent (typically < 1 s). Screens that must be authoritative
 (e.g. a purchase confirmation) call the owning service directly. The frontend may apply
@@ -239,15 +254,16 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 
 ```
 src/
-├── app/                 # routing, providers, auth guard
+├── app/                 # App shell + auth guard, global styles
 ├── shared/
 │   ├── api/httpClient.ts     # fetch wrapper, attaches JWT, maps ProblemDetail → ApiError
+│   ├── auth/session.ts       # token in sessionStorage
 │   └── ui/                   # generic components (Badge, IconButton, Counter)
 └── features/
     ├── auth/                 # login/register
     └── home/
         ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract
-        ├── model/useHomeDashboard.ts
+        ├── model/useHomeDashboard.ts   # retries briefly while home.not_ready / partial
         ├── ui/HomePage.tsx        # layout only: same for every account
         ├── ui/PlayerBadge.tsx
         ├── ui/CurrencyBar.tsx
@@ -257,7 +273,8 @@ src/
 ```
 
 Rules: widgets receive props, never fetch. Only `features/*/api` talks HTTP. Types for API
-contracts live next to the api module and are versioned with the backend contract.
+contracts live next to the api module and are versioned with the backend contract. Unit tests
+use Vitest (`npm test`). The visual design is our own; do not copy another game's look.
 
 ---
 
@@ -392,6 +409,8 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 |---|---|---|---|
 | `player-service` | `identity.user.events.v1` | `identity.UserRegistered` v1 → create `Player` | `identity.user.events.v1.player-service.dlt` |
 | `wallet-service` | `player.player.events.v1` | `player.PlayerCreated` v1 → open `Wallet` with starting balances (other player events ignored) | `player.player.events.v1.wallet-service.dlt` |
+| `home-view-service` | `player.player.events.v1` | `player.PlayerCreated` v1, `player.PlayerProfileUpdated` v1 → player section of `home_dashboard` | `player.player.events.v1.home-view-service.dlt` |
+| `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1 → wallet section of `home_dashboard` | `wallet.wallet.events.v1.home-view-service.dlt` |
 
 ---
 
@@ -401,9 +420,11 @@ accounts created before the outbox existed (`occurredAt` = account creation time
   Services verify with Spring's OAuth2 resource server (`NimbusJwtDecoder`, HS256, issuer check).
   Move to asymmetric keys (RS256/EdDSA + JWKS endpoint) before production so other services
   can verify without the shared secret.
-- `gateway-service` validates the JWT on every `/api/**` route except `/api/auth/**` and
-  forwards `X-Player-Id` (from `sub`). Downstream services also validate the token
-  (defence in depth) and trust only the token, not client-supplied ids.
+- `gateway-service` (WebFlux resource server, `NimbusReactiveJwtDecoder`, HS256, issuer check)
+  validates the JWT on every `/api/**` route except `/api/auth/**` (other paths are denied). It
+  drops any client-sent `X-Player-Id` and forwards `X-Player-Id` from `sub`, plus the original
+  `Authorization` header. Downstream services also validate the token (defence in depth) and
+  trust only the token, not client-supplied ids or headers.
 - Secrets come from environment variables / a secret manager. Never commit `.env`.
 - Passwords: BCrypt (cost ≥ 10) behind a `PasswordHasher` port.
 - Login errors never reveal whether the username exists.
@@ -417,7 +438,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
   or the Criteria API, use a native query through the `EntityManager` / `@Query(nativeQuery = true)`
   inside the persistence adapter, and comment why.
 - PostgreSQL 16, **one schema per service** in the shared database (`auth-service`: `public`;
-  `player-service`: `player`; `wallet-service`: `wallet`). Set `spring.flyway.schemas=<schema>`, `hibernate.default_schema`
+  `player-service`: `player`; `wallet-service`: `wallet`; `home-view-service`: `home_view`). Set `spring.flyway.schemas=<schema>`, `hibernate.default_schema`
   **and** `currentSchema=<schema>` on the JDBC URL: native queries (inbox, advisory locks) are not
   schema-qualified, so without it they would hit `public`. Migrations with Flyway at
   `services/<svc>/src/main/resources/db/migration`, `V<n>__<description>.sql`. Flyway owns the
@@ -531,7 +552,7 @@ When you work in this repository:
 | 1 | `auth-service` refactored to hexagonal + outbox, publishes `UserRegistered`; ids become UUIDs (migration V2) | done |
 | 2 | `player-service` (Player aggregate, consumes `UserRegistered`); Airline and `PlayerRankChanged` deferred ([ADR 0002](docs/adr/0002-player-context.md)) | done |
 | 3 | `wallet-service` (Wallet aggregate, currencies, starting balances); credit/debit use cases and their integration events deferred to the phase 5 saga ([ADR 0003](docs/adr/0003-wallet-context.md)) | done |
-| 4 | `home-view-service` + gateway JWT validation + React Home page skeleton | next |
-| 5 | `world-service` (game clock, airports) and `network-service` (routes, saga with wallet) | |
+| 4 | `home-view-service` + gateway JWT validation + React Home page skeleton ([ADR 0004](docs/adr/0004-home-view.md)) | done |
+| 5 | `world-service` (game clock, airports) and `network-service` (routes, saga with wallet) | next |
 | 6 | Fleet, notifications/badges, store, rewards, social | |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

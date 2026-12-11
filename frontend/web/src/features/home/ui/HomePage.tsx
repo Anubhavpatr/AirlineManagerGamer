@@ -1,0 +1,53 @@
+import { useHomeDashboard } from "../model/useHomeDashboard";
+import { ActionDock } from "./ActionDock";
+import { CurrencyBar } from "./CurrencyBar";
+import { GameClock } from "./GameClock";
+import { PlayerBadge } from "./PlayerBadge";
+import { RouteGlobe } from "./RouteGlobe";
+
+interface Props {
+  onLogout: () => void;
+}
+
+/** Layout only: identical for every account, only the data differs. */
+export function HomePage({ onLogout }: Props) {
+  const home = useHomeDashboard();
+
+  if (home.status === "loading") {
+    return (
+      <main className="home home--centered">
+        <p className="home__status">Preparing your airline…</p>
+      </main>
+    );
+  }
+  if (home.status === "error") {
+    return (
+      <main className="home home--centered">
+        <p className="home__status" role="alert">
+          {home.message}
+        </p>
+        <button type="button" onClick={home.reload}>
+          Try again
+        </button>
+      </main>
+    );
+  }
+
+  const { dashboard } = home;
+  return (
+    <main className="home">
+      <header className="home__top">
+        <PlayerBadge player={dashboard.player} airline={dashboard.airline} />
+        <GameClock gameTime={dashboard.gameTime} />
+        <div className="home__top-right">
+          <CurrencyBar wallet={dashboard.wallet} />
+          <button type="button" className="home__logout" onClick={onLogout}>
+            Log out
+          </button>
+        </div>
+      </header>
+      <RouteGlobe routes={dashboard.routes} />
+      <ActionDock badges={dashboard.badges} />
+    </main>
+  );
+}

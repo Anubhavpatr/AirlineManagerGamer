@@ -1,5 +1,6 @@
 package com.airlinemanager.gateway;
 
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -7,18 +8,32 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
-/** Routes by prefix and passes downstream statuses/bodies through, using a JDK stub server. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+/**
+ * Routing, status pass-through and JWT validation, against a JDK stub server that echoes the
+ * path and the headers the gateway forwarded.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "app.jwt.secret=" + ProxyControllerTest.SECRET,
+        "app.jwt.issuer=airline-manager-auth"
+})
 class ProxyControllerTest {
 
+    static final String SECRET = "gateway-test-secret-gateway-test-secret-1234";
     static HttpServer downstream;
 
     @BeforeAll
@@ -27,7 +42,9 @@ class ProxyControllerTest {
         downstream.createContext("/", exchange -> {
             String path = exchange.getRequestURI().toString();
             String auth = String.valueOf(exchange.getRequestHeaders().getFirst("Authorization"));
-            byte[] body = ("{\"path\":\"" + path + "\",\"auth\":\"" + auth + "\"}").getBytes(StandardCharsets.UTF_8);
+            String playerId = String.valueOf(exchange.getRequestHeaders().getFirst("X-Player-Id"));
+            byte[] body = ("{\"path\":\"" + path + "\",\"auth\":\"" + auth + "\",\"playerId\":\"" + playerId + "\"}")
+                    .getBytes(StandardCharsets.UTF_8);
             int status = path.contains("conflict") ? 409 : 200;
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, body.length);
@@ -45,28 +62,72 @@ class ProxyControllerTest {
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) {
         String url = "http://localhost:" + downstream.getAddress().getPort();
-        registry.add("app.routes.auth-service-url", () -> url);
-        registry.add("app.routes.player-service-url", () -> url);
-        registry.add("app.routes.wallet-service-url", () -> url);
+        for (String service : new String[]{"auth", "player", "wallet", "home-view"}) {
+            registry.add("app.routes." + service + "-service-url", () -> url);
+        }
+    }
+
+    static String token(String subject, String secret, String issuer) {
+        var encoder = new NimbusJwtEncoder(new ImmutableSecret<>(
+                new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256")));
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder().subject(subject).issuer(issuer)
+                .issuedAt(now).expiresAt(now.plusSeconds(600)).build();
+        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
     }
 
     @Autowired WebTestClient client;
 
     @Test
-    void forwardsPathQueryAndAuthorizationHeader() {
-        client.get().uri("/api/players/me?x=1").header("Authorization", "Bearer abc")
+    void forwardsPathQueryTokenAndPlayerIdFromTheToken() {
+        String token = token("player-1", SECRET, "airline-manager-auth");
+
+        client.get().uri("/api/players/me?x=1").header("Authorization", "Bearer " + token)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.path").isEqualTo("/api/players/me?x=1")
-                .jsonPath("$.auth").isEqualTo("Bearer abc");
+                .jsonPath("$.auth").isEqualTo("Bearer " + token)
+                .jsonPath("$.playerId").isEqualTo("player-1");
     }
 
     @Test
-    void routesWallets() {
-        client.get().uri("/api/wallets/me").exchange()
+    void clientSuppliedPlayerIdIsReplacedByTheTokenSubject() {
+        client.get().uri("/api/home/me")
+                .header("Authorization", "Bearer " + token("player-1", SECRET, "airline-manager-auth"))
+                .header("X-Player-Id", "someone-else")
+                .exchange()
                 .expectStatus().isOk()
-                .expectBody().jsonPath("$.path").isEqualTo("/api/wallets/me");
+                .expectBody().jsonPath("$.playerId").isEqualTo("player-1");
+    }
+
+    @Test
+    void routesEveryService() {
+        String token = "Bearer " + token("p", SECRET, "airline-manager-auth");
+        for (String path : new String[]{"/api/wallets/me", "/api/home/me", "/api/players/me"}) {
+            client.get().uri(path).header("Authorization", token).exchange()
+                    .expectStatus().isOk()
+                    .expectBody().jsonPath("$.path").isEqualTo(path);
+        }
+    }
+
+    @Test
+    void protectedRoutesNeedAValidToken() {
+        client.get().uri("/api/home/me").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/home/me").header("Authorization", "Bearer " + token("p", "wrong-secret-wrong-secret-wrong-secret-12", "airline-manager-auth"))
+                .exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/home/me").header("Authorization", "Bearer " + token("p", SECRET, "someone-else"))
+                .exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void authRoutesAreOpenAndCarryNoPlayerId() {
+        client.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+                .header("X-Player-Id", "forged")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.playerId").isEqualTo("null");
     }
 
     @Test
@@ -75,5 +136,10 @@ class ProxyControllerTest {
                 .exchange()
                 .expectStatus().isEqualTo(409)
                 .expectBody().jsonPath("$.path").isEqualTo("/api/auth/conflict");
+    }
+
+    @Test
+    void unknownPathsAreDenied() {
+        client.get().uri("/internal/anything").exchange().expectStatus().isUnauthorized();
     }
 }

@@ -1,0 +1,458 @@
+# Airline Manager: Architecture & Engineering Guide
+
+> **Audience:** humans and AI coding agents (Claude Code). This is the source of truth for how
+> code in this repository is structured. If code and this document disagree, fix the code or
+> open an ADR (`docs/adr/`) that changes this document. Do not silently diverge.
+
+---
+
+## 1. What we are building
+
+Every player who logs in lands on the same **Home screen**. The layout is identical for every
+account; only the data differs:
+
+| Home screen element | Example | Owning bounded context |
+|---|---|---|
+| Player avatar, rank stars, display name | Anubhav Patra, 3 stars | **Player** |
+| Currency bar (four balances with "+" buttons) | 2,800 / 1 / $51,003,523 / 26,200,000 | **Wallet** |
+| In-game clock | 05:26 AM Sun 09/12/2066 | **World** (game time) |
+| Globe with route arcs and airports | Europe ↔ Middle East ↔ Africa | **Network** (routes, airports) |
+| Fleet, hangar, HQ buildings buttons | | **Fleet**, **Infrastructure** (later) |
+| Duty Free, lottery, tickets | | **Store**, **Rewards** (later) |
+| Badges ("1", "!") on buttons | pending tasks / news | **Notifications** (later) |
+| News, chat | | **Social** (later) |
+
+The Home screen itself is **not** a domain. It is a **read model** (CQRS query side) that
+composes facts published by the contexts above. See section 6.
+
+---
+
+## 2. Architectural style (non-negotiable rules)
+
+1. **Domain-Driven Design.** Code is organised by bounded context first, by technical layer second.
+2. **Hexagonal architecture (ports & adapters)** inside every service.
+3. **One bounded context = one deployable service = one database schema.** No service reads
+   another service's tables. Ever.
+4. **Integration between contexts is asynchronous via Kafka domain events**, published with the
+   **transactional outbox pattern**. Synchronous HTTP between services is allowed only for
+   queries where staleness is unacceptable, and must go through a port + anti-corruption layer.
+5. **Aggregates are the consistency boundary.** One transaction modifies one aggregate.
+   Cross-aggregate consistency is eventual, driven by events.
+6. **The domain layer has zero framework dependencies.** No Spring, JPA, Jackson, Kafka or
+   Lombok imports in `..domain..`. This is enforced by ArchUnit tests (section 10).
+
+---
+
+## 3. Bounded contexts & context map
+
+```
+                         ┌───────────────────────┐
+                         │   gateway-service     │  JWT validation, routing (no domain logic)
+                         └──────────┬────────────┘
+                                    │ HTTP
+ ┌───────────────┬──────────────────┼──────────────────┬────────────────┐
+ ▼               ▼                  ▼                  ▼                ▼
+identity      player             wallet            network         home-view
+(auth-svc)    (player-svc)       (wallet-svc)      (network-svc)   (home-view-svc)
+  │ UserRegistered ▲  │ PlayerCreated ▲ │ WalletCredited    │ RouteOpened     ▲
+  └────────────────┘  └───────────────┘ │ WalletDebited     │                 │
+         │                    │         │                   │                 │
+         └──────── all integration events on Kafka ─────────┴──────► projects ┘
+```
+
+| Context | Service | Type | Core aggregates | Publishes | Consumes |
+|---|---|---|---|---|---|
+| Identity & Access | `auth-service` | Generic | `UserAccount` | `UserRegistered` | – |
+| Player | `player-service` | Supporting | `Player` | `PlayerCreated`, `PlayerRankChanged`, `PlayerProfileUpdated` | `UserRegistered` |
+| Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`, `WalletCredited`, `WalletDebited` | `PlayerCreated` |
+| World | `world-service` | Supporting | `GameWorld` (clock), `Airport` (reference data) | `GameWorldStarted` | – |
+| Network | `network-service` | Core | `Route` | `RouteOpened`, `RouteClosed` | `PlayerCreated`, `WalletDebited` (saga) |
+| Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
+
+Relationships:
+
+- **Identity → Player:** Customer/Supplier. Player listens to `UserRegistered` and creates a
+  `Player` with `playerId = userId`. Identity knows nothing about players.
+- **Player → Wallet:** Customer/Supplier. Wallet opens a wallet with starting balances on
+  `PlayerCreated`.
+- **Network ↔ Wallet:** opening a route costs cash. Implemented as a **choreographed saga**:
+  `RouteOpeningRequested` → wallet debits → `WalletDebited` / `WalletDebitRejected` →
+  route becomes `ACTIVE` or `CANCELLED`.
+- **Everyone → Home view:** Published Language (versioned JSON events). Home view is a
+  conformist downstream consumer.
+
+### Ubiquitous language (use these exact words in code)
+
+| Term | Meaning |
+|---|---|
+| **User account** | Login identity (username, email, password hash). Identity context only. |
+| **Player** | The in-game persona of a user account. Same id as the user account. |
+| **Airline** | The company a player runs. Owned by Player context (name, logo, hub). |
+| **Rank** | Player level, displayed as stars. |
+| **Wallet** | All balances of one player. |
+| **Currency** | `CASH` ($), `CREDITS` (C coin, premium), `PRESTIGE` (pink jersey icon), `RESEARCH_POINTS` (flask). Rename in one place, `Currency` enum, if the game design uses other names. |
+| **Game time** | In-world time. Runs faster than wall-clock time; derived, never stored per player. |
+| **Route** | A scheduled connection between two airports operated by an airline. |
+| **Hub** | An airport where an airline is based. |
+
+---
+
+## 4. Service internal structure (hexagonal)
+
+Every service follows exactly this package layout. Replace `<ctx>` with the context's base
+package (`auth-service` uses `com.airlinemanager.auth` for the Identity context). The reference
+implementation is `services/auth-service`: copy its shape.
+
+```
+com.airlinemanager.<ctx>
+├── domain                     # Pure Java. The heart. No framework imports.
+│   ├── model                  # Aggregates, entities, value objects, domain services
+│   ├── event                  # Domain events (immutable records implementing DomainEvent)
+│   └── exception              # Domain exceptions (extend DomainException)
+├── application                # Use cases. Orchestrates domain + ports. Owns transactions.
+│   ├── port
+│   │   ├── in                 # Use case interfaces + command/query records
+│   │   └── out                # Interfaces the app needs: repositories, hashers, clocks, publisher
+│   └── service                # Use case implementations (@Transactional lives here)
+├── adapter
+│   ├── in
+│   │   ├── web                # REST controllers, request/response DTOs, exception → ProblemDetail
+│   │   └── messaging          # Kafka listeners → call input ports (idempotent)
+│   └── out
+│       ├── persistence        # JPA entities, Spring Data repos, mappers, repository adapters
+│       ├── messaging          # Outbox writer (implements DomainEventPublisher port)
+│       └── <other>            # e.g. security (BCrypt, JWT), http clients (with ACL mapping)
+└── config                     # Spring @Configuration wiring, properties
+```
+
+Dependency direction (enforced):
+
+```
+adapter.in ──► application.port.in ◄── application.service ──► application.port.out ◄── adapter.out
+                                              │
+                                              ▼
+                                            domain
+```
+
+- `domain` depends on nothing (except `libs/domain-core`).
+- `application` depends on `domain`. Spring usage limited to `@Service`-free classes plus
+  `@Transactional` (pragmatic exception). Prefer wiring beans in `config`.
+- `adapter` depends on `application` (ports) and `domain` (to map). Adapters never call each other.
+- `config` may depend on everything.
+
+### Shared libraries (`libs/`)
+
+| Module | Contents | Rule |
+|---|---|---|
+| `libs/domain-core` | `AggregateRoot`, `DomainEvent`, `DomainException`, `DomainEventPublisher` (shared output port), `Preconditions` | Pure Java. No Spring. Tiny. Grows only by ADR. |
+| `libs/outbox` | `OutboxWriter`, `OutboxRelay` + scheduler, `EventEnvelope`, `ProcessedEventStore` (inbox), Spring Boot auto-configuration | Infrastructure only. Never holds domain types of a context. Each service writes its own `OutboxDomainEventPublisher` in `adapter.out.messaging` that maps its domain events to `OutboxMessage`s. |
+
+There is **no** shared "common domain model" across contexts. If two contexts both need
+`Money`, each defines its own, or it is promoted to `domain-core` via ADR as a shared kernel.
+
+---
+
+## 5. Tactical DDD rules
+
+### Aggregates
+- Extend `AggregateRoot<ID>`. Constructors are private; creation goes through a static factory
+  that enforces invariants and records a creation event (`UserAccount.register(...)`).
+- Rehydration from persistence uses a separate static `restore(...)` method that does **not**
+  record events.
+- State changes happen only through intention-revealing methods (`wallet.debit(...)`, never
+  `setBalance`). No public setters.
+- Methods record events with `registerEvent(...)`. The application service pulls them via
+  `pullDomainEvents()` after saving and hands them to `DomainEventPublisher`.
+- Reference other aggregates **by id only** (`PlayerId`, not `Player`).
+- Keep aggregates small. If an aggregate needs to load thousands of children, split it.
+- Use optimistic locking (`version` column) on every aggregate table.
+
+### Value objects
+- Java `record`s, validated in the compact constructor, immutable, no identity.
+  Examples: `Username`, `EmailAddress`, `Money(Currency, long minorUnits)`, `IataCode`, `Rank`.
+- Never pass raw `String`/`long` for domain concepts across the application boundary.
+- Money is `long` minor units (or `BigDecimal` with fixed scale). **Never `double`.**
+
+### Domain events
+- Past-tense records implementing `DomainEvent`: `eventId`, `occurredAt`, plus payload.
+- They describe facts inside the context. The outbox adapter maps them to the integration
+  event envelope (section 7). Do not leak internal fields (password hash, etc.).
+
+### Domain exceptions
+- Extend `DomainException` with a stable `code()` (e.g. `identity.username_taken`).
+- `adapter.in.web` maps them to RFC 9457 `ProblemDetail` with the code in a `code` property.
+- Never throw `ResponseStatusException` or any HTTP type from `domain` or `application`.
+
+### Application services
+- One class per use case (`RegisterUserService implements RegisterUserUseCase`).
+- Pattern: load aggregate → call domain method → save → publish pulled events. All in one
+  `@Transactional` method. That transaction includes the outbox insert.
+- Commands and queries are separate input ports (CQS). Queries may bypass aggregates and read
+  from a dedicated read port.
+
+---
+
+## 6. The Home screen (CQRS read model)
+
+**Goal:** one fast call, `GET /api/home/me`, returns everything the Home screen needs for the
+logged-in player. Same response shape for everyone; values differ.
+
+### home-view-service
+- Owns table `home_dashboard(player_id PK, display_name, avatar_url, rank, airline_name,
+  hub_iata, cash, credits, prestige, research_points, routes JSONB, badges JSONB,
+  version, updated_at)` plus `processed_event` (inbox).
+- Kafka listeners consume `player.*`, `wallet.*`, `network.*` events and **upsert** the row.
+  Each handler is idempotent (inbox check) and order-tolerant (ignore events whose aggregate
+  version is lower than what is stored, per source).
+- Game time is not stored: the service calls `world-service` (or computes from the
+  `GameWorld` config it caches) at read time.
+- The `playerId` comes **only from the validated JWT** (`sub` claim), never from a path or
+  query param. A player can never read another player's dashboard.
+
+### Response contract (v1)
+
+```json
+{
+  "player":   { "id": "…", "displayName": "Anubhav Patra", "avatarUrl": "…", "rank": 3 },
+  "airline":  { "name": "…", "hubIata": "DXB" },
+  "wallet":   { "cash": 51003523, "credits": 1, "prestige": 2800, "researchPoints": 26200000 },
+  "gameTime": { "now": "2066-09-12T05:26:00Z", "speed": 60 },
+  "routes":   [ { "id": "…", "from": "DXB", "to": "LHR", "fromLat": 0, "fromLon": 0, "toLat": 0, "toLon": 0 } ],
+  "badges":   { "tasks": 1, "research": 1, "lottery": 1, "stock": 1 }
+}
+```
+
+### Consistency trade-off
+The dashboard is eventually consistent (typically < 1 s). Screens that must be authoritative
+(e.g. a purchase confirmation) call the owning service directly. The frontend may apply
+optimistic updates after a successful command.
+
+### Frontend (frontend/web)
+
+Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
+
+```
+src/
+├── app/                 # routing, providers, auth guard
+├── shared/
+│   ├── api/httpClient.ts     # fetch wrapper, attaches JWT, maps ProblemDetail → ApiError
+│   └── ui/                   # generic components (Badge, IconButton, Counter)
+└── features/
+    ├── auth/                 # login/register
+    └── home/
+        ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract
+        ├── model/useHomeDashboard.ts
+        ├── ui/HomePage.tsx        # layout only: same for every account
+        ├── ui/PlayerBadge.tsx
+        ├── ui/CurrencyBar.tsx
+        ├── ui/GameClock.tsx       # ticks locally from gameTime.now × speed
+        ├── ui/RouteGlobe.tsx
+        └── ui/ActionDock.tsx      # duty free, lottery, fleet, hangar, HQ, news, chat
+```
+
+Rules: widgets receive props, never fetch. Only `features/*/api` talks HTTP. Types for API
+contracts live next to the api module and are versioned with the backend contract.
+
+---
+
+## 7. Messaging: Kafka + transactional outbox
+
+### Why outbox
+Writing to Postgres and then publishing to Kafka is a dual write: if the service crashes in
+between, the database and the event stream disagree. With the outbox, the event row is
+inserted **in the same database transaction** as the aggregate change. A separate relay
+publishes committed rows to Kafka. Result: an event is published **if and only if** the
+business change committed (at-least-once delivery).
+
+### Outbox table (each service's own schema)
+
+```sql
+CREATE TABLE outbox_event (
+    id              UUID PRIMARY KEY,           -- = eventId, used for consumer dedup
+    aggregate_type  VARCHAR(100) NOT NULL,      -- e.g. 'UserAccount'
+    aggregate_id    VARCHAR(100) NOT NULL,      -- Kafka message key → per-aggregate ordering
+    event_type      VARCHAR(150) NOT NULL,      -- e.g. 'identity.UserRegistered'
+    event_version   INT          NOT NULL,
+    topic           VARCHAR(200) NOT NULL,
+    payload         JSONB        NOT NULL,
+    occurred_at     TIMESTAMPTZ  NOT NULL,
+    published_at    TIMESTAMPTZ,
+    attempts        INT          NOT NULL DEFAULT 0,
+    last_error      TEXT
+);
+CREATE INDEX ix_outbox_unpublished ON outbox_event (occurred_at) WHERE published_at IS NULL;
+```
+
+### Relay (polling publisher, in `libs/outbox`)
+1. Every `outbox.relay.poll-interval` (default 500 ms), open a transaction.
+2. Take `pg_try_advisory_xact_lock(<service hash>)`. If not acquired, another instance is the
+   active relay: return. This keeps **per-aggregate ordering** with multiple replicas.
+3. `SELECT … WHERE published_at IS NULL ORDER BY occurred_at, id LIMIT :batch FOR UPDATE`.
+4. For each row, in order: `kafkaTemplate.send(topic, aggregateId, envelope).get(timeout)`.
+   On success set `published_at = now()`. On failure increment `attempts`, store `last_error`,
+   **stop the batch** (do not skip ahead; that would break ordering).
+5. A cleanup job deletes rows with `published_at < now() - outbox.retention` (default 7 days).
+
+At-least-once means duplicates are normal: if a send times out but the broker later accepts it,
+the retry publishes the same `eventId` again. This was observed when testing a Kafka outage.
+Consumers must de-duplicate by `eventId` (inbox below).
+
+Producer config: `acks=all`, `enable.idempotence=true`, `max.in.flight.requests.per.connection=5`,
+`retries` high, `delivery.timeout.ms` bounded.
+
+**Upgrade path:** the table shape is compatible with the Debezium Outbox Event Router
+(CDC on the WAL). Switch when throughput or latency needs it; no domain code changes.
+
+### Event envelope (published language)
+
+Kafka key = `aggregateId`. Value (JSON):
+
+```json
+{
+  "eventId": "6f1c…",
+  "eventType": "identity.UserRegistered",
+  "eventVersion": 1,
+  "aggregateType": "UserAccount",
+  "aggregateId": "42",
+  "occurredAt": "2026-12-11T04:14:51Z",
+  "producer": "auth-service",
+  "payload": { "userId": "42", "username": "pilot1", "email": "pilot1@example.com" }
+}
+```
+
+Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without parsing the body.
+
+### Topics
+- Naming: `<context>.<aggregate>.events.v<major>` → `identity.user.events.v1`,
+  `player.player.events.v1`, `wallet.wallet.events.v1`, `network.route.events.v1`.
+- One topic per aggregate type; many event types per topic (preserves per-aggregate order).
+- Dead letters: `<topic>.<consumer-group>.dlt`.
+- Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
+- Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
+  (`auto.create.topics.enable=false` in prod).
+
+### Event versioning
+- Additive changes (new optional field) keep the version. Consumers must ignore unknown fields.
+- Breaking changes: new `eventVersion` and, if consumers cannot handle both, a new `.v2` topic
+  with a dual-publish period. Record every breaking change in an ADR.
+
+### Consumers (idempotent / inbox)
+- Each consuming service has `processed_event(consumer VARCHAR, event_id UUID, processed_at,
+  PRIMARY KEY(consumer, event_id))`.
+- Listener → input port, in one transaction: insert into `processed_event` (on conflict →
+  already handled, return), then apply the change (and possibly write its own outbox rows).
+- Manual ack after commit (`AckMode.RECORD`, `enable.auto.commit=false`).
+- `DefaultErrorHandler` with exponential backoff (e.g. 1 s → 30 s, 5 attempts), then
+  `DeadLetterPublishingRecoverer`. Deserialization and validation errors are non-retryable.
+- Consumers must tolerate duplicates and out-of-order delivery across aggregates.
+
+---
+
+## 8. Security
+- `auth-service` issues JWTs (`sub` = userId, `preferred_username`, `iat`, `exp`, `iss`).
+  Move to asymmetric keys (RS256/EdDSA + JWKS endpoint) before production so other services
+  can verify without the shared secret.
+- `gateway-service` validates the JWT on every `/api/**` route except `/api/auth/**` and
+  forwards `X-Player-Id` (from `sub`). Downstream services also validate the token
+  (defence in depth) and trust only the token, not client-supplied ids.
+- Secrets come from environment variables / a secret manager. Never commit `.env`.
+- Passwords: BCrypt (cost ≥ 10) behind a `PasswordHasher` port.
+- Login errors never reveal whether the username exists.
+
+---
+
+## 9. Persistence
+- PostgreSQL 16, **one database (or schema) per service**, migrations with Flyway at
+  `services/<svc>/src/main/resources/db/migration`, `V<n>__<description>.sql`.
+- Migrations are forward-only and backward-compatible with the previous app version
+  (expand → migrate → contract) so rolling deploys work.
+- `spring.jpa.hibernate.ddl-auto=validate`, `open-in-view=false`.
+- JPA entities live in `adapter.out.persistence` and are mapped to/from domain objects.
+  Domain classes are never annotated with `@Entity`.
+- Ids: UUIDv7 or database sequences generated in the adapter; expose as typed ids
+  (`UserId`, `PlayerId`) in the domain.
+
+---
+
+## 10. Testing strategy
+
+| Level | What | Tools | Where |
+|---|---|---|---|
+| Domain unit | Aggregates, value objects, invariants, events emitted | JUnit 5, AssertJ | `src/test/.../domain` (no Spring) |
+| Application | Use cases with in-memory fakes for out-ports | JUnit 5 | `src/test/.../application` |
+| Architecture | Layer rules, no framework in domain, no adapter-to-adapter calls | ArchUnit | `ArchitectureTest` per service |
+| Adapter integration | JPA mappings, Flyway, outbox relay, Kafka listeners | `@DataJpaTest`, Testcontainers (Postgres, Kafka) | `src/test/.../adapter` |
+| Web | Controllers, validation, ProblemDetail mapping | `@WebMvcTest` | `src/test/.../adapter/in/web` |
+| Contract | Event and HTTP contracts between services | JSON schema snapshot tests | `libs/*/src/test` |
+
+Rules: every aggregate method has a test for its happy path and each invariant. Every bug fix
+starts with a failing test. Do not mock domain objects.
+
+---
+
+## 11. Observability & operations
+- Actuator `health` (liveness/readiness groups) and `prometheus` endpoints.
+- Structured JSON logs with `traceId`, `spanId`, `playerId` (never passwords, tokens, emails
+  in logs at INFO).
+- Micrometer tracing with OpenTelemetry; propagate trace context into Kafka headers.
+- Metrics to watch: outbox backlog (`outbox_unpublished_rows`), outbox oldest age, consumer lag
+  per group, DLT message count.
+- Every service has a Dockerfile (multi-stage, non-root runtime user) and a `docker-compose`
+  entry. Config via Spring profiles `local` and `docker`; prod config via env.
+
+---
+
+## 12. How to add a new bounded context (checklist)
+
+1. Write a short ADR: purpose, aggregates, events published/consumed, ubiquitous language.
+2. `services/<ctx>-service/` with `build.gradle.kts` (depends on `libs:domain-core`,
+   `libs:outbox`), `Dockerfile`, Flyway `V1__…` including `outbox_event` and
+   `processed_event` tables.
+3. Add to `settings.gradle.kts`, `docker-compose.yml`, gateway routes.
+4. Create the package skeleton from section 4. Start with the domain model and its tests.
+5. Add `ArchitectureTest` (copy from `auth-service`).
+6. Define topic(s) and event payload records; document them in section 7 / the ADR.
+7. Add consumers in `home-view-service` if the Home screen shows the new data.
+
+---
+
+## 13. Instructions for AI coding agents (Claude Code)
+
+When you work in this repository:
+
+- **Read this file first.** Then read the target service's `ArchitectureTest` and an existing
+  use case end-to-end (e.g. `auth-service` → `RegisterUserService`) and mirror it.
+- **Place code by layer rules.** Before creating a class, decide: domain, application port,
+  application service, or adapter? If unsure, it is probably an adapter.
+- **Never** put Spring/JPA/Jackson/Kafka annotations or imports in `..domain..`.
+- **Never** publish to Kafka directly from an application service or controller. Use the
+  `DomainEventPublisher` port (backed by the outbox).
+- **Never** read another service's database or import another service's classes. Use events,
+  or a port with an HTTP adapter that maps the remote model (anti-corruption layer).
+- **One aggregate per transaction.** If a use case seems to need two, use an event.
+- **Validate in value objects**, not only with Bean Validation on DTOs (DTO validation is for
+  request shape; value objects guard domain invariants).
+- Name things with the ubiquitous language in section 3. Do not invent synonyms
+  (`User` vs `Player` vs `Account` mean different things here).
+- For any schema change, add a new Flyway migration; never edit an applied one.
+- For event changes, follow section 7 versioning rules.
+- Run `./gradlew build` (unit + ArchUnit tests) before declaring work done. If you add an
+  adapter integration test, it must use Testcontainers, not a locally running database.
+- Keep pull requests to one bounded context where possible, with a description listing
+  aggregates touched and events added/changed.
+- When a rule here blocks a reasonable change, propose an ADR instead of breaking the rule.
+
+---
+
+## 14. Roadmap
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | `libs/domain-core`, `libs/outbox`, Kafka (KRaft, `apache/kafka:4.4.0`) in docker-compose, this guide | done |
+| 1 | `auth-service` refactored to hexagonal + outbox, publishes `UserRegistered`; ids become UUIDs (migration V2) | done |
+| 2 | `player-service` (Player aggregate, consumes `UserRegistered`) | next |
+| 3 | `wallet-service` (Wallet aggregate, currencies, starting balances) | |
+| 4 | `home-view-service` + gateway JWT validation + React Home page skeleton | |
+| 5 | `world-service` (game clock, airports) and `network-service` (routes, saga with wallet) | |
+| 6 | Fleet, notifications/badges, store, rewards, social | |
+| – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

@@ -1,3 +1,5 @@
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
 plugins {
     id("org.springframework.boot") version "3.3.4" apply false
     id("io.spring.dependency-management") version "1.1.6" apply false
@@ -13,10 +15,19 @@ allprojects {
     }
 }
 
-subprojects {
+// Versions not (or not recently enough) managed by the Spring Boot BOM.
+// Testcontainers >= 1.21.4 is required for Docker Engine 29+ (minimum API version 1.44).
+val testcontainersVersion = "1.21.4"
+val archunitVersion = "1.3.0"
+
+// Only configure leaf modules that have a build.gradle.kts, not the intermediate ":services"
+// and ":libs" nodes Gradle creates implicitly from nested include() paths: those have no source
+// and no main class, so applying the Boot plugin to them makes ":services:bootJar" fail.
+val libraryModules = listOf(project(":libs:domain-core"), project(":libs:outbox"))
+val serviceModules = listOf(project(":services:gateway-service"), project(":services:auth-service"))
+
+configure(libraryModules + serviceModules) {
     apply(plugin = "java")
-    apply(plugin = "org.springframework.boot")
-    apply(plugin = "io.spring.dependency-management")
 
     java {
         toolchain {
@@ -24,7 +35,53 @@ subprojects {
         }
     }
 
-    tasks.withType<Test> {
-        useJUnitPlatform()
+    tasks.withType<JavaCompile> {
+        options.compilerArgs.add("-parameters")
+    }
+
+    // Unit, web-slice and ArchUnit tests run in `build`. Tests tagged "integration" need Docker
+    // (Testcontainers) and run with `./gradlew integrationTest`.
+    tasks.named<Test>("test") {
+        useJUnitPlatform { excludeTags("integration") }
+    }
+
+    val sourceSets = the<SourceSetContainer>()
+    tasks.register<Test>("integrationTest") {
+        description = "Runs Testcontainers-based adapter integration tests (requires Docker)."
+        group = "verification"
+        testClassesDirs = sourceSets["test"].output.classesDirs
+        classpath = sourceSets["test"].runtimeClasspath
+        useJUnitPlatform { includeTags("integration") }
+        shouldRunAfter("test")
+    }
+}
+
+// domain-core is pure Java: no Spring BOM, no Spring dependencies.
+project(":libs:domain-core") {
+    apply(plugin = "java-library")
+}
+
+// outbox is a Spring Boot auto-configuration library: Boot BOM for versions, but no Boot plugin.
+project(":libs:outbox") {
+    apply(plugin = "java-library")
+    apply(plugin = "io.spring.dependency-management")
+    the<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension>().apply {
+        imports {
+            mavenBom(SpringBootPlugin.BOM_COORDINATES)
+            mavenBom("org.testcontainers:testcontainers-bom:$testcontainersVersion")
+        }
+    }
+}
+
+configure(serviceModules) {
+    apply(plugin = "org.springframework.boot")
+    apply(plugin = "io.spring.dependency-management")
+    the<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension>().apply {
+        imports {
+            mavenBom("org.testcontainers:testcontainers-bom:$testcontainersVersion")
+        }
+        dependencies {
+            dependency("com.tngtech.archunit:archunit-junit5:$archunitVersion")
+        }
     }
 }

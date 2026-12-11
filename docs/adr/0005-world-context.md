@@ -1,5 +1,8 @@
 # ADR 0005: World context (world-service): game clock and airports
 
+> **Amendment (ADR 0012):** airports also expose `runwayCategory` (1..10), derived from
+> `runwayMeters` and not stored; `AirportResponse` gains it as an additive field.
+
 - Status: accepted
 - Date: 2026-12-11
 - Changes: ADR 0004 "Consequences" (game time now comes from an event, not from a call at read time)

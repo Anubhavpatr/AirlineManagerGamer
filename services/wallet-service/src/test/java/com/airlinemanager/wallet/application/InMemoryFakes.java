@@ -3,14 +3,21 @@ package com.airlinemanager.wallet.application;
 import com.airlinemanager.domaincore.DomainEvent;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.wallet.application.port.out.ProcessedEvents;
+import com.airlinemanager.wallet.application.port.out.WalletMovementHistory;
 import com.airlinemanager.wallet.application.port.out.WalletRepository;
 import com.airlinemanager.wallet.application.port.out.WalletRequestLog;
+import com.airlinemanager.wallet.domain.cashflow.CashFlowPeriod;
+import com.airlinemanager.wallet.domain.cashflow.HistoryCursor;
+import com.airlinemanager.wallet.domain.cashflow.ReasonTotal;
+import com.airlinemanager.wallet.domain.cashflow.WalletMovement;
+import com.airlinemanager.wallet.domain.model.Currency;
 import com.airlinemanager.wallet.domain.event.WalletRequestEvent;
 import com.airlinemanager.wallet.domain.model.PlayerId;
 import com.airlinemanager.wallet.domain.model.RequestId;
 import com.airlinemanager.wallet.domain.model.Wallet;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -88,6 +95,65 @@ public final class InMemoryFakes {
         @Override
         public void publish(List<? extends DomainEvent> events) {
             published.addAll(events);
+        }
+    }
+
+    /**
+     * The request log's read side in memory, one player's rows per {@link PlayerId}. The order is
+     * {@code (occurredAt DESC, requestId DESC)} with Java's {@link UUID#compareTo}: Postgres orders
+     * uuids differently, but each side is consistent with itself, which is all keyset paging needs.
+     */
+    public static class InMemoryWalletMovementHistory implements WalletMovementHistory {
+        static final Comparator<WalletMovement> NEWEST_FIRST = Comparator
+                .comparing(WalletMovement::occurredAt)
+                .thenComparing(m -> m.requestId().value())
+                .reversed();
+
+        public final Map<PlayerId, List<WalletMovement>> rows = new LinkedHashMap<>();
+        public final List<Integer> requestedMax = new ArrayList<>();
+        public final List<CashFlowPeriod> requestedPeriods = new ArrayList<>();
+
+        public void add(PlayerId playerId, WalletMovement movement) {
+            rows.computeIfAbsent(playerId, p -> new ArrayList<>()).add(movement);
+        }
+
+        @Override
+        public List<WalletMovement> page(PlayerId playerId, Currency currency, HistoryCursor before, int max) {
+            requestedMax.add(max);
+            return rows.getOrDefault(playerId, List.of()).stream()
+                    .filter(m -> m.currency() == currency)
+                    .filter(m -> before == null || NEWEST_FIRST.compare(m, cursorRow(before, m)) > 0)
+                    .sorted(NEWEST_FIRST)
+                    .limit(max)
+                    .toList();
+        }
+
+        @Override
+        public List<ReasonTotal> totals(PlayerId playerId, Currency currency, CashFlowPeriod period) {
+            requestedPeriods.add(period);
+            Map<String, long[]> sums = new LinkedHashMap<>();
+            Map<String, WalletMovement> samples = new LinkedHashMap<>();
+            for (WalletMovement m : rows.getOrDefault(playerId, List.of())) {
+                if (m.currency() != currency || !m.outcome().movedMoney() || !period.contains(m.occurredAt())) {
+                    continue;
+                }
+                String key = m.reason() + "|" + m.outcome();
+                long[] sum = sums.computeIfAbsent(key, k -> new long[2]);
+                sum[0] += m.requestedAmount();
+                sum[1]++;
+                samples.putIfAbsent(key, m);
+            }
+            List<ReasonTotal> totals = new ArrayList<>();
+            sums.forEach((key, sum) -> totals.add(
+                    new ReasonTotal(samples.get(key).reason(), samples.get(key).outcome(), sum[0], sum[1])));
+            return totals;
+        }
+
+        /** A stand-in row at the cursor's position, to compare with the shared comparator. */
+        private static WalletMovement cursorRow(HistoryCursor cursor, WalletMovement like) {
+            return new WalletMovement(new RequestId(cursor.requestId()),
+                    cursor.occurredAt(), like.outcome(), like.currency(), like.requestedAmount(), like.reason(),
+                    like.balanceAfter(), like.rejectionCode());
         }
     }
 }

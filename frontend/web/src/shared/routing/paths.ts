@@ -6,5 +6,7 @@ export const paths = {
   newRoute: "/network/new",
   hubs: "/hubs",
   fleet: "/fleet",
-  operations: "/operations"
+  operations: "/operations",
+  research: "/research",
+  bank: "/bank"
 } as const;

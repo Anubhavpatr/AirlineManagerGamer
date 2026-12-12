@@ -54,3 +54,79 @@ claims what can be shown now:
 | `./gradlew integrationTest` | **not run by the integrator.** The agents' DONE reports say fleet-service passed 7 of 7 and world + home-view passed in their own worktrees; that is their claim, not an integrator check |
 | frontend `npm ci && npm test && npm run build` | not recorded for round 3; it is run again on the round 4 merge (below) |
 | full-stack smoke with `docker compose up --build` | **not run.** No end-to-end evidence exists for phase 6a; the new GitHub Actions `e2e` job (round 4) is the first automated one |
+
+## Round 4 (hubs and route buying, ADR 0014 to 0016): decisions
+
+No question went to the human. Each choice below was taken by the integrator and is logged here.
+
+| # | Question | Chosen | Why |
+|---|---|---|---|
+| I1 | The round 4 brief and feature inventory were committed at the repo root (`2cdc166`), but untracked copies sat in `docs/next/`, where every brief points | Commit the `docs/next/` copies (`7cf728b`); leave the root copies alone | Same content. The hard rules forbid deleting files the integrator did not create; the human can remove the root copies. |
+| I2 | The operations brief reserved World `V3` for `market_size`, but round 4 used World `V3` for countries and passengers | Market size becomes a derived rule on `annualPassengers` (no migration) | `V3` is applied and must not change; a derived value needs no migration, like the runway category. |
+| I3 | Where the operations audit and simulation fees go | Both paid via the wallet saga (reason `route.simulation`), aggregate `MarketStudy`, audit fee unchanged from round 4 | As instructed: the reference game charges for both. Keeping the fee means the player sees no price change when the audit moves. |
+| I4 | Should the e2e job copy `.env.example` to `.env`? | Yes | It holds dev values only (no secrets), and compose needs the variables. |
+| I5 | Which route checks the 100 km rule in the smoke test | `DXB` → `DWC` (about 45 km), from the player's own hub | `from` must be an active hub, so the pair has to start at DXB. |
+| I6 | Which aircraft the smoke test buys | The cheapest model that fits the short `DXB` → `AUH` route, all economy | A long-haul model that fits DXB-LHR costs more than the cash left after the audit and two routes. |
+| I7 | Which context owns stars and ranking (progression brief) | A new **Progression** context; Player keeps the airline's identity; Operations applies the characteristic bonuses | Detailed in `docs/next/progression-brief.md`. |
+| I8 | Polling for the DONE files | Not needed: all three DONE files were already on their branches when step 5 began | – |
+
+## Integration
+
+### Round 4, verified on `main` at `6d21358` (merge of all three branches)
+
+Merged with `--no-ff` in order: `feat/world-markets-home-hubs` (`878b6cd`),
+`feat/network-hubs-audits` (`ec73864`, merge `5bcc922`), `feat/hubs-ui` (`abdb89d`, merge
+`6d21358`). There was one conflict, in `ARCHITECTURE.md` section 3: the World row came from
+Agent 1 and the Network row from Agent 2, and both rows were kept. Every other file merged
+cleanly, with no duplicated rows.
+
+**Contract check** (field by field: name, type, nullability) against the frozen contract: no
+mismatch was found, so no `fix:` commit was needed.
+
+- World `AirportResponse`: the 5 new fields match network's `WorldAirportV1` ACL record and the
+  frontend `Airport`/`MarketAirport` types. The continent, country and airport endpoints match
+  `worldApi.ts`.
+- Hub, hub quote, buy-hub, route quote, open-route, route (`hubId` nullable, `grossCost`,
+  `discountPercent`), audit and audit result match `networkApi.ts`.
+- The `HubOpened` payload (`HubOpenedPayloadV1`) matches home-view's `HubOpenedV1` reader, which
+  ignores unknown fields. The additive `hubId`, `grossCost` and `discountPercent` on route events
+  are ignored by fleet's and home-view's route listeners (`@JsonIgnoreProperties(ignoreUnknown)`).
+- The Home `hubs` block (`hubId`, `iata`, `latitude`, `longitude`, always a list) matches
+  `homeApi.ts`.
+- The 5 new `network.*` error codes, with their statuses, and the 2 new `world.*` codes are in the
+  frontend error maps.
+- The wallet's reason format accepts `hub.purchase`, `route.audit` and the refund reasons. The
+  hub topic and home-view's hub DLT are declared as `NewTopic` beans (auto-create is off).
+- `scripts/e2e-smoke.sh` uses only the field names above.
+
+| Check | Result |
+|---|---|
+| `./gradlew build` | passed: 674 unit, web-slice and ArchUnit tests, 0 failures (503 before round 4) |
+| frontend `npm ci && npm test && npm run build` | passed: 33 files, 250 Vitest tests; build 281.6 kB JS (86.9 kB gzip) |
+| `./gradlew integrationTest` (Testcontainers) | **not run locally** (Docker is off-limits here); runs in the GitHub Actions `integration` job |
+| full stack / `scripts/e2e-smoke.sh` | **not run locally**; `bash -n` passes, YAML parses (PyYAML). shellcheck and jq are not installed here, so the script has never been executed. The result is **pending in the GitHub Actions `e2e` job** |
+
+Housekeeping: `ddc5057` (README), `d6007af` (roadmap 5c done on fast checks, e2e pending),
+`deb1dcd` (hubs brief status implemented).
+
+### Report (round 4)
+
+- **Merged:** all three branches. Every DONE file was present, so nothing is missing.
+- **Fast checks:** backend 674/674 and frontend 250/250 passed, and the frontend build passed.
+- **Contract mismatches fixed:** none found.
+- **Also done:** an honest round 3 integration section; the operations brief now uses ADR 0017,
+  with paid audit and simulation, hubs, a per-hub discount, the `DemandEstimator` moved to
+  Operations and derived market size; the `e2e` CI job and the smoke script; the phase 8
+  progression brief.
+- **Open risks:**
+  1. The e2e script has never run. The first CI run may need a small fix to the script, for
+     example timing or a value assumption such as the 70/60 discounts and the cash arithmetic.
+  2. The Testcontainers suites of round 4 (network 7 + new hub/audit tests, home-view hubs, world
+     seeded data) have only been run by the agents, if at all.
+  3. Old copies of the brief and inventory remain at the repo root. The root brief still says
+     "not implemented"; delete them or point them to `docs/next/`.
+  4. Routes opened before round 4 have a null `hubId` and are not backfilled (ADR 0015). Players
+     with old routes see "choose your first hub" until they pick one.
+  5. ADR numbers: phase 7 is 0017. Phase 6b and phase 8 must take numbers in the order they
+     start.
+- **Push** (the human pushes): `git push origin main`

@@ -160,6 +160,7 @@ adapter.in ──► application.port.in ◄── application.service ──►
 |---|---|---|
 | `libs/domain-core` | `AggregateRoot`, `DomainEvent`, `DomainException`, `DomainEventPublisher` (shared output port), `Preconditions` | Pure Java. No Spring. Tiny. Grows only by ADR. |
 | `libs/outbox` | JPA entities `OutboxEventEntity` and `ProcessedEventEntity`, `OutboxWriter`, `OutboxRelay` + scheduler, `EventEnvelope`, `ProcessedEventStore` (inbox), `AdvisoryLocks` (transaction-scoped PostgreSQL advisory locks), Spring Boot auto-configuration | Infrastructure only. Never holds domain types of a context. Each service writes its own `OutboxDomainEventPublisher` in `adapter.out.messaging` that maps its domain events to `OutboxMessage`s. |
+| `libs/job-lease` | `JobLeases` (`tryAcquire` / `release` on the `job_lease` table), `JobSchedules` (lease duration, jittered initial delay), Spring Boot auto-configuration | Infrastructure only. Used by services with scheduled jobs (network, fleet); each adds the `job_lease` table in its own migration ([ADR 0019](docs/adr/0019-database-coordination-and-job-leases.md)). |
 
 There is **no** shared "common domain model" across contexts. If two contexts both need
 `Money`, each defines its own, or it is promoted to `domain-core` via ADR as a shared kernel.
@@ -729,7 +730,8 @@ starts with a failing test. Do not mock domain objects.
 - Structured JSON logs with `traceId`, `spanId`, `playerId` (never passwords, tokens, emails
   in logs at INFO).
 - Micrometer tracing with OpenTelemetry; propagate trace context into Kafka headers.
-- Metrics to watch: outbox backlog (`outbox_unpublished_rows`), outbox oldest age, consumer lag
+- Metrics to watch: outbox oldest pending age (`outbox.pending.oldest.age.seconds`), outbox
+  `outbox.failed` / `outbox.dead` counters (a `DEAD` row needs a human, ADR 0018), consumer lag
   per group, DLT message count.
 - Every service has a Dockerfile (multi-stage, non-root runtime user) and a `docker-compose`
   entry. Config via Spring profiles `local` and `docker`; prod config via env.

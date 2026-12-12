@@ -28,7 +28,14 @@ export const AircraftModelSchema = z.object({
   /** Only with `?routeId=`: whether the model can serve that route. Null otherwise. */
   fits: z.boolean().nullable(),
   /** Only with `?routeId=`: most round trips a week on that route. Null otherwise. */
-  maxWeeklyRotations: z.number().int().nullable()
+  maxWeeklyRotations: z.number().int().nullable(),
+  /**
+   * Additive (round 8, ADR 0028): the model needs a research the player has not finished, so it
+   * cannot be ordered (`fleet.model_locked`). Missing or null means not locked.
+   */
+  locked: z.boolean().nullable().optional(),
+  /** Additive (round 8): the research that unlocks the model (`AIR-<modelId>`); null for models open from the start. */
+  unlockResearchId: z.string().nullable().optional()
 });
 export type AircraftModel = z.infer<typeof AircraftModelSchema>;
 
@@ -162,7 +169,9 @@ export const FLEET_ERRORS = {
   aircraftAssigned: "fleet.aircraft_assigned",
   saleValueChanged: "fleet.sale_value_changed",
   scheduleOverlap: "fleet.schedule_overlap",
-  invalidSchedule: "fleet.invalid_schedule"
+  invalidSchedule: "fleet.invalid_schedule",
+  // Round 8
+  modelLocked: "fleet.model_locked"
 } as const;
 
 export type FleetErrorCode = (typeof FLEET_ERRORS)[keyof typeof FLEET_ERRORS];

@@ -440,3 +440,68 @@ a.button { display: inline-block; text-decoration: none; text-align: center; }
   .fares-form__inputs { grid-template-columns: 1fr; }
   .offer-chart__level { display: none; }
 }
+
+/* research (round 8, ADR 0029): our own palette, the state always in words too */
+:root { --tone-muted: var(--muted); --tone-ready: var(--accent); --tone-pending: #9fc4ea; --tone-running: #ffa24c; --tone-done: #6fdc9a; --tone-bad: var(--danger); }
+.research-status { padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; border: 1px solid currentColor; }
+.research-status--muted { color: var(--tone-muted); }
+.research-status--ready { color: var(--tone-ready); }
+.research-status--pending { color: var(--tone-pending); }
+.research-status--running { color: var(--tone-running); }
+.research-status--done { color: var(--tone-done); background: rgba(111, 220, 154, 0.1); }
+.research-status--bad { color: var(--tone-bad); }
+.research-profile { margin-bottom: 0.9rem; }
+.research-level + .research-level { margin-top: 1rem; }
+.research-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.research-item, .research-active { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.8rem 0.9rem; border-radius: 10px;
+  background: rgba(14, 32, 54, 0.7); border: 1px solid var(--panel-edge); border-left: 3px solid var(--tone, var(--panel-edge)); }
+.research-item--muted { --tone: var(--tone-muted); opacity: 0.8; }
+.research-item--ready { --tone: var(--tone-ready); }
+.research-item--pending { --tone: var(--tone-pending); }
+.research-item--running { --tone: var(--tone-running); }
+.research-item--done { --tone: var(--tone-done); }
+.research-item__head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.research-item__name { margin: 0; font-size: 0.98rem; }
+.research-item__meta { margin: 0; font-variant-numeric: tabular-nums; }
+.research-item__prereq { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.research-item__effects { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.research-countdown { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+.research-confirm { display: flex; flex-direction: column; gap: 0.7rem; }
+.research-confirm p { margin: 0; }
+.lab { display: flex; flex-direction: column; gap: 0.9rem; }
+.lab__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
+.lab__form .field { min-width: 240px; }
+
+/* bank (round 8) */
+.bank-warning { width: min(760px, 100%); margin: 0 0 1rem; padding: 0.8rem 1rem; border-radius: 10px; border: 1px solid var(--danger);
+  background: rgba(255, 107, 107, 0.12); color: var(--text); }
+.bank-card { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.9rem 1rem; border-radius: 10px;
+  background: rgba(14, 32, 54, 0.7); border: 1px solid var(--panel-edge); }
+.bank-card--selected { border-color: var(--accent); }
+.bank-card--locked { opacity: 0.85; }
+.bank-card__rates { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.bank-card__lock { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.rate-gauge { flex: 1; min-width: 150px; }
+.rate-gauge__head { display: flex; align-items: baseline; gap: 0.6rem; }
+.rate-gauge__current { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rate-gauge__level { font-size: 0.78rem; color: var(--muted); }
+.rate-gauge__track { position: relative; height: 6px; margin: 0.35rem 0 0.2rem; border-radius: 999px;
+  background: linear-gradient(90deg, #6fdc9a, var(--accent), #ffa24c); }
+.rate-gauge__marker { position: absolute; top: -4px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--text); }
+.rate-gauge__bounds { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sparkline { color: var(--tone-pending); flex: none; }
+.loan-form { display: flex; flex-direction: column; gap: 0.8rem; }
+.loan-form__inputs { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; }
+.loan-form__inputs .field { min-width: 200px; }
+.loan-quote { min-height: 2.4rem; }
+.loan-card--defaulted { border-color: var(--danger); }
+.loan-card__installments { overflow-x: auto; }
+.loan-card__actions { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem; }
+.loan-card__repay { display: flex; align-items: flex-end; gap: 0.5rem; flex-wrap: wrap; }
+.loan-card__repay .field { min-width: 200px; }
+.loan-card__actions .route-card__actions { gap: 0.5rem; flex-wrap: wrap; }
+
+/* fleet locks and study discounts (round 8) */
+.model-card--locked { border-style: dashed; }
+.model-card__lock { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.study-fee__base { color: var(--muted); }

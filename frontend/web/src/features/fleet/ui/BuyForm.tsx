@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { formatAmount } from "../../../shared/lib/format";
 import { AircraftModel, CabinLayout, FLEET_ERRORS } from "../api/fleetApi";
 import { cabinProblem, defaultCabin } from "../model/cabinRules";
-import { errorMessage } from "../model/messages";
+import { errorMessage, lockedModelText } from "../model/messages";
 import { BuyResult } from "../model/useFleet";
 import { CabinSliders } from "./CabinSliders";
 
@@ -10,10 +10,12 @@ interface Props {
   model: AircraftModel;
   onSubmit: (cabin: CabinLayout) => Promise<BuyResult>;
   onCancel: () => void;
+  /** The research that unlocks the model, by name, for the server's `fleet.model_locked` (round 8). */
+  lockedResearchName?: string | null;
 }
 
 /** Seats for a new aircraft, then the order. The price is the server's; it is paid through the wallet. */
-export function BuyForm({ model, onSubmit, onCancel }: Props) {
+export function BuyForm({ model, onSubmit, onCancel, lockedResearchName = null }: Props) {
   const [cabin, setCabin] = useState<CabinLayout>(() => defaultCabin(model));
   const [sending, setSending] = useState(false);
   const [cabinError, setCabinError] = useState<string | null>(null);
@@ -30,6 +32,7 @@ export function BuyForm({ model, onSubmit, onCancel }: Props) {
     if (result.ok) return; // the page closes the form
     setSending(false);
     if (result.error.code === FLEET_ERRORS.invalidCabin) setCabinError(errorMessage(result.error));
+    else if (result.error.code === FLEET_ERRORS.modelLocked) setFormError(lockedModelText(lockedResearchName));
     else setFormError(errorMessage(result.error));
   }
 

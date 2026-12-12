@@ -2,6 +2,7 @@ import { useState } from "react";
 import { formatAmount } from "../../../shared/lib/format";
 import { Fares, SEAT_CLASSES, Study } from "../api/operationsApi";
 import { CLASS_LABELS } from "../model/fares";
+import { feeView } from "../model/fees";
 import { ageText, errorMessage, STUDY_KIND_LABELS, studyCancelText } from "../model/messages";
 import { RouteStudy } from "../model/useStudies";
 
@@ -19,6 +20,18 @@ interface Props {
   onRecheck: () => void;
 }
 
+/** The fee: "5,000 cash", or with a research discount "~~10,000~~ 7,000 cash (−30 %)". */
+export function StudyFee({ study }: { study: Pick<Study, "cost" | "baseCost" | "discountPercent"> }) {
+  const fee = feeView(study);
+  if (!fee.discounted) return <>{`${formatAmount(fee.cost)} cash`}</>;
+  return (
+    <span className="study-fee" aria-label={`${formatAmount(fee.cost)} cash instead of ${formatAmount(fee.baseCost)}, ${fee.percent} % research discount`}>
+      <s className="study-fee__base">{formatAmount(fee.baseCost)}</s> <strong>{formatAmount(fee.cost)} cash</strong>{" "}
+      <span className="discount-badge">−{fee.percent} %</span>
+    </span>
+  );
+}
+
 type Confirming = { kind: "SIMULATION"; fares: Fares } | { kind: "AUDIT" } | null;
 
 function StudyResultView({ study }: { study: Study }) {
@@ -28,6 +41,9 @@ function StudyResultView({ study }: { study: Study }) {
       <p className="audit-result__when">
         {STUDY_KIND_LABELS[study.kind]} result{study.ageGameDays !== null ? `, ${ageText(study.ageGameDays)}` : ""}
         {study.gameDay ? ` (game day ${study.gameDay})` : ""}
+      </p>
+      <p className="audit-result__when">
+        Fee: <StudyFee study={study} />
       </p>
       <table className="demand-table">
         <caption className="visually-hidden">{STUDY_KIND_LABELS[study.kind]} result per class</caption>
@@ -83,7 +99,7 @@ export function StudyPanel({ from, to, draftFares, state, onSimulate, onAudit, o
           </div>
         ) : (
           <p className="route-card__note" role="status">
-            <span className="spinner" aria-hidden="true" /> {STUDY_KIND_LABELS[study.kind]} requested. Paying {formatAmount(study.cost)} cash…
+            <span className="spinner" aria-hidden="true" /> {STUDY_KIND_LABELS[study.kind]} requested. Paying <StudyFee study={study} />…
           </p>
         ))}
       {study?.status === "CANCELLED" && (

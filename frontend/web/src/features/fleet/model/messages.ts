@@ -2,6 +2,19 @@ import { ApiError } from "../../../shared/api/ApiError";
 import { AircraftModel, AircraftStatus, FLEET_ERRORS, FleetErrorCode } from "../api/fleetApi";
 
 /**
+ * Why a locked model cannot be ordered (round 8): the same sentence on the disabled Buy button and
+ * for the server's `fleet.model_locked`. `researchName` is null when the research is not known.
+ */
+export function lockedModelText(researchName: string | null): string {
+  return researchName ? `Locked: finish the research ${researchName} to order this model.` : "Locked: finish its research to order this model.";
+}
+
+/** A model the player cannot order yet. */
+export function isModelLocked(model: Pick<AircraftModel, "locked">): boolean {
+  return model.locked === true;
+}
+
+/**
  * Player-facing words for fleet. Every fleet.* code of the contract has a sentence here (the one
  * place to change them); unknown codes fall back to the server's detail.
  */
@@ -20,7 +33,8 @@ export const FLEET_ERROR_MESSAGES: Readonly<Record<FleetErrorCode, string>> = {
   [FLEET_ERRORS.aircraftAssigned]: "The aircraft flies a route. Unassign it before selling it.",
   [FLEET_ERRORS.saleValueChanged]: "The sale value has changed since you looked. Check the new value and confirm again.",
   [FLEET_ERRORS.scheduleOverlap]: "Two round trips in this week overlap. Move or remove one of them.",
-  [FLEET_ERRORS.invalidSchedule]: "The week needs at least one departure."
+  [FLEET_ERRORS.invalidSchedule]: "The week needs at least one departure.",
+  [FLEET_ERRORS.modelLocked]: lockedModelText(null)
 };
 
 const OTHER_MESSAGES: Readonly<Record<string, string>> = {

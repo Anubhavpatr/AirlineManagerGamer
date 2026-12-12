@@ -1,6 +1,6 @@
 # ADR 0001: Pessimistic locking instead of optimistic locking
 
-- Status: accepted; amended by [ADR 0018](0018-transactional-outbox-relay.md) and [ADR 0019](0019-database-coordination-and-job-leases.md)
+- Status: accepted; amended by [ADR 0018](0018-outbox-relay-mini-transactions.md) and [ADR 0019](0019-database-coordination-and-job-leases.md)
 - Date: 2026-12-11
 - Supersedes: ARCHITECTURE.md section 5, "Use optimistic locking (`version` column) on every aggregate table"
 
@@ -47,7 +47,7 @@ entities have **no `@Version`**.
 
 ## Amendment (2026-12-12)
 
-Amended by [ADR 0018](0018-transactional-outbox-relay.md) and
+Amended by [ADR 0018](0018-outbox-relay-mini-transactions.md) and
 [ADR 0019](0019-database-coordination-and-job-leases.md): the relay's Kafka send is no longer an
 exception (rule R2, no network call inside a transaction); scheduled jobs claim rows with
 `FOR UPDATE SKIP LOCKED` under a job lease; every connection has `lock_timeout = 5s`, so "writers

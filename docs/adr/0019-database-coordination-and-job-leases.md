@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-12
 - Amends: [ADR 0001](0001-pessimistic-locking.md) (withdraws the "relay's Kafka send" exception)
-- Related: [ADR 0018](0018-transactional-outbox-relay.md) (outbox relay with mini transactions, retry and dead state)
+- Related: [ADR 0018](0018-outbox-relay-mini-transactions.md) (outbox relay with mini transactions, retry and dead state)
 - Contract: [multi-instance hardening brief](../next/multi-instance-hardening-brief.md)
 
 ## Context

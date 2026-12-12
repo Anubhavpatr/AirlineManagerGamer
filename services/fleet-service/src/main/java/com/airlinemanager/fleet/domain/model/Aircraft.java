@@ -29,10 +29,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * One plane owned by a player (ADR 0011). Bought through a choreographed saga with the wallet, then
@@ -347,10 +349,10 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
     // --- assignment ------------------------------------------------------------------------------
 
     /**
-     * Assigns the aircraft to {@code route} for {@code weeklyRotations} round trips a week. A
-     * different route or rotation count than the current one is a reassignment:
-     * {@link AircraftUnassigned} ({@code player}) for the old one, then {@link AircraftAssigned}.
-     * The same route and count change nothing.
+     * Assigns the aircraft to {@code route} for {@code weeklyRotations} round trips a week, placed
+     * back to back from Monday 00:00 ({@link WeeklySchedule#backToBack}). A different route or week
+     * than the current one is a reassignment: {@link AircraftUnassigned} ({@code player}) for the old
+     * one, then {@link AircraftAssigned}. The same route and week change nothing.
      *
      * @return {@code true} if the assignment changed
      * @throws AircraftNotInServiceException not in service
@@ -361,6 +363,25 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
      * @throws AircraftWornOutException      wear at or above the take-off limit
      */
     public boolean assignTo(OwnedRoute route, int weeklyRotations, GameClock clock, Instant now) {
+        return applyAssignment(route, roundTrip -> WeeklySchedule.backToBack(roundTrip, weeklyRotations), clock, now);
+    }
+
+    /**
+     * Replaces the aircraft's week with {@code departures} (minutes of the week) on {@code route}:
+     * the same checks as {@link #assignTo}, then the calendar's own ({@link WeeklySchedule}). Events
+     * as for {@link #assignTo}; an identical week changes nothing.
+     *
+     * @return {@code true} if the assignment changed
+     * @throws com.airlinemanager.fleet.domain.exception.InvalidScheduleException no departure, or one outside the week
+     * @throws com.airlinemanager.fleet.domain.exception.ScheduleOverlapException two blocks overlap (also Sunday into Monday)
+     * @throws com.airlinemanager.fleet.domain.exception.WeeklyHoursExceededException more blocks than fit a week
+     */
+    public boolean reschedule(OwnedRoute route, Collection<Integer> departures, GameClock clock, Instant now) {
+        return applyAssignment(route, roundTrip -> WeeklySchedule.of(roundTrip, departures), clock, now);
+    }
+
+    private boolean applyAssignment(OwnedRoute route, Function<RoundTrip, WeeklySchedule> week, GameClock clock,
+                                    Instant now) {
         Preconditions.requireNonNull(route, INVALID, "route is required");
         requireInService("assign");
         if (!route.isActiveFor(playerId)) {
@@ -368,12 +389,12 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         }
         FitRule.requireFits(model, route);
         RoundTrip roundTrip = RoundTrip.of(route.distanceKm(), model.cruiseKmh());
-        roundTrip.requireWeeklyBudget(weeklyRotations);
+        WeeklySchedule schedule = week.apply(roundTrip);
         if (isWornOut(clock, now)) {
             throw new AircraftWornOutException("Aircraft " + registration + " is at " + wearPercent(clock, now)
                     + " % wear; a check is needed before it can fly");
         }
-        Assignment next = new Assignment(route.id(), weeklyRotations, roundTrip);
+        Assignment next = new Assignment(route.id(), schedule);
         if (next.equals(assignment)) {
             return false;
         }
@@ -390,7 +411,7 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         }
         assignment = next;
         registerEvent(new AircraftAssigned(UUID.randomUUID(), assignedAt, id, playerId, route.id(),
-                weeklyRotations));
+                next.weeklyRotations(), next.departures()));
         return true;
     }
 

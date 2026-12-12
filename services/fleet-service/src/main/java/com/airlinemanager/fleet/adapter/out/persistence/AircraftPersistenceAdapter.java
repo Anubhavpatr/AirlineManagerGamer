@@ -22,6 +22,7 @@ import com.airlinemanager.fleet.domain.model.RoundTrip;
 import com.airlinemanager.fleet.domain.model.RouteId;
 import com.airlinemanager.fleet.domain.model.RunwayCategory;
 import com.airlinemanager.fleet.domain.model.WearState;
+import com.airlinemanager.fleet.domain.model.WeeklySchedule;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -137,6 +138,7 @@ class AircraftPersistenceAdapter implements AircraftRepository {
                 aircraft.deliveredAt().orElse(null), aircraft.deliveryDueAt().orElse(null),
                 aircraft.soldAt().orElse(null));
         syncRequests(entity, aircraft.requests());
+        syncDepartures(entity, assignment.map(Assignment::departures).orElse(List.of()));
         try {
             return toDomain(repository.saveAndFlush(entity));
         } catch (DataIntegrityViolationException e) {
@@ -167,6 +169,12 @@ class AircraftPersistenceAdapter implements AircraftRepository {
         }
     }
 
+    /** Removes the minutes no longer in the week and adds the new ones (the primary key is the minute). */
+    private static void syncDepartures(AircraftJpaEntity entity, List<Integer> departures) {
+        entity.getDepartures().retainAll(departures);
+        entity.getDepartures().addAll(departures);
+    }
+
     private static AircraftJpaEntity newRow(Aircraft a) {
         ModelSnapshot m = a.model();
         return AircraftJpaEntity.newRow(a.id().value(), a.playerId().value(), m.modelId().code(), m.name(),
@@ -187,8 +195,8 @@ class AircraftPersistenceAdapter implements AircraftRepository {
         ModelSnapshot model = new ModelSnapshot(new AircraftModelId(e.getModelId()), e.getModelName(), e.getRangeKm(),
                 e.getCruiseKmh(), new RunwayCategory(e.getCategory()), e.getCabinUnits(), e.getMaxBusiness(),
                 e.getMaxFirst());
-        Assignment assignment = e.getRouteId() == null ? null : new Assignment(new RouteId(e.getRouteId()),
-                e.getWeeklyRotations(), new RoundTrip(e.getRoundTripMinutes()));
+        Assignment assignment = e.getRouteId() == null ? null
+                : new Assignment(new RouteId(e.getRouteId()), schedule(e));
         List<MoneyRequest> requests = e.getRequests().stream().map(AircraftPersistenceAdapter::toDomain).toList();
         return Aircraft.restore(
                 new AircraftId(e.getId()),
@@ -207,6 +215,17 @@ class AircraftPersistenceAdapter implements AircraftRepository {
                 e.getDeliveredAt(),
                 e.getDeliveryDueAt(),
                 e.getSoldAt());
+    }
+
+    /**
+     * The stored week. An assigned row without departure rows was written by a 6a instance during a
+     * rolling deploy after V6: it gets the back-to-back week V6 would have back-filled (ADR 0021),
+     * and the next save writes it.
+     */
+    private static WeeklySchedule schedule(AircraftJpaEntity e) {
+        RoundTrip roundTrip = new RoundTrip(e.getRoundTripMinutes());
+        return e.getDepartures().isEmpty() ? WeeklySchedule.backToBack(roundTrip, e.getWeeklyRotations())
+                : WeeklySchedule.of(roundTrip, e.getDepartures());
     }
 
     private static MoneyRequest toDomain(MoneyRequestJpaEntity r) {

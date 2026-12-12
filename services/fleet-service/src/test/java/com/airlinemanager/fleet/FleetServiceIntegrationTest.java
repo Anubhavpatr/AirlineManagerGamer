@@ -486,6 +486,106 @@ class FleetServiceIntegrationTest {
         assertThat(count("SELECT count(*) FROM fleet.aircraft_model")).isEqualTo(12);
     }
 
+    /**
+     * ADR 0021: a reschedule and an assignment of one aircraft take the same aircraft row lock first,
+     * so they run one after the other. First deterministically (a held row lock makes the reschedule
+     * wait), then as a race: every request succeeds, and the stored week, the derived rotation count
+     * and the last published {@code AircraftAssigned} agree.
+     */
+    @Test
+    void aRescheduleAndAnAssignmentOfOneAircraftSerialiseOnTheRowLock() throws Exception {
+        String player = UUID.randomUUID().toString();
+        String aircraftId = order(player, "KS-40", 30, 6, 0).getBody().get("aircraftId").asText();
+        awaitStatus(player, aircraftId, "IN_SERVICE");
+        String route = UUID.randomUUID().toString();
+        routeOpened(player, route, "LHR", "CDG", 344); // KS-40: 200-minute blocks
+        await("route replica", () -> assign(player, aircraftId, route, 1).getStatusCode() == HttpStatus.OK);
+
+        ResponseEntity<JsonNode> scheduled = schedule(player, aircraftId, route, List.of(9000, 0, 1440));
+        assertThat(scheduled.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(scheduled.getBody().get("departures").toString()).isEqualTo("[0,1440,9000]");
+        assertThat(scheduled.getBody().get("roundTripMinutes").asLong()).isEqualTo(200);
+        assertThat(scheduled.getBody().get("utilisation").decimalValue()).isEqualByComparingTo("5.95");
+        assertThat(scheduled.getBody().at("/assignment/weeklyRotations").asInt()).isEqualTo(3);
+        assertThat(aircraft(player, aircraftId).get("departures").toString()).isEqualTo("[0,1440,9000]");
+        ResponseEntity<JsonNode> overlap = schedule(player, aircraftId, route, List.of(0, 10_000));
+        assertThat(overlap.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(overlap.getBody().get("code").asText()).isEqualTo("fleet.schedule_overlap");
+        assertThat(schedule(player, aircraftId, route, List.of()).getBody().get("code").asText())
+                .isEqualTo("fleet.invalid_schedule");
+
+        // 1. A transaction holds the aircraft row: the reschedule waits for it (lock_timeout is 5 s).
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Void> holder = java.util.concurrent.CompletableFuture.runAsync(() ->
+                tx.executeWithoutResult(s -> {
+                    entityManager.createNativeQuery(
+                                    "SELECT 1 FROM fleet.aircraft WHERE aircraft_id = CAST(:id AS uuid) FOR UPDATE")
+                            .setParameter("id", aircraftId).getResultList();
+                    locked.countDown();
+                    try {
+                        release.await(20, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        assertThat(locked.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        java.util.concurrent.CompletableFuture<ResponseEntity<JsonNode>> waiting =
+                java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                        schedule(player, aircraftId, route, List.of(100, 5000)));
+        try {
+            Thread.sleep(1_500);
+            assertThat(waiting).as("blocked on the aircraft row lock").isNotDone();
+        } finally {
+            release.countDown();
+            holder.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        assertThat(waiting.get(10, java.util.concurrent.TimeUnit.SECONDS).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(storedDepartures(aircraftId)).isEqualTo("100,5000");
+
+        // 2. Race them: both always succeed, one after the other; the outcome is one whole week.
+        for (int round = 0; round < 5; round++) {
+            List<HttpStatus> statuses = inParallel(List.<Callable<HttpStatus>>of(
+                    () -> HttpStatus.valueOf(schedule(player, aircraftId, route, List.of(300, 4000, 8000))
+                            .getStatusCode().value()),
+                    () -> HttpStatus.valueOf(assign(player, aircraftId, route, 2).getStatusCode().value())));
+            assertThat(statuses).containsOnly(HttpStatus.OK);
+            String week = storedDepartures(aircraftId);
+            assertThat(week).isIn("300,4000,8000", "0,200");
+            assertThat(count("SELECT weekly_rotations FROM fleet.aircraft WHERE aircraft_id = CAST('" + aircraftId
+                    + "' AS uuid)")).isEqualTo(week.split(",").length);
+            assertThat(lastAssignedDepartures(aircraftId)).isEqualTo(week);
+        }
+
+        // Home's unassigned count stays right: every AircraftAssigned after the first follows an
+        // AircraftUnassigned of the same aircraft.
+        List<String> types = tx.execute(s -> entityManager.createNativeQuery("SELECT event_type FROM"
+                        + " fleet.outbox_event WHERE payload->>'aircraftId' = :id AND event_type IN"
+                        + " ('fleet.AircraftAssigned', 'fleet.AircraftUnassigned') ORDER BY occurred_at, id")
+                .setParameter("id", aircraftId).getResultList().stream().map(String::valueOf).toList());
+        assertThat(types.get(0)).isEqualTo("fleet.AircraftAssigned");
+        for (int i = 1; i < types.size(); i += 2) {
+            assertThat(types.subList(i, i + 2)).containsExactly("fleet.AircraftUnassigned", "fleet.AircraftAssigned");
+        }
+    }
+
+    /** Sorted minutes, comma-separated. */
+    String storedDepartures(String aircraftId) {
+        return tx.execute(s -> String.valueOf(entityManager.createNativeQuery("SELECT string_agg(CAST(minute_of_week"
+                        + " AS TEXT), ',' ORDER BY minute_of_week) FROM fleet.scheduled_departure"
+                        + " WHERE aircraft_id = CAST(:id AS uuid)")
+                .setParameter("id", aircraftId).getSingleResult()));
+    }
+
+    /** The departures of the newest {@code AircraftAssigned} in the outbox, comma-separated. */
+    String lastAssignedDepartures(String aircraftId) {
+        return tx.execute(s -> String.valueOf(entityManager.createNativeQuery("SELECT string_agg(d, ',' ORDER BY"
+                        + " CAST(d AS INT)) FROM (SELECT payload FROM fleet.outbox_event WHERE event_type ="
+                        + " 'fleet.AircraftAssigned' AND payload->>'aircraftId' = :id ORDER BY occurred_at DESC, id"
+                        + " LIMIT 1) e, jsonb_array_elements_text(e.payload->'departures') d")
+                .setParameter("id", aircraftId).getSingleResult()));
+    }
+
     // --- HTTP helpers ----------------------------------------------------------------------------
 
     static String token(String subject) {
@@ -517,6 +617,11 @@ class FleetServiceIntegrationTest {
     ResponseEntity<JsonNode> assign(String player, String aircraftId, String routeId, int rotations) {
         return put(player, "/api/fleet/aircraft/" + aircraftId + "/assignment",
                 Map.of("routeId", routeId, "weeklyRotations", rotations));
+    }
+
+    ResponseEntity<JsonNode> schedule(String player, String aircraftId, String routeId, List<Integer> departures) {
+        return put(player, "/api/fleet/aircraft/" + aircraftId + "/schedule",
+                Map.of("routeId", routeId, "departures", departures));
     }
 
     ResponseEntity<JsonNode> check(String player, String aircraftId, String type) {

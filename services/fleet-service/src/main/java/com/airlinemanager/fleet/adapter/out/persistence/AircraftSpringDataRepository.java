@@ -45,15 +45,15 @@ interface AircraftSpringDataRepository extends JpaRepository<AircraftJpaEntity, 
             + " ORDER BY delivery_due_at, aircraft_id LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<AircraftJpaEntity> findDeliveryDueForUpdateSkipLocked(@Param("now") Instant now, @Param("limit") int limit);
 
-    /** Without a lock, with the money requests fetched: usable outside a transaction. */
-    @EntityGraph(attributePaths = "requests")
+    /** Without a lock, with the money requests and departures fetched: usable outside a transaction. */
+    @EntityGraph(attributePaths = {"requests", "departures"})
     @Query("SELECT a FROM AircraftJpaEntity a WHERE a.aircraftId = :id")
     Optional<AircraftJpaEntity> findWithRequestsById(@Param("id") UUID id);
 
     @Query("SELECT a.aircraftId FROM AircraftJpaEntity a JOIN a.requests r WHERE r.requestId = :requestId")
     Optional<UUID> findIdByRequestId(@Param("requestId") UUID requestId);
 
-    @EntityGraph(attributePaths = "requests")
+    @EntityGraph(attributePaths = {"requests", "departures"})
     List<AircraftJpaEntity> findByPlayerIdOrderByOrderedAtDescAircraftIdAsc(UUID playerId);
 
     boolean existsByPlayerIdAndRegistration(UUID playerId, String registration);

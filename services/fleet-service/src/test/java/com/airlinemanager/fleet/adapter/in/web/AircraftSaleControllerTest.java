@@ -156,7 +156,7 @@ class AircraftSaleControllerTest {
         Instant due = ORDERED.plusSeconds(600);
         given(fleet.listAircraft(PLAYER_ID)).willReturn(List.of(new AircraftView(AIRCRAFT_ID, "KS-40", "Kestrel 40",
                 "AM-7Q2K", AircraftStatus.IN_DELIVERY, new CabinLayout(30, 6, 0), 0, 1, null, null, 1_200_000,
-                ORDERED, null, null, due)));
+                ORDERED, null, null, due, List.of(), null, 0)));
 
         mvc.perform(get("/api/fleet/aircraft").with(player()))
                 .andExpect(status().isOk())

@@ -27,8 +27,7 @@ entities have **no `@Version`**.
    The unique constraint stays as a safety net and is translated into the domain exception.
 3. Lock only inside the use case's single `@Transactional` method (one aggregate per
    transaction), and keep those transactions short: no remote calls while holding a lock.
-   ~~The outbox relay's Kafka send is the one deliberate exception (it is bounded by
-   `send-timeout`).~~ *Withdrawn (amendment, 2026-12-12): there is no exception. No network call
+   *Amendment, 2026-12-12: there is no exception. No network call
    runs inside a database transaction (ADR 0019 rule R2); the relay claims rows in one mini
    transaction and sends after the commit (ADR 0018).*
 4. Queries and read-only use cases do not lock.

@@ -29,7 +29,7 @@ export function fleetCaption(fleet: HomeFleet): { text: string; label: string } 
   return { text: text.join(" · "), label: label.join(", ") };
 }
 
-/** Entry points to the rest of the game. Network, Hubs and Fleet are live; the others stay disabled until their contexts exist. */
+/** Entry points to the rest of the game. Network, Hubs, Fleet and Operations are live; the others stay disabled until their contexts exist. */
 export function ActionDock({ badges, fleet = null }: Props) {
   const fleetInfo = fleet ? fleetCaption(fleet) : null;
   return (
@@ -37,6 +37,7 @@ export function ActionDock({ badges, fleet = null }: Props) {
       <IconLink icon="⇄" label="Network" to={paths.network} />
       <IconLink icon="◎" label="Hubs" to={paths.hubs} />
       <IconLink icon="✈" label="Fleet" to={paths.fleet} caption={fleetInfo?.text} description={fleetInfo?.label} />
+      <IconLink icon="$" label="Operations" to={paths.operations} />
       <IconButton icon="⌂" label="Hangar" disabled hint={SOON} />
       <IconButton icon="▦" label="HQ" disabled hint={SOON} />
       <IconButton icon="☑" label="Tasks" badge={badges.tasks} disabled hint={SOON} />

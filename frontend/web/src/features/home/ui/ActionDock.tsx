@@ -11,11 +11,22 @@ interface Props {
 
 const SOON = "Coming soon";
 
-/** "3 aircraft, 1 unassigned" for screen readers; "3 · 1 idle" under the icon. */
-function fleetCaption(fleet: HomeFleet): { text: string; label: string } {
-  const aircraft = `${fleet.aircraft} aircraft`;
-  if (fleet.unassigned <= 0) return { text: String(fleet.aircraft), label: aircraft };
-  return { text: `${fleet.aircraft} · ${fleet.unassigned} idle`, label: `${aircraft}, ${fleet.unassigned} unassigned` };
+/**
+ * "3 aircraft, 1 unassigned, 2 on order" for screen readers; "3 · 1 idle · 2 on order" under the
+ * icon. Idle and on-order parts are left out at 0 (or when the read model has no `onOrder` yet).
+ */
+export function fleetCaption(fleet: HomeFleet): { text: string; label: string } {
+  const text = [String(fleet.aircraft)];
+  const label = [`${fleet.aircraft} aircraft`];
+  if (fleet.unassigned > 0) {
+    text.push(`${fleet.unassigned} idle`);
+    label.push(`${fleet.unassigned} unassigned`);
+  }
+  if ((fleet.onOrder ?? 0) > 0) {
+    text.push(`${fleet.onOrder} on order`);
+    label.push(`${fleet.onOrder} on order`);
+  }
+  return { text: text.join(" · "), label: label.join(", ") };
 }
 
 /** Entry points to the rest of the game. Network, Hubs and Fleet are live; the others stay disabled until their contexts exist. */

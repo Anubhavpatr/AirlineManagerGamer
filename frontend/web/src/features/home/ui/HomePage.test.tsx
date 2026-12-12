@@ -103,6 +103,30 @@ describe("HomePage", () => {
     expect(within(fleet).getByText("2")).toBeTruthy();
   });
 
+  it("shows aircraft on order on the Fleet link (round 6), and hides the part at 0", async () => {
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: { aircraft: 3, unassigned: 1, onOrder: 2 } });
+    renderWithClient(
+      <MemoryRouter>
+        <HomePage onLogout={() => {}} />
+      </MemoryRouter>
+    );
+
+    const fleet = await screen.findByRole("link", { name: "Fleet, 3 aircraft, 1 unassigned, 2 on order" });
+    expect(within(fleet).getByText("3 · 1 idle · 2 on order")).toBeTruthy();
+  });
+
+  it("hides the on-order part when it is 0", async () => {
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: { aircraft: 2, unassigned: 0, onOrder: 0 } });
+    renderWithClient(
+      <MemoryRouter>
+        <HomePage onLogout={() => {}} />
+      </MemoryRouter>
+    );
+
+    const fleet = await screen.findByRole("link", { name: "Fleet, 2 aircraft" });
+    expect(within(fleet).getByText("2")).toBeTruthy();
+  });
+
   describe("first hub call to action", () => {
     async function renderWith(extra: Partial<HomeDashboardV1>) {
       vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, ...extra });

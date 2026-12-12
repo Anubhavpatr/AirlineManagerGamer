@@ -9,7 +9,8 @@ import java.nio.charset.StandardCharsets;
  * automatically when the surrounding transaction commits or rolls back.
  *
  * <p>Used for pessimistic locking of things that have no row yet (e.g. a username being
- * registered) and to elect the single active outbox relay.
+ * registered). The outbox relay no longer uses an advisory lock: every replica relays, kept apart by
+ * row leases and {@code SKIP LOCKED} (ADR 0018).
  */
 public final class AdvisoryLocks {
 

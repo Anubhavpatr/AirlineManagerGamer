@@ -188,6 +188,27 @@ services:
       kafka:
         condition: service_healthy
 
+  operations-service:
+    build:
+      context: .
+      dockerfile: services/operations-service/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Airport data for market audits (ADR 0017); the caller's token is forwarded.
+      WORLD_SERVICE_URL: http://world-service:8085
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   gateway-service:
     build:
       context: .
@@ -205,6 +226,7 @@ services:
       - world-service
       - network-service
       - fleet-service
+      - operations-service
 
   frontend:
     build:

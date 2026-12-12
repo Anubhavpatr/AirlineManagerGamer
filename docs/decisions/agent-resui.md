@@ -176,5 +176,6 @@ branches when this round started), so every new call is mocked in tests.
 
 ## 17. Build warning
 
-- `npm run build` now warns that the main chunk is over 500 kB (511 kB, 152 kB gzipped). Code
-  splitting by route is a separate change; left as is and reported.
+- `npm run build` warns that the main chunk is over 500 kB (511 kB, 152 kB gzipped); whether it
+  already did before this round was not checked. Code splitting by route is a separate change;
+  left as is and reported.

@@ -100,5 +100,5 @@ module mocked in tests.
 - Without `remaining` / `weeksLeft` on loans, the shorten and repayment previews say the figures
   are not known; without `paymentPending`, a repayment that the wallet rejects ends in "Still
   processing" (the remaining amount never changes).
-- The production bundle passed 500 kB (Vite's warning); route-level code splitting is a separate
+- The production bundle is over 500 kB (Vite's warning); route-level code splitting is a separate
   change.

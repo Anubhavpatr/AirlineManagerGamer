@@ -185,6 +185,32 @@ There is **no** shared "common domain model" across contexts. If two contexts bo
   transaction-scoped advisory lock on the unique value before checking it
   (`AdvisoryLocks.lockForTransaction`), with locks always taken in a fixed order.
 
+### Concurrency on several replicas ([ADR 0019](docs/adr/0019-database-coordination-and-job-leases.md))
+Every service may run as many replicas. These rules hold for all code:
+
+- **R1. Coordination lives in the database only.** Existing row → `SELECT … FOR UPDATE`; row that
+  does not exist yet (uniqueness, first insert) → `pg_advisory_xact_lock` (or a unique index with
+  `INSERT … ON CONFLICT` where that is enough); claiming work rows → `FOR UPDATE SKIP LOCKED`;
+  compare-and-set → conditional `UPDATE … WHERE`. Never `synchronized`, `java.util.concurrent.locks`,
+  in-memory shared state, `@Version`, session-level `pg_advisory_lock`, or a job without a lease.
+- **R2. No network call inside a database transaction.** HTTP clients, `KafkaTemplate` and every
+  `@RemoteCall` port are called first, outside; then a short transaction. Work after a commit is a
+  callback with its own mini transaction.
+- **R3. Retries are bounded and spread out**: attempts, exponential backoff with jitter, a maximum,
+  then a visible terminal state (outbox `DEAD`, Kafka DLT).
+- **R4. A mini transaction does one thing**, takes locks in the documented order, and is short.
+  State the lock order in the Javadoc of the class that takes more than one lock.
+- **Scheduled jobs** take a lease first (`libs/job-lease`: `JobLeases.tryAcquire(name, min(2 ×
+  interval, 5 min))`), then work in mini transactions that claim with `FOR UPDATE SKIP LOCKED`
+  (batches of at most 25), then `release` in `finally`. They are registered with a jittered initial
+  delay (`JobSchedules.jitteredInitialDelay`). The domain re-checks every claimed row.
+- **Every connection** has `lock_timeout = 5s`, `statement_timeout = 30s`,
+  `idle_in_transaction_session_timeout = 30s` (Hikari `connection-init-sql`). A lock or statement
+  timeout becomes HTTP 503 `system.busy` with `Retry-After`, and a retry (then DLT) for Kafka
+  listeners.
+- The lock inventory (every lock site, what it protects and why) is in ADR 0019; add a row when
+  you add a lock.
+
 ### Value objects
 - Java `record`s, validated in the compact constructor, immutable, no identity.
   Examples: `Username`, `EmailAddress`, `Money(Currency, long minorUnits)`, `IataCode`, `Rank`.
@@ -657,6 +683,17 @@ When you work in this repository:
   repositories or the `EntityManager` inside `adapter.out.persistence` (section 9).
 - **Locking is pessimistic.** Never add `@Version`; lock with `PESSIMISTIC_WRITE` or
   `AdvisoryLocks` (section 5, ADR 0001).
+- **Assume many replicas** (section 5, ADR 0019). Coordinate only through the database (row lock,
+  advisory xact lock, `SKIP LOCKED`, unique index + `ON CONFLICT`, conditional update); never
+  `synchronized`, Java locks or in-memory shared state. Every read-modify-write loads with a lock or
+  is a conditional update. Add new lock sites to the inventory in ADR 0019.
+- **No network call inside a transaction.** Mark every outbound port that leaves the process with
+  `@RemoteCall`; its adapter calls `requireNoTransaction()` first. Call it before the
+  `@Transactional` method, never from it. `NoRemoteCallInTransactionRulesTest` fails the build
+  otherwise.
+- **Scheduled jobs** take a `JobLeases` lease, claim rows with `FOR UPDATE SKIP LOCKED` in small
+  mini transactions, re-check in the domain, and release in `finally`; register them with a
+  jittered initial delay. No bare `@Scheduled` job.
 - **Never** publish to Kafka directly from an application service or controller. Use the
   `DomainEventPublisher` port (backed by the outbox).
 - **Never** read another service's database or import another service's classes. Use events,

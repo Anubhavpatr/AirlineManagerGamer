@@ -1,6 +1,6 @@
 # ADR 0001: Pessimistic locking instead of optimistic locking
 
-- Status: accepted
+- Status: accepted; amended by [ADR 0018](0018-transactional-outbox-relay.md) and [ADR 0019](0019-database-coordination-and-job-leases.md)
 - Date: 2026-12-11
 - Supersedes: ARCHITECTURE.md section 5, "Use optimistic locking (`version` column) on every aggregate table"
 
@@ -26,8 +26,11 @@ entities have **no `@Version`**.
    several locks in a fixed order (e.g. username, then email) so two transactions cannot deadlock.
    The unique constraint stays as a safety net and is translated into the domain exception.
 3. Lock only inside the use case's single `@Transactional` method (one aggregate per
-   transaction), and keep those transactions short: no remote calls while holding a lock. The
-   outbox relay's Kafka send is the one deliberate exception (it is bounded by `send-timeout`).
+   transaction), and keep those transactions short: no remote calls while holding a lock.
+   ~~The outbox relay's Kafka send is the one deliberate exception (it is bounded by
+   `send-timeout`).~~ *Withdrawn (amendment, 2026-12-12): there is no exception. No network call
+   runs inside a database transaction (ADR 0019 rule R2); the relay claims rows in one mini
+   transaction and sends after the commit (ADR 0018).*
 4. Queries and read-only use cases do not lock.
 
 ## Consequences
@@ -41,3 +44,12 @@ entities have **no `@Version`**.
 - Lost updates by a client acting on stale data it read in an *earlier* request are not detected
   (there is no version to compare). Use cases that need that check must express it as a domain
   rule (e.g. "balance must still be at least X").
+
+## Amendment (2026-12-12)
+
+Amended by [ADR 0018](0018-transactional-outbox-relay.md) and
+[ADR 0019](0019-database-coordination-and-job-leases.md): the relay's Kafka send is no longer an
+exception (rule R2, no network call inside a transaction); scheduled jobs claim rows with
+`FOR UPDATE SKIP LOCKED` under a job lease; every connection has `lock_timeout = 5s`, so "writers
+wait" now means "wait up to 5 s, then 503 or a Kafka retry". ADR 0019 holds the full lock
+inventory.

@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5433/${POSTGRES_DB:airline_manager}?currentSchema=wallet
+    url: ${WALLET_DB_URL:jdbc:postgresql://localhost:5433/${POSTGRES_DB:airline_manager}?currentSchema=wallet}
     username: ${POSTGRES_USER:airline}
     password: ${POSTGRES_PASSWORD:airline}
   kafka:

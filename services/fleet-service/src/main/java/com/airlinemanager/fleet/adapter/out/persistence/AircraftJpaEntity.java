@@ -106,6 +106,14 @@ class AircraftJpaEntity implements Persistable<UUID> {
     @Column(name = "delivered_at")
     private Instant deliveredAt;
 
+    /** Set while {@code IN_DELIVERY} (ADR 0020). */
+    @Column(name = "delivery_due_at")
+    private Instant deliveryDueAt;
+
+    /** Set once {@code SOLD} (ADR 0020). */
+    @Column(name = "sold_at")
+    private Instant soldAt;
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JoinColumn(name = "aircraft_id", nullable = false, updatable = false)
     @OrderBy("requestedAt ASC")
@@ -142,7 +150,8 @@ class AircraftJpaEntity implements Persistable<UUID> {
     /** The fields that change over an aircraft's life. */
     void apply(int economySeats, int businessSeats, int firstSeats, String status, String cancelReason, UUID routeId,
                Integer weeklyRotations, Long roundTripMinutes, long bankedFlownMinutes, Instant segmentStartedAt,
-               Instant ageStartedAt, Instant lastCheckAt, Instant deliveredAt) {
+               Instant ageStartedAt, Instant lastCheckAt, Instant deliveredAt, Instant deliveryDueAt,
+               Instant soldAt) {
         this.economySeats = economySeats;
         this.businessSeats = businessSeats;
         this.firstSeats = firstSeats;
@@ -156,6 +165,8 @@ class AircraftJpaEntity implements Persistable<UUID> {
         this.ageStartedAt = ageStartedAt;
         this.lastCheckAt = lastCheckAt;
         this.deliveredAt = deliveredAt;
+        this.deliveryDueAt = deliveryDueAt;
+        this.soldAt = soldAt;
     }
 
     @PostLoad
@@ -195,5 +206,7 @@ class AircraftJpaEntity implements Persistable<UUID> {
     Instant getLastCheckAt() { return lastCheckAt; }
     Instant getOrderedAt() { return orderedAt; }
     Instant getDeliveredAt() { return deliveredAt; }
+    Instant getDeliveryDueAt() { return deliveryDueAt; }
+    Instant getSoldAt() { return soldAt; }
     List<MoneyRequestJpaEntity> getRequests() { return requests; }
 }

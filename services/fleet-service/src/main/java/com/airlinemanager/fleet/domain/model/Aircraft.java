@@ -5,10 +5,13 @@ import com.airlinemanager.domaincore.InvariantViolationException;
 import com.airlinemanager.domaincore.Preconditions;
 import com.airlinemanager.fleet.domain.event.AircraftAssigned;
 import com.airlinemanager.fleet.domain.event.AircraftDelivered;
+import com.airlinemanager.fleet.domain.event.AircraftDeliveryScheduled;
 import com.airlinemanager.fleet.domain.event.AircraftOrderCancelled;
 import com.airlinemanager.fleet.domain.event.AircraftOrdered;
 import com.airlinemanager.fleet.domain.event.AircraftPaymentRequested;
 import com.airlinemanager.fleet.domain.event.AircraftRefundRequested;
+import com.airlinemanager.fleet.domain.event.AircraftSaleCreditRequested;
+import com.airlinemanager.fleet.domain.event.AircraftSold;
 import com.airlinemanager.fleet.domain.event.AircraftUnassigned;
 import com.airlinemanager.fleet.domain.event.CabinConfigured;
 import com.airlinemanager.fleet.domain.event.MaintenanceCheckCompleted;
@@ -20,6 +23,7 @@ import com.airlinemanager.fleet.domain.exception.AircraftWornOutException;
 import com.airlinemanager.fleet.domain.exception.CheckNotNeededException;
 import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
 import com.airlinemanager.fleet.domain.exception.RouteNotActiveException;
+import com.airlinemanager.fleet.domain.exception.SaleValueChangedException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -31,12 +35,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * One plane owned by a player (ADR 0011). Bought through a choreographed saga with the wallet:
+ * One plane owned by a player (ADR 0011). Bought through a choreographed saga with the wallet, then
+ * delivered after a real-time delay and possibly sold (ADR 0020):
  *
  * <pre>
- * PENDING_PAYMENT ──purchase paid──────► IN_SERVICE
- *        ├──purchase rejected──────────► CANCELLED
- *        └──payment timeout────────────► CANCELLED
+ * PENDING_PAYMENT ──purchase paid──► IN_DELIVERY ──delivery due──► IN_SERVICE ──sold──► SOLD
+ *        ├──purchase rejected──────► CANCELLED
+ *        └──payment timeout────────► CANCELLED
  * </pre>
  *
  * Every debit asked of the wallet (purchase, checks) is a {@link MoneyRequest}; at most one is
@@ -61,10 +66,13 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
     private WearState wear;
     private CancelReason cancelReason;
     private Instant deliveredAt;
+    private Instant deliveryDueAt;
+    private Instant soldAt;
 
     private Aircraft(AircraftId id, PlayerId playerId, ModelSnapshot model, Registration registration, Money price,
                      CabinLayout cabin, AircraftStatus status, Assignment assignment, WearState wear,
-                     List<MoneyRequest> requests, CancelReason cancelReason, Instant orderedAt, Instant deliveredAt) {
+                     List<MoneyRequest> requests, CancelReason cancelReason, Instant orderedAt, Instant deliveredAt,
+                     Instant deliveryDueAt, Instant soldAt) {
         this.id = Preconditions.requireNonNull(id, INVALID, "id is required");
         this.playerId = Preconditions.requireNonNull(playerId, INVALID, "playerId is required");
         this.model = Preconditions.requireNonNull(model, INVALID, "model is required");
@@ -84,11 +92,19 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
                 "Exactly the cancelled aircraft have a cancel reason");
         Preconditions.require(assignment == null || status == AircraftStatus.IN_SERVICE, INVALID,
                 "Only an aircraft in service can be assigned");
-        Preconditions.require((status == AircraftStatus.IN_SERVICE) == (deliveredAt != null), INVALID,
-                "Exactly the aircraft in service have been delivered");
+        Preconditions.require((status == AircraftStatus.IN_SERVICE || status == AircraftStatus.SOLD)
+                == (deliveredAt != null), INVALID, "Exactly the aircraft in service or sold have been delivered");
+        Preconditions.require((status == AircraftStatus.IN_DELIVERY) == (deliveryDueAt != null), INVALID,
+                "Exactly the aircraft in delivery have a delivery due time");
+        Preconditions.require((status == AircraftStatus.SOLD) == (soldAt != null), INVALID,
+                "Exactly the sold aircraft have a sale time");
+        Preconditions.require(this.requests.stream().filter(r -> r.purpose() == RequestPurpose.SALE).count()
+                == (status == AircraftStatus.SOLD ? 1 : 0), INVALID, "Exactly the sold aircraft have one sale request");
         this.assignment = assignment;
         this.cancelReason = cancelReason;
         this.deliveredAt = deliveredAt;
+        this.deliveryDueAt = deliveryDueAt;
+        this.soldAt = soldAt;
     }
 
     /**
@@ -106,7 +122,8 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         cabin.requireFits(snapshot);
         MoneyRequest purchase = MoneyRequest.pending(purchaseRequestId, RequestPurpose.PURCHASE, model.price(), now);
         Aircraft aircraft = new Aircraft(id, playerId, snapshot, registration, model.price(), cabin,
-                AircraftStatus.PENDING_PAYMENT, null, WearState.newAt(now), List.of(purchase), null, now, null);
+                AircraftStatus.PENDING_PAYMENT, null, WearState.newAt(now), List.of(purchase), null, now, null, null,
+                null);
         aircraft.registerEvent(new AircraftOrdered(UUID.randomUUID(), now, id, playerId, snapshot.modelId(),
                 model.price(), purchaseRequestId));
         aircraft.registerEvent(new AircraftPaymentRequested(UUID.randomUUID(), now, id, playerId, purchaseRequestId,
@@ -114,13 +131,25 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         return aircraft;
     }
 
-    /** Rehydrates from persistence. Records no events. */
+    /** Rehydrates from persistence. Records no events. For an aircraft that is neither in delivery nor sold. */
     public static Aircraft restore(AircraftId id, PlayerId playerId, ModelSnapshot model, Registration registration,
                                    Money price, CabinLayout cabin, AircraftStatus status, Assignment assignment,
                                    WearState wear, List<MoneyRequest> requests, CancelReason cancelReason,
                                    Instant orderedAt, Instant deliveredAt) {
+        return restore(id, playerId, model, registration, price, cabin, status, assignment, wear, requests,
+                cancelReason, orderedAt, deliveredAt, null, null);
+    }
+
+    /**
+     * Rehydrates from persistence, with the delivery due time ({@code IN_DELIVERY} only) and the sale
+     * time ({@code SOLD} only). Records no events.
+     */
+    public static Aircraft restore(AircraftId id, PlayerId playerId, ModelSnapshot model, Registration registration,
+                                   Money price, CabinLayout cabin, AircraftStatus status, Assignment assignment,
+                                   WearState wear, List<MoneyRequest> requests, CancelReason cancelReason,
+                                   Instant orderedAt, Instant deliveredAt, Instant deliveryDueAt, Instant soldAt) {
         return new Aircraft(id, playerId, model, registration, price, cabin, status, assignment, wear, requests,
-                cancelReason, orderedAt, deliveredAt);
+                cancelReason, orderedAt, deliveredAt, deliveryDueAt, soldAt);
     }
 
     // --- payments --------------------------------------------------------------------------------
@@ -128,7 +157,8 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
     /**
      * The wallet took the money for {@code requestId}.
      * <ul>
-     *   <li>Pending purchase: {@code IN_SERVICE}, {@link AircraftDelivered}.</li>
+     *   <li>Pending purchase: {@code IN_DELIVERY} until {@code now} plus the delivery time of the model's
+     *       category, {@link AircraftDeliveryScheduled} (ADR 0020); {@link #deliver} completes it.</li>
      *   <li>Pending check: wear reset (Check D: age too), {@link MaintenanceCheckCompleted}.</li>
      *   <li>Expired request, the first time: {@link AircraftRefundRequested} under a new request id.</li>
      *   <li>Anything else: a repeat; nothing changes.</li>
@@ -136,7 +166,8 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
      *
      * @throws InvariantViolationException {@value #REQUEST_MISMATCH} if {@code requestId} is not one of this aircraft's
      */
-    public PaymentOutcome confirmPayment(RequestId requestId, Instant now) {
+    public PaymentOutcome confirmPayment(RequestId requestId, DeliveryTimes deliveryTimes, Instant now) {
+        Preconditions.requireNonNull(deliveryTimes, INVALID, "deliveryTimes are required");
         MoneyRequest request = request(requestId);
         if (request.state() == RequestState.EXPIRED) {
             if (request.refundRequestId() != null) {
@@ -153,12 +184,11 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         }
         replace(request.resolve(RequestState.PAID, now));
         if (request.purpose() == RequestPurpose.PURCHASE) {
-            status = AircraftStatus.IN_SERVICE;
-            deliveredAt = now;
-            wear = WearState.newAt(now);
-            registerEvent(new AircraftDelivered(UUID.randomUUID(), now, id, playerId, model.modelId(), model.name(),
-                    registration, cabin));
-            return PaymentOutcome.DELIVERED;
+            status = AircraftStatus.IN_DELIVERY;
+            deliveryDueAt = now.plus(deliveryTimes.durationFor(model.category()));
+            registerEvent(new AircraftDeliveryScheduled(UUID.randomUUID(), now, id, playerId, model.modelId(),
+                    registration, deliveryDueAt));
+            return PaymentOutcome.DELIVERY_SCHEDULED;
         }
         CheckType check = request.purpose().check();
         wear = wear.afterCheck(check, now);
@@ -213,6 +243,85 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         registerEvent(new MaintenanceCheckRejected(UUID.randomUUID(), now, id, playerId, request.purpose().check(),
                 reason));
         return PaymentOutcome.CHECK_REJECTED;
+    }
+
+    // --- delivery (ADR 0020) -----------------------------------------------------------------------
+
+    /** {@code true} if the aircraft is in delivery and its delivery is due at {@code now}. */
+    public boolean isDeliveryDue(Instant now) {
+        return status == AircraftStatus.IN_DELIVERY && !now.isBefore(deliveryDueAt);
+    }
+
+    /**
+     * The aircraft arrives: {@code IN_SERVICE}, and its wear and age clock starts at {@code now} (the
+     * real delivery instant). Records {@link AircraftDelivered} (6a payload). The delivery job calls
+     * this for every claimed row; the domain re-checks state and due time.
+     *
+     * @return {@code false} if the aircraft is not in delivery or not yet due (nothing changes)
+     */
+    public boolean deliver(Instant now) {
+        Preconditions.requireNonNull(now, INVALID, "now is required");
+        if (!isDeliveryDue(now)) {
+            return false;
+        }
+        status = AircraftStatus.IN_SERVICE;
+        deliveryDueAt = null;
+        deliveredAt = now;
+        wear = WearState.newAt(now);
+        registerEvent(new AircraftDelivered(UUID.randomUUID(), now, id, playerId, model.modelId(), model.name(),
+                registration, cabin));
+        return true;
+    }
+
+    // --- sale (ADR 0020) ---------------------------------------------------------------------------
+
+    /**
+     * What the market pays for this aircraft at {@code now}: its purchase price (own snapshot) times
+     * the age factor of its band and the wear term, never below the parts value ({@link SaleRules}).
+     *
+     * @throws AircraftNotInServiceException not in service
+     */
+    public SaleQuote saleValue(GameClock clock, Instant now) {
+        requireInService("sell");
+        return SaleRules.quote(price.amount(), ageBand(clock, now), wearPercent(clock, now));
+    }
+
+    /**
+     * Sells the aircraft to the market if its value, computed now, is at least {@code minValue} (the
+     * value the player accepted: a compare-and-set under the row lock). The aircraft becomes
+     * {@code SOLD} and records the credit as a settled {@link MoneyRequest} ({@code SALE}). Records
+     * {@link AircraftSold} and {@link AircraftSaleCreditRequested} (sent as {@code wallet.CreditRequested}).
+     *
+     * @throws AircraftNotInServiceException not in service
+     * @throws AircraftAssignedException     assigned to a route
+     * @throws PaymentPendingException       a money request is pending
+     * @throws SaleValueChangedException     the value is below {@code minValue}
+     */
+    public SaleQuote sell(long minValue, RequestId saleRequestId, GameClock clock, Instant now) {
+        Preconditions.requireNonNull(saleRequestId, INVALID, "saleRequestId is required");
+        Preconditions.require(minValue >= 0, INVALID, "minValue must not be negative");
+        requireInService("sell");
+        if (assignment != null) {
+            throw new AircraftAssignedException("Unassign aircraft " + registration + " before selling it");
+        }
+        if (pendingRequest().isPresent()) {
+            throw new PaymentPendingException("Aircraft " + registration + " waits for a payment; sell it afterwards");
+        }
+        SaleQuote quote = saleValue(clock, now);
+        if (quote.value() < minValue) {
+            throw new SaleValueChangedException("Aircraft " + registration + " is now worth " + quote.value()
+                    + ", below the accepted " + minValue + "; ask for a new quote");
+        }
+        Preconditions.require(requests.stream().noneMatch(r -> r.requestId().equals(saleRequestId)), INVALID,
+                "Request id already used");
+        Money value = Money.cash(quote.value());
+        requests.add(MoneyRequest.settled(saleRequestId, RequestPurpose.SALE, value, now));
+        status = AircraftStatus.SOLD;
+        soldAt = now;
+        registerEvent(new AircraftSold(UUID.randomUUID(), now, id, playerId, model.modelId(), registration, value,
+                saleRequestId));
+        registerEvent(new AircraftSaleCreditRequested(UUID.randomUUID(), now, id, playerId, saleRequestId, value));
+        return quote;
     }
 
     // --- cabin -----------------------------------------------------------------------------------
@@ -422,6 +531,13 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
     public Optional<CancelReason> cancelReason() { return Optional.ofNullable(cancelReason); }
     public Instant orderedAt() { return orderedAt; }
     public Optional<Instant> deliveredAt() { return Optional.ofNullable(deliveredAt); }
+    /** When an aircraft in delivery arrives; empty in every other state. */
+    public Optional<Instant> deliveryDueAt() { return Optional.ofNullable(deliveryDueAt); }
+    public Optional<Instant> soldAt() { return Optional.ofNullable(soldAt); }
+    /** The sale's credit request, once sold. */
+    public Optional<MoneyRequest> saleRequest() {
+        return requests.stream().filter(r -> r.purpose() == RequestPurpose.SALE).findFirst();
+    }
 
     @Override
     public String toString() {

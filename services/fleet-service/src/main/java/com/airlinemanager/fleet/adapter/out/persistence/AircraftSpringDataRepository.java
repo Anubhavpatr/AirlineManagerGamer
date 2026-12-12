@@ -37,6 +37,14 @@ interface AircraftSpringDataRepository extends JpaRepository<AircraftJpaEntity, 
             + " ORDER BY r.requested_at, a.aircraft_id LIMIT :limit FOR UPDATE OF a SKIP LOCKED", nativeQuery = true)
     List<AircraftJpaEntity> findOverdueForUpdateSkipLocked(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
+    /**
+     * Claim for the delivery job (ADR 0020): aircraft {@code IN_DELIVERY} due at or before {@code now},
+     * earliest due first, {@code FOR UPDATE SKIP LOCKED} (index {@code ix_aircraft_delivery_due}).
+     */
+    @Query(value = "SELECT * FROM aircraft WHERE status = 'IN_DELIVERY' AND delivery_due_at <= :now"
+            + " ORDER BY delivery_due_at, aircraft_id LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    List<AircraftJpaEntity> findDeliveryDueForUpdateSkipLocked(@Param("now") Instant now, @Param("limit") int limit);
+
     /** Without a lock, with the money requests fetched: usable outside a transaction. */
     @EntityGraph(attributePaths = "requests")
     @Query("SELECT a FROM AircraftJpaEntity a WHERE a.aircraftId = :id")

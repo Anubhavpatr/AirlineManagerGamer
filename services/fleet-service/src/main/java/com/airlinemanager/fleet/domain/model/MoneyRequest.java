@@ -6,7 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * A debit fleet-service asked of the wallet for one aircraft (child entity of {@link Aircraft}).
+ * A debit (purchase, check) or credit (sale) fleet-service asked of the wallet for one aircraft (child entity of {@link Aircraft}).
  * Immutable: the aircraft replaces it on every state change.
  *
  * @param refundRequestId set once a late payment of an expired request was refunded
@@ -32,6 +32,14 @@ public record MoneyRequest(RequestId requestId, RequestPurpose purpose, Money am
 
     public static MoneyRequest pending(RequestId requestId, RequestPurpose purpose, Money amount, Instant now) {
         return new MoneyRequest(requestId, purpose, amount, RequestState.PENDING, now, null, null);
+    }
+
+    /**
+     * A request that needs no answer: the sale's credit, which the wallet cannot reject (ADR 0020). It
+     * is recorded {@code PAID} at once, so it is never pending and never expires.
+     */
+    public static MoneyRequest settled(RequestId requestId, RequestPurpose purpose, Money amount, Instant now) {
+        return new MoneyRequest(requestId, purpose, amount, RequestState.PAID, now, now, null);
     }
 
     public boolean isPending() {

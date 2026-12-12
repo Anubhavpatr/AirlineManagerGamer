@@ -54,7 +54,7 @@ describe("HubsPage: first hub", () => {
     expect(buy).not.toHaveBeenCalled();
     fireEvent.click(within(confirm).getByRole("button", { name: "Choose this hub" }));
 
-    expect(buy).toHaveBeenCalledWith("LHR");
+    await waitFor(() => expect(buy).toHaveBeenCalledWith("LHR"));
     expect((await screen.findByText("LHR is now your hub.")).closest("[role=status]")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open your first route" }).getAttribute("href")).toBe("/network/new");
     const card = await screen.findByTestId("hub-h-1");
@@ -125,7 +125,7 @@ describe("HubsPage: buy another hub", () => {
     expect(confirm.textContent).toContain("Buy LHR as a hub for 890,000 cash?");
     fireEvent.click(within(confirm).getByRole("button", { name: "Buy this hub" }));
 
-    expect(buy).toHaveBeenCalledWith("LHR");
+    await waitFor(() => expect(buy).toHaveBeenCalledWith("LHR"));
     expect(await screen.findByText(/LHR is requested as a hub/)).toBeTruthy();
     const card = await screen.findByTestId("hub-h-2");
     expect(within(card).getByText("Awaiting payment")).toBeTruthy();

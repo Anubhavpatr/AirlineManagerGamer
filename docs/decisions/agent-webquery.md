@@ -194,3 +194,18 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
   re-reads the list once the route is ACTIVE, as before.
 - **Test change:** two `expect(open).toHaveBeenCalledWith(...)` right after a click became
   `await waitFor(...)` (see 11).
+
+## 15. Hubs
+
+- **Chosen:** `useHubs` keeps its shape. List: `useQuery(networkKeys.hubs.list())`. Pending hubs:
+  `usePollUntilSettled` on `networkKeys.hubs.detail(id)` with `readHub(id)` =
+  `listHubs().find(id)` (null = not visible yet), each read written into the list. Buy:
+  `useMutation`; the guessed hub is written into the list at once (as before).
+- **Invalidation after a buy:** `homeKeys.all` always (the dashboard's `hubs`). If the hub is ACTIVE
+  at once (the free first hub) it is not polled, so the hubs list is invalidated with a normal
+  refetch: the server's copy replaces the guess (the old one-shot re-read, still pinned by the
+  HubsPage test "list called twice"). If it is pending, the list is marked stale only (polling
+  brings the truth). Quotes are reset by the page (`invalidate()`), as before.
+- **New test** `useHubs.test.ts` (there was none): stop condition, timeout + recheck, invalidation
+  after both kinds of buy. Test change: two `expect(buy).toHaveBeenCalledWith("LHR")` became
+  `await waitFor(...)`.

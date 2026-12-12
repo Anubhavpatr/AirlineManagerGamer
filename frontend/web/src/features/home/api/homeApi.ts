@@ -57,6 +57,19 @@ export const HomeHubSchema = z.object({
 });
 export type HomeHub = z.infer<typeof HomeHubSchema>;
 
+/**
+ * The latest settled (or unpaid) game day of operations (round 7, ADR 0023/0024). `unpaid` is a flag
+ * or the unpaid amount (the brief does not say which, decision 11 of agent-opsui): both parse.
+ */
+export const HomeOperationsSchema = z.object({
+  gameDay: z.string(),
+  revenue: z.number().int(),
+  costs: z.number().int(),
+  profit: z.number().int(),
+  unpaid: z.union([z.boolean(), z.number().int().min(0)])
+});
+export type HomeOperations = z.infer<typeof HomeOperationsSchema>;
+
 export const HomeDashboardV1Schema = z.object({
   player: PlayerSchema.nullable(),
   airline: AirlineSchema.nullable(),
@@ -74,7 +87,12 @@ export const HomeDashboardV1Schema = z.object({
    * `HubOpened`. Missing means home-view does not know about hubs yet: treat it as "unknown",
    * not as "no hub".
    */
-  hubs: z.array(HomeHubSchema).optional()
+  hubs: z.array(HomeHubSchema).optional(),
+  /**
+   * Additive v1 field (round 7, brief section A point 4): null until the first daily result.
+   * Optional so a home-view without it still parses (treated like null: no profit chip).
+   */
+  operations: HomeOperationsSchema.nullable().optional()
 });
 export type HomeDashboardV1 = z.infer<typeof HomeDashboardV1Schema>;
 

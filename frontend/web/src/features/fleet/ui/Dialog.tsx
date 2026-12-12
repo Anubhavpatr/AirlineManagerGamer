@@ -4,6 +4,8 @@ interface Props {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** A wider panel, for the weekly calendar. */
+  wide?: boolean;
 }
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
@@ -13,7 +15,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
  * Esc and the backdrop close it. Built on a div (role="dialog") rather than <dialog>.showModal,
  * which jsdom does not implement.
  */
-export function Dialog({ title, onClose, children }: Props) {
+export function Dialog({ title, onClose, children, wide = false }: Props) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -48,7 +50,7 @@ export function Dialog({ title, onClose, children }: Props) {
 
   return (
     <div className="fleet-dialog" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={panel} className="fleet-dialog__panel" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}>
+      <div ref={panel} className={`fleet-dialog__panel${wide ? " fleet-dialog__panel--wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}>
         <div className="fleet-dialog__head">
           <h2 id={titleId} className="fleet-dialog__title">
             {title}

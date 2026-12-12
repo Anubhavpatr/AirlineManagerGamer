@@ -3,6 +3,7 @@ import { RouteExpectation } from "../model/routeExpectation";
 import { useHomeDashboard } from "../model/useHomeDashboard";
 import { ActionDock } from "./ActionDock";
 import { CurrencyBar } from "./CurrencyBar";
+import { DailyProfitChip } from "./DailyProfitChip";
 import { FirstHubCallToAction } from "./FirstHubCallToAction";
 import { GameClock } from "./GameClock";
 import { PlayerBadge } from "./PlayerBadge";
@@ -47,6 +48,7 @@ export function HomePage({ onLogout, recentProfile = null, routeExpectation = nu
         <PlayerBadge player={dashboard.player} airline={dashboard.airline} />
         <GameClock gameTime={dashboard.gameTime} />
         <div className="home__top-right">
+          <DailyProfitChip operations={dashboard.operations} />
           <CurrencyBar wallet={dashboard.wallet} />
           <button type="button" className="home__logout" onClick={onLogout}>
             Log out

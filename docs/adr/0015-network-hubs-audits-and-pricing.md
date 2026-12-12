@@ -235,3 +235,12 @@ transaction.
 - Before the first hub, `POST /api/network/routes` fails with `network.hub_required` for every
   player, including players who opened routes before this change: they must choose a (free) hub.
   Their old routes keep working (closing, display, fleet assignment).
+
+## Amendment (round 7, [ADR 0023](0023-operations-upstream-and-home.md))
+
+- **The network audit endpoints are deprecated.** Market studies (audit and simulation) move to
+  Operations (`POST /api/operations/audits`, ADR 0017), whose demand model replaces the
+  `DemandEstimator` placeholder. Every `/api/network/audits` answer carries `Deprecation: true` and
+  `Link: </api/operations/audits>; rel="successor-version"`. The endpoints keep working, including
+  `POST` (no behaviour change, so a client mid-deploy does not break); clients use them only to read
+  old audits. Removal is a later round. The audit saga, its timeout and refund are unchanged.

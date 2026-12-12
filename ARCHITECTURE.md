@@ -258,6 +258,10 @@ logged-in player. Same response shape for everyone; values differ.
   round 6 adds `on_order` (paid aircraft still in delivery, never below 0; ADR 0020).
   Hubs live in `home_hub(hub_id PK, player_id, iata, latitude, longitude, event_at)` (index on
   `player_id, event_at`), one row per opened hub ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)).
+  The last daily result lives in `home_operations(player_id PK, game_day, revenue, costs, profit,
+  unpaid, event_at)`, one row per player from their first `operations.DailyResultSettled` or
+  `operations.DailyResultUnpaid`; only the latest game day is kept (an older day is ignored)
+  ([ADR 0023](docs/adr/0023-operations-upstream-and-home.md)).
   Columns for airline and badges arrive in later migrations, with the contexts that feed them.
 - Kafka listeners consume `player.*` and `wallet.*` events (later `network.*`) and **upsert** the
   row. Each handler is idempotent (inbox check) and order-tolerant: per source it stores the
@@ -288,7 +292,8 @@ logged-in player. Same response shape for everyone; values differ.
   "routes":   [ { "id": "…", "from": "DXB", "to": "LHR", "fromLat": 0, "fromLon": 0, "toLat": 0, "toLon": 0 } ],
   "fleet":    { "aircraft": 3, "unassigned": 1, "onOrder": 0 },
   "hubs":     [ { "hubId": "…", "iata": "DXB", "latitude": 25.2528, "longitude": 55.3644 } ],
-  "badges":   { "tasks": 1, "research": 1, "lottery": 1, "stock": 1 }
+  "badges":   { "tasks": 1, "research": 1, "lottery": 1, "stock": 1 },
+  "operations": { "gameDay": "2066-09-11", "revenue": 120500, "costs": 98250, "profit": 22250, "unpaid": false }
 }
 ```
 
@@ -302,6 +307,13 @@ treats a missing field as 0 and shows it only when above 0 ([ADR 0022](docs/adr/
 an additive field ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)): `[]` until the
 player's first `network.HubOpened`, then the opened hubs in the order they were opened; the frontend
 reads `[]` as "choose your first hub". `airline` stays `null`.
+`operations` was added to v1 in round 7 as an additive field
+([ADR 0023](docs/adr/0023-operations-upstream-and-home.md)): `null` until the player's first daily
+result, then the latest settled or unpaid game day of the Operations context: `gameDay` (ISO date),
+`revenue`, `costs` and `profit` (whole CASH) and `unpaid` (boolean). On an unpaid day
+(`operations.DailyResultUnpaid`, the wallet could not take the loss) `unpaid` is `true`, `profit` is
+minus the amount owed and `revenue` and `costs` are `null` (the event does not carry them); a later
+settled day clears the flag.
 
 ### Consistency trade-off
 The dashboard is eventually consistent (typically < 1 s). Screens that must be authoritative
@@ -604,7 +616,7 @@ each new event or version.
 | `wallet.DebitRequested` (command) | 1 | `wallet.wallet.commands.v1` | `playerId` | `wallet-service` `adapter.in.messaging.MoneyRequestV1` | `requestId` (UUID), `playerId`, `currency`, `amount` (> 0), `reason` (lowercase dotted code, e.g. `route.open`) |
 | `wallet.CreditRequested` (command) | 1 | `wallet.wallet.commands.v1` | `playerId` | `wallet-service` `adapter.in.messaging.MoneyRequestV1` | same as `wallet.DebitRequested` |
 | `network.RouteOpeningRequested` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpeningRequestedPayloadV1` | `routeId`, `playerId`, `from`, `to` (IATA), `cost` (whole CASH units, after the discount), `requestId` (of the `wallet.DebitRequested` sent with it); added in ADR 0015 (additive, still v1): `hubId`, `grossCost`, `discountPercent` |
-| `network.RouteOpened` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpenedPayloadV1` | `routeId`, `playerId`, `from`, `to`, `fromLat`, `fromLon`, `toLat`, `toLon` (decimal degrees), `distanceKm` (great-circle, whole km); added in ADR 0015 (additive, still v1): `hubId` (null for routes opened before hubs) |
+| `network.RouteOpened` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpenedPayloadV1` | `routeId`, `playerId`, `from`, `to`, `fromLat`, `fromLon`, `toLat`, `toLon` (decimal degrees), `distanceKm` (great-circle, whole km); added in ADR 0015 (additive, still v1): `hubId` (null for routes opened before hubs); added in [ADR 0023](docs/adr/0023-operations-upstream-and-home.md) (additive, still v1): `fromMarketSize`, `toMarketSize` (World's market sizes 1..10 when the route was requested; left out when unknown, e.g. routes requested before round 7; consumers read a missing size as 5) |
 | `network.RouteOpeningCancelled` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpeningCancelledPayloadV1` | `routeId`, `playerId`, `reason` (`wallet.insufficient_funds`, `network.payment_timeout`) |
 | `network.RouteClosed` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteClosedPayloadV1` | `routeId`, `playerId` |
 | `network.HubOpened` | 1 | `network.hub.events.v1` | `playerId` | `network-service` `adapter.out.messaging.HubOpenedPayloadV1` | `hubId`, `playerId`, `iata`, `latitude`, `longitude` (decimal degrees), `runwayCategory` (1–10), `free` (the first hub), `price` (whole CASH units, 0 when free) |
@@ -613,7 +625,7 @@ each new event or version.
 | `fleet.AircraftDeliveryScheduled` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftDeliveryScheduledPayloadV1` | `aircraftId`, `playerId`, `modelId`, `registration`, `deliveryDueAt` (ISO-8601 UTC, real time); the purchase was paid and the aircraft is `IN_DELIVERY` ([ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)) |
 | `fleet.AircraftDelivered` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftDeliveredPayloadV1` | `aircraftId`, `playerId`, `modelId`, `modelName`, `registration`, `economy`, `business`, `first` (seats); since round 6 published by the delivery job when the delivery is due, payload unchanged ([ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)) |
 | `fleet.AircraftOrderCancelled` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftOrderCancelledPayloadV1` | `aircraftId`, `playerId`, `reason` (`wallet.insufficient_funds`, `fleet.payment_timeout`) |
-| `fleet.AircraftAssigned` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftAssignedPayloadV1` | `aircraftId`, `playerId`, `routeId`, `weeklyRotations` (the number of departures); added in ADR 0021 (additive, still v1): `departures` (sorted minutes of the week, `0..10079`, Monday 00:00 = 0); a schedule change, also on the same route, is `AircraftUnassigned` (`player`) then `AircraftAssigned` |
+| `fleet.AircraftAssigned` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftAssignedPayloadV1` | `aircraftId`, `playerId`, `routeId`, `weeklyRotations` (the number of departures); added in ADR 0021 (additive, still v1): `departures` (sorted minutes of the week, `0..10079`, Monday 00:00 = 0); a schedule change, also on the same route, is `AircraftUnassigned` (`player`) then `AircraftAssigned`; added in [ADR 0023](docs/adr/0023-operations-upstream-and-home.md) (additive, still v1): `economy`, `business`, `first` (seats), `cruiseKmh`, `roundTripMinutes` (one rotation, game minutes, ground time included), `distanceKm` (the route's) |
 | `fleet.AircraftUnassigned` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftUnassignedPayloadV1` | `aircraftId`, `playerId`, `routeId`, `reason` (`player`, `route_closed`, `worn_out`); a reassignment is `AircraftUnassigned` (`player`) then `AircraftAssigned` |
 | `fleet.MaintenanceCheckCompleted` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.MaintenanceCheckCompletedPayloadV1` | `aircraftId`, `playerId`, `check` (`A`, `D`) |
 | `fleet.AircraftSold` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftSoldPayloadV1` | `aircraftId`, `playerId`, `modelId`, `registration`, `value` (whole CASH units), `requestId` (of the `wallet.CreditRequested`, reason `aircraft.sale`, sent with it) ([ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)) |
@@ -667,6 +679,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `home-view-service` | `network.route.events.v1` | `network.RouteOpened` v1 → upsert `home_route`; `network.RouteClosed` v1 → delete it and keep a tombstone (a later `RouteOpened` of a closed route is ignored); other route events ignored | `network.route.events.v1.home-view-service.dlt` |
 | `home-view-service` | `network.hub.events.v1` | `network.HubOpened` v1 → upsert `home_hub` (inbox by `eventId`, advisory lock per hub, an older `occurredAt` is ignored); `network.HubPurchaseCancelled` and other hub events ignored ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)) | `network.hub.events.v1.home-view-service.dlt` |
 | `home-view-service` | `fleet.aircraft.events.v1` | `fleet.AircraftDeliveryScheduled` v1 → `home_fleet` on order +1; `fleet.AircraftDelivered` v1 → aircraft +1, unassigned +1, on order −1 (never below 0, silently); `fleet.AircraftAssigned` v1 → unassigned −1; `fleet.AircraftUnassigned` v1 → unassigned +1; `fleet.AircraftSold` v1 → aircraft −1, unassigned −1 ([ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)). Once per `eventId` (no stale-time guard: deltas of different aircraft may arrive out of `occurredAt` order, ADR 0012), clamped to `0 ≤ unassigned ≤ aircraft` (WARN); other aircraft events ignored | `fleet.aircraft.events.v1.home-view-service.dlt` |
+| `home-view-service` | `operations.result.events.v1` | `operations.DailyResultSettled` v1 → upsert `home_operations` (revenue, costs, profit, `unpaid` false); `operations.DailyResultUnpaid` v1 → `profit` = −`amount`, revenue and costs null, `unpaid` true. Inbox by `eventId`, advisory lock per player (`home.operations`), latest game day wins (an older day, or an earlier event of the same day, is ignored); `operations.FaresChanged` and other events ignored ([ADR 0023](docs/adr/0023-operations-upstream-and-home.md)) | `operations.result.events.v1.home-view-service.dlt` |
 
 ---
 

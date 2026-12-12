@@ -202,3 +202,12 @@ Own schema `network` (`spring.flyway.schemas=network`, JDBC `currentSchema=netwo
 - The world call depends on the caller's token, so it cannot be made from a background job. If one
   ever needs airports, add a service token (new ADR).
 - Out of scope for 5b: aircraft, schedules, demand, hubs/Airline, refunds on close, `PlayerRankChanged`.
+
+## Amendment (round 7, [ADR 0023](0023-operations-upstream-and-home.md))
+
+- `network.RouteOpened` v1 gains `fromMarketSize` and `toMarketSize` (int 1..10, additive, left out
+  when unknown). They are World's market sizes of the two airports, read through the ACL **before**
+  the transaction (both airports are now looked up when a route is opened; the origin only for its
+  size), stored on the route when it is requested (`V7`, nullable, no backfill) and published when it
+  opens. Routes requested before round 7 publish the round 6 shape.
+- The ACL accepts a World answer without `marketSize` (an older World): the size is then unknown.

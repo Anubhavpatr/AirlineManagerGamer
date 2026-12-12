@@ -1,56 +1,70 @@
-import { request } from "../../../shared/api/httpClient";
+import { z } from "zod";
+import { httpGet } from "../../../shared/api/httpClient";
 
 /**
  * Mirrors world-service's AirportResponse (ADR 0005). Airports are read-only reference data.
- * Versioned with the backend: change both together.
+ * Versioned with the backend: change both together. Every response is parsed with its schema.
  */
-export interface Airport {
+
+/** The six continents of the game world. */
+export const ContinentCodeSchema = z.enum(["AF", "AS", "EU", "NA", "SA", "OC"]);
+export type ContinentCode = z.infer<typeof ContinentCodeSchema>;
+
+export const AirportSchema = z.object({
   /** Three letters A–Z. */
-  iata: string;
-  name: string;
-  city: string;
+  iata: z.string(),
+  name: z.string(),
+  city: z.string(),
   /** ISO 3166-1 alpha-2. */
-  countryCode: string;
-  latitude: number;
-  longitude: number;
-  runwayMeters: number;
+  countryCode: z.string(),
+  latitude: z.number(),
+  longitude: z.number(),
+  runwayMeters: z.number(),
   /**
    * Market fields (round 4, ADR 0014), additive. Optional here because search and get only carry
    * them once world-service has the round 4 data; `MarketAirport` has them required.
    */
-  countryName?: string;
-  continent?: ContinentCode;
+  countryName: z.string().optional(),
+  continent: ContinentCodeSchema.optional(),
   /** Passengers per year, whole number. */
-  annualPassengers?: number;
+  annualPassengers: z.number().optional(),
   /** 1..5, from yearly passengers. */
-  trafficStars?: number;
+  trafficStars: z.number().int().optional(),
   /** Whole CASH units charged per flight. */
-  taxPerFlight?: number;
+  taxPerFlight: z.number().optional(),
   /** 1..10 from the runway length (ADR 0012, already served; optional here for older fixtures). */
-  runwayCategory?: number;
-}
-
-/** The six continents of the game world. */
-export type ContinentCode = "AF" | "AS" | "EU" | "NA" | "SA" | "OC";
+  runwayCategory: z.number().int().optional()
+});
+export type Airport = z.infer<typeof AirportSchema>;
 
 /** An airport as the country list returns it: every market field present. */
-export type MarketAirport = Airport & Required<Pick<Airport, "countryName" | "continent" | "annualPassengers" | "trafficStars" | "taxPerFlight" | "runwayCategory">>;
+export const MarketAirportSchema = AirportSchema.required({
+  countryName: true,
+  continent: true,
+  annualPassengers: true,
+  trafficStars: true,
+  taxPerFlight: true,
+  runwayCategory: true
+});
+export type MarketAirport = z.infer<typeof MarketAirportSchema>;
 
-export interface Continent {
-  code: ContinentCode;
-  name: string;
+export const ContinentSchema = z.object({
+  code: ContinentCodeSchema,
+  name: z.string(),
   /** Number of countries with at least one airport. */
-  countries: number;
-  airports: number;
-}
+  countries: z.number().int(),
+  airports: z.number().int()
+});
+export type Continent = z.infer<typeof ContinentSchema>;
 
-export interface Country {
+export const CountrySchema = z.object({
   /** ISO 3166-1 alpha-2, the same as an airport's `countryCode`. */
-  code: string;
-  name: string;
-  continent: ContinentCode;
-  airports: number;
-}
+  code: z.string(),
+  name: z.string(),
+  continent: ContinentCodeSchema,
+  airports: z.number().int()
+});
+export type Country = z.infer<typeof CountrySchema>;
 
 /** Longest search the server accepts (`400 world.invalid_airport_search` beyond it). */
 export const AIRPORT_SEARCH_MAX = 100;
@@ -65,24 +79,24 @@ export const WORLD_ERRORS = {
 
 /** Airports whose name, city or IATA code contains `q` (case-insensitive), ordered by IATA code. */
 export function searchAirports(q: string): Promise<Airport[]> {
-  return request<Airport[]>("GET", `/world/airports?q=${encodeURIComponent(q)}`);
+  return httpGet(`/world/airports?q=${encodeURIComponent(q)}`, z.array(AirportSchema));
 }
 
 export function getAirport(iata: string): Promise<Airport> {
-  return request<Airport>("GET", `/world/airports/${encodeURIComponent(iata)}`);
+  return httpGet(`/world/airports/${encodeURIComponent(iata)}`, AirportSchema);
 }
 
 /** Every continent with its country and airport counts. */
 export function listContinents(): Promise<Continent[]> {
-  return request<Continent[]>("GET", "/world/continents");
+  return httpGet("/world/continents", z.array(ContinentSchema));
 }
 
 /** The continent's countries, sorted by name. Unknown code: `404 world.continent_not_found`. */
 export function listCountries(continent: ContinentCode): Promise<Country[]> {
-  return request<Country[]>("GET", `/world/continents/${encodeURIComponent(continent)}/countries`);
+  return httpGet(`/world/continents/${encodeURIComponent(continent)}/countries`, z.array(CountrySchema));
 }
 
 /** The country's airports, busiest first. Unknown code: `404 world.country_not_found`. */
 export function listCountryAirports(countryCode: string): Promise<MarketAirport[]> {
-  return request<MarketAirport[]>("GET", `/world/countries/${encodeURIComponent(countryCode)}/airports`);
+  return httpGet(`/world/countries/${encodeURIComponent(countryCode)}/airports`, z.array(MarketAirportSchema));
 }

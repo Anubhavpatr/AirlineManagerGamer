@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { paths } from "../../../shared/routing/paths";
 import { MarketAirport } from "../api/worldApi";
-import { PollOptions } from "../model/pollRoute";
+import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { useAirportBrowser } from "../model/useAirportBrowser";
 import { useAudit } from "../model/useAudit";
 import { activeHubs, useHubs } from "../model/useHubs";
@@ -15,7 +15,7 @@ import { RouteDetailPanel } from "./RouteDetailPanel";
 
 interface Props {
   /** Polling tuning; tests shorten it. */
-  pollOptions?: Pick<PollOptions, "intervalMs" | "timeoutMs">;
+  pollOptions?: PollTuning;
 }
 
 /**

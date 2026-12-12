@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../../../shared/api/ApiError";
+import { useCallback } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ApiError, toApiError } from "../../../shared/api/ApiError";
+import { DEFAULT_POLL, PollTuning, usePollUntilSettled } from "../../../shared/query/usePollUntilSettled";
+import { homeKeys } from "../../home/model/queryKeys";
 import { getRoute, openRoute, OpenRouteAccepted, RouteView } from "../api/networkApi";
-import { DEFAULT_POLL, pollRoute, PollOptions } from "./pollRoute";
+import { isSettled } from "./messages";
+import { networkKeys } from "./queryKeys";
 
 export type OpeningState =
   | { status: "idle" }
@@ -18,52 +22,51 @@ export interface UseRouteOpening {
   reset: () => void;
 }
 
-type PollTuning = Pick<PollOptions, "intervalMs" | "timeoutMs">;
-
 /**
- * Opens one route from the route flow: `POST /routes` (202), then the existing `pollRoute` until
- * the wallet has answered. Leaving the page or calling `reset` stops polling.
+ * Opens one route from the route flow: `POST /routes` (a mutation, 202), then the route is polled
+ * (`usePollUntilSettled`) until the wallet has answered. Leaving the page or calling `reset` stops
+ * polling. The route list is only marked stale: the page re-reads it once the route is ACTIVE.
  */
 export function useRouteOpening(poll: PollTuning = DEFAULT_POLL): UseRouteOpening {
-  const [state, setState] = useState<OpeningState>({ status: "idle" });
-  const [round, setRound] = useState(0);
-  const controller = useRef<AbortController | null>(null);
-  const { intervalMs, timeoutMs } = poll;
-
-  useEffect(() => () => controller.current?.abort(), []);
-
-  const accepted = state.status === "pending" && !state.slow ? state.accepted : null;
-  useEffect(() => {
-    if (!accepted) return;
-    const c = new AbortController();
-    controller.current = c;
-    pollRoute(accepted.routeId, getRoute, { intervalMs, timeoutMs, signal: c.signal }).then((outcome) => {
-      if (outcome.kind === "aborted") return;
-      if (outcome.kind === "timeout") setState({ status: "pending", accepted, slow: true });
-      else setState({ status: "settled", accepted, route: outcome.route });
-    });
-    return () => c.abort();
-  }, [accepted, round, intervalMs, timeoutMs]);
-
-  const open = useCallback(async (from: string, to: string) => {
-    setState({ status: "sending" });
-    try {
-      const result = await openRoute({ from, to });
-      setState({ status: "pending", accepted: result, slow: false });
-    } catch (e) {
-      setState({ status: "error", error: e instanceof ApiError ? e : new ApiError(0, "client.unexpected", "Could not open the route.") });
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) => openRoute({ from, to }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: networkKeys.routes.list(), refetchType: "none" });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
     }
-  }, []);
+  });
 
+  const accepted = mutation.data ?? null;
+  const polling = usePollUntilSettled<RouteView>({
+    ids: accepted ? [accepted.routeId] : [],
+    queryKey: networkKeys.routes.detail,
+    read: getRoute,
+    isSettled: (route) => isSettled(route.status),
+    poll
+  });
+
+  const { mutateAsync, reset } = mutation;
+  const open = useCallback(
+    async (from: string, to: string) => {
+      await mutateAsync({ from, to }).catch(() => {}); // the error is in the state
+    },
+    [mutateAsync]
+  );
+
+  const { recheck: recheckId } = polling;
+  const acceptedId = accepted?.routeId ?? null;
   const recheck = useCallback(() => {
-    setState((s) => (s.status === "pending" ? { ...s, slow: false } : s));
-    setRound((r) => r + 1);
-  }, []);
+    if (acceptedId) recheckId(acceptedId);
+  }, [acceptedId, recheckId]);
 
-  const reset = useCallback(() => {
-    controller.current?.abort();
-    setState({ status: "idle" });
-  }, []);
+  let state: OpeningState;
+  if (mutation.isPending) state = { status: "sending" };
+  else if (mutation.isError) state = { status: "error", error: toApiError(mutation.error, "Could not open the route.") };
+  else if (accepted) {
+    const route = polling.values.get(accepted.routeId) ?? null;
+    state = route && isSettled(route.status) ? { status: "settled", accepted, route } : { status: "pending", accepted, slow: polling.slow.has(accepted.routeId) };
+  } else state = { status: "idle" };
 
   return { state, open, recheck, reset };
 }

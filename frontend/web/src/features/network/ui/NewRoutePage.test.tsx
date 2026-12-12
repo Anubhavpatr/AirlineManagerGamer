@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "../../../shared/api/ApiError";
 import * as networkApi from "../api/networkApi";
 import * as worldApi from "../api/worldApi";
 import { audit, CONTINENTS, EU_COUNTRIES, hub, LGW, LHR, MAN, routeQuote, routeView } from "../testing/fixtures";
 import { NewRoutePage } from "./NewRoutePage";
+import { renderWithClient } from "../../../shared/testing/render";
 
 function renderPage() {
-  render(
+  renderWithClient(
     <MemoryRouter>
       <NewRoutePage />
     </MemoryRouter>
@@ -164,7 +165,7 @@ describe("NewRoutePage: open route", () => {
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(within(confirm).getByRole("button", { name: "Yes, open it" }));
 
-    expect(open).toHaveBeenCalledWith({ from: "DXB", to: "LHR" });
+    await waitFor(() => expect(open).toHaveBeenCalledWith({ from: "DXB", to: "LHR" }));
     expect((await within(panel).findByText(/Route requested/)).textContent).toContain("Paying 179,760 cash…");
     await tick(3000);
     expect(await within(panel).findByText("Route DXB → LHR is open.")).toBeTruthy();

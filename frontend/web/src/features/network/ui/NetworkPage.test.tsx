@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "../../../shared/api/ApiError";
 import * as networkApi from "../api/networkApi";
@@ -8,6 +8,7 @@ import * as worldApi from "../api/worldApi";
 import { Airport } from "../api/worldApi";
 import { NetworkPage } from "./NetworkPage";
 import { hub } from "../testing/fixtures";
+import { renderWithClient } from "../../../shared/testing/render";
 
 const airport = (iata: string, name: string, city: string, countryCode: string): Airport => ({
   iata,
@@ -44,7 +45,7 @@ function mockWorld() {
 }
 
 function renderPage(onNavigateHome = vi.fn()) {
-  render(
+  renderWithClient(
     <MemoryRouter>
       <NetworkPage onNavigateHome={onNavigateHome} pollOptions={{ intervalMs: 20, timeoutMs: 200 }} />
     </MemoryRouter>

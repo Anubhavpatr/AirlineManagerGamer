@@ -153,3 +153,44 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
 - **Who invalidates `homeKeys.all`:** profile save, route open and close, hub purchase, aircraft
   purchase, assignment and unassignment (everything the dashboard shows). `App`'s "close a route
   and Home waits until it is gone" test still sees exactly 3 reads.
+
+## 13. Network api module: one schema per response, written in one go
+
+- **Chosen:** `networkApi.ts` and `worldApi.ts` got every schema in the routes commit (routes, quotes,
+  hubs, audits, world), the hooks then moved one commit at a time. Types are `z.infer` of the
+  schemas; the hand-written interfaces are gone. Request bodies (`OpenRouteRequest`) stay plain
+  interfaces: they are not parsed.
+- **`cancelReason` is `z.string().nullable()`**, not an enum: the messages already fall back to a
+  generic sentence for unknown reasons, so a new reason from the backend must not turn a whole list
+  into a contract error. `CancelReason` stays as the union of reasons the client has words for.
+- **Statuses are enums** (`RouteStatus`, `HubStatus`, `AuditStatus`, `ContinentCode`): a new status
+  needs new UI (labels, polling rule), so it is a contract change and fails loudly.
+- **Instants stay `z.string()`**, not `z.iso.datetime()`: the client only sorts and displays them,
+  and a stricter format check could reject a valid Java `Instant` with nanoseconds.
+- **Round 4 additive fields stay `.optional()`**, as the old interfaces had them.
+- **`MarketAirportSchema = AirportSchema.required({...})`**: the old `Required<Pick<...>>` type, now
+  enforced at runtime for `/countries/{c}/airports`.
+
+## 14. Routes
+
+- **Chosen:** `useNetwork`, `useRouteList`, `useRouteOpening` keep their public shapes, so
+  `NetworkPage`, `NewRoutePage` and their widgets are unchanged. All three share one cache entry,
+  `networkKeys.routes.list()` (`staleTime` 0). Pending routes are polled with
+  `usePollUntilSettled` on `networkKeys.routes.detail(id)`, each read written into the list
+  (`setQueryData`). Close is a `useMutation` with `mutationKey: networkMutations.closeRoute`;
+  `closing` is derived with `useMutationState` (pending closes), not kept by hand.
+- **Invalidation after a write:** the hooks already hold the server's answer (the 202 body, the
+  polled route, the 204 of a close), so they write it into the list with `setQueryData` and
+  invalidate the list with `refetchType: "none"` (stale: the next mount re-reads, nothing re-reads
+  under the player now). Keys whose server state changed but whose answer we do not hold are
+  invalidated normally: `homeKeys.all` (open, close, a route turning ACTIVE) and the hubs list
+  (route counts, on close).
+- **Why not re-read the list at once:** right after a 202 the new route may not be in the list yet
+  (the old hub code guards against exactly that); re-reading would make the optimistic row blink
+  out. The old hooks never re-read the list after a command either, and the tests that pin this
+  behaviour (`useNetwork.test.ts`) stay unchanged.
+- **`useRouteOpening` does not put the pending route into the list:** in the route flow that would
+  mark the destination "already flown" and drop its quote while the opening is shown. The page
+  re-reads the list once the route is ACTIVE, as before.
+- **Test change:** two `expect(open).toHaveBeenCalledWith(...)` right after a click became
+  `await waitFor(...)` (see 11).

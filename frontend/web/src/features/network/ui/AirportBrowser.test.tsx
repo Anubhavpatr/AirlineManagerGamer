@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { ApiError } from "../../../shared/api/ApiError";
 import * as worldApi from "../api/worldApi";
 import { MarketAirport } from "../api/worldApi";
@@ -7,6 +7,7 @@ import { BrowserMode, QuoteState } from "../model/market";
 import { useAirportBrowser } from "../model/useAirportBrowser";
 import { CONTINENTS, EU_COUNTRIES, hubQuote, INV, LGW, LHR, MAN, routeQuote } from "../testing/fixtures";
 import { AirportBrowser } from "./AirportBrowser";
+import { renderWithClient } from "../../../shared/testing/render";
 
 interface HarnessProps {
   mode: BrowserMode;
@@ -58,7 +59,7 @@ afterEach(() => {
 
 describe("AirportBrowser: three levels", () => {
   it("goes continents → countries → airports with counts, and breadcrumbs go back a level", async () => {
-    render(<Harness mode="hub" />);
+    renderWithClient(<Harness mode="hub" />);
 
     const continents = await screen.findByRole("list", { name: "Continents" });
     expect(within(continents).getAllByRole("button").map((b) => b.textContent)).toEqual([
@@ -86,7 +87,7 @@ describe("AirportBrowser: three levels", () => {
   });
 
   it("shows the airport facts: name and IATA, city, passengers with stars, runway, tax", async () => {
-    render(<Harness mode="hub" />);
+    renderWithClient(<Harness mode="hub" />);
     await browseToUk();
 
     const row = screen.getByTestId("airport-LHR");
@@ -101,7 +102,7 @@ describe("AirportBrowser: three levels", () => {
 
   it("offers Try again when a level cannot load", async () => {
     vi.mocked(worldApi.listCountries).mockRejectedValueOnce(new ApiError(404, "world.continent_not_found", "raw"));
-    render(<Harness mode="hub" />);
+    renderWithClient(<Harness mode="hub" />);
     fireEvent.click(await screen.findByRole("button", { name: /^Europe/ }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("This continent is not part of the game world.");
@@ -118,7 +119,7 @@ describe("AirportBrowser: hub mode", () => {
       MAN: { status: "ready", value: { kind: "hub", quote: hubQuote("MAN", 0, true) } },
       INV: { status: "loading" }
     };
-    render(<Harness mode="hub" quotes={quotes} owned={["LHR"]} onChoose={onChoose} />);
+    renderWithClient(<Harness mode="hub" quotes={quotes} owned={["LHR"]} onChoose={onChoose} />);
     await browseToUk();
 
     expect(screen.getByRole("columnheader", { name: "Hub price" })).toBeTruthy();
@@ -145,7 +146,7 @@ describe("AirportBrowser: route mode", () => {
   };
 
   it("shows distance and the net price with its discount badge; disables the hub and airports under 100 km with the reason", async () => {
-    render(<Harness mode="route" originIata="LHR" quotes={quotes} />);
+    renderWithClient(<Harness mode="route" originIata="LHR" quotes={quotes} />);
     await browseToUk();
 
     expect(screen.getByRole("columnheader", { name: "Route price" })).toBeTruthy();
@@ -165,7 +166,7 @@ describe("AirportBrowser: route mode", () => {
   });
 
   it("sorts by passengers (default) or by distance, with aria-sort on the column", async () => {
-    render(<Harness mode="route" originIata="LHR" quotes={quotes} />);
+    renderWithClient(<Harness mode="route" originIata="LHR" quotes={quotes} />);
     await browseToUk();
 
     expect(rowIatas()).toEqual(["LHR", "LGW", "MAN", "INV"]);
@@ -178,14 +179,14 @@ describe("AirportBrowser: route mode", () => {
   });
 
   it("disables destinations already flown from the hub", async () => {
-    render(<Harness mode="route" originIata="LHR" quotes={quotes} served={["MAN"]} />);
+    renderWithClient(<Harness mode="route" originIata="LHR" quotes={quotes} served={["MAN"]} />);
     await browseToUk();
     expect((screen.getByRole("button", { name: "Choose Manchester (MAN)" }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(screen.getByTestId("airport-MAN")).getByText("You already fly LHR – MAN")).toBeTruthy();
   });
 
   it("is operable with the keyboard: every step is a real button, reachable by Tab", async () => {
-    render(<Harness mode="route" originIata="LHR" quotes={quotes} />);
+    renderWithClient(<Harness mode="route" originIata="LHR" quotes={quotes} />);
     const europe = await screen.findByRole("button", { name: /^Europe/ });
     expect(europe.tagName).toBe("BUTTON");
     europe.focus();

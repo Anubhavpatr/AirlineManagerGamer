@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import { ApiError } from "../../../shared/api/ApiError";
 import * as networkApi from "../api/networkApi";
 import { RouteView } from "../api/networkApi";
+import { homeKeys } from "../../home/model/queryKeys";
+import { networkKeys } from "./queryKeys";
 import { useNetwork } from "./useNetwork";
+import { renderHookWithClient } from "../../../shared/testing/render";
 
 const active: RouteView = {
   routeId: "r-old",
@@ -41,7 +44,7 @@ afterEach(() => {
 describe("useNetwork", () => {
   it("loads the routes, newest first", async () => {
     vi.spyOn(networkApi, "listRoutes").mockResolvedValue([active, { ...pendingNew, status: "CANCELLED" }]);
-    const { result } = renderHook(() => useNetwork(poll));
+    const { result } = renderHookWithClient(() => useNetwork(poll));
 
     expect(result.current.list.status).toBe("loading");
     await tick();
@@ -56,7 +59,7 @@ describe("useNetwork", () => {
       .spyOn(networkApi, "getRoute")
       .mockResolvedValueOnce(pendingNew)
       .mockResolvedValue({ ...pendingNew, status: "ACTIVE", openedAt: "2026-12-11T10:00:02Z" });
-    const { result } = renderHook(() => useNetwork(poll));
+    const { result } = renderHookWithClient(() => useNetwork(poll));
     await tick();
 
     let outcome: Awaited<ReturnType<typeof result.current.open>> | undefined;
@@ -81,7 +84,7 @@ describe("useNetwork", () => {
   it("polls pending routes found on load, and marks them slow after the timeout", async () => {
     vi.spyOn(networkApi, "listRoutes").mockResolvedValue([pendingNew]);
     const getRoute = vi.spyOn(networkApi, "getRoute").mockResolvedValue(pendingNew);
-    const { result } = renderHook(() => useNetwork(poll));
+    const { result } = renderHookWithClient(() => useNetwork(poll));
     await tick();
 
     await tick(5000);
@@ -102,7 +105,7 @@ describe("useNetwork", () => {
   it("stops polling on unmount", async () => {
     vi.spyOn(networkApi, "listRoutes").mockResolvedValue([pendingNew]);
     const getRoute = vi.spyOn(networkApi, "getRoute").mockResolvedValue(pendingNew);
-    const { unmount } = renderHook(() => useNetwork(poll));
+    const { unmount } = renderHookWithClient(() => useNetwork(poll));
     await tick();
     await tick(1000);
     expect(getRoute).toHaveBeenCalledTimes(1);
@@ -116,7 +119,7 @@ describe("useNetwork", () => {
     vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
     const rejection = new ApiError(409, "network.route_exists", "exists");
     vi.spyOn(networkApi, "openRoute").mockRejectedValue(rejection);
-    const { result } = renderHook(() => useNetwork(poll));
+    const { result } = renderHookWithClient(() => useNetwork(poll));
     await tick();
 
     let outcome: unknown;
@@ -130,7 +133,7 @@ describe("useNetwork", () => {
   it("closes an ACTIVE route and records it as closed", async () => {
     vi.spyOn(networkApi, "listRoutes").mockResolvedValue([active]);
     const closeRoute = vi.spyOn(networkApi, "closeRoute").mockResolvedValue(undefined);
-    const { result } = renderHook(() => useNetwork(poll));
+    const { result } = renderHookWithClient(() => useNetwork(poll));
     await tick();
 
     let error: unknown = "unset";
@@ -148,7 +151,7 @@ describe("useNetwork", () => {
     vi.spyOn(networkApi, "listRoutes").mockResolvedValue([active]);
     vi.spyOn(networkApi, "closeRoute").mockRejectedValue(new ApiError(409, "network.route_not_active", "not active"));
     vi.spyOn(networkApi, "getRoute").mockResolvedValue({ ...active, status: "CLOSED" });
-    const { result } = renderHook(() => useNetwork(poll));
+    const { result } = renderHookWithClient(() => useNetwork(poll));
     await tick();
 
     let error: ApiError | null = null;
@@ -163,11 +166,46 @@ describe("useNetwork", () => {
 
   it("reports a failed load with a friendly message", async () => {
     vi.spyOn(networkApi, "listRoutes").mockRejectedValue(new ApiError(0, "network.unreachable", "x"));
-    const { result } = renderHook(() => useNetwork(poll));
+    const { result } = renderHookWithClient(() => useNetwork(poll));
     await tick();
     expect(result.current.list).toEqual({
       status: "error",
       message: "The server could not be reached. Check your connection and try again."
     });
+  });
+
+  it("after a close, marks the route list stale (without re-reading it now) and invalidates Home and the hubs", async () => {
+    const listRoutes = vi.spyOn(networkApi, "listRoutes").mockResolvedValue([active]);
+    vi.spyOn(networkApi, "closeRoute").mockResolvedValue(undefined);
+    const { result, client } = renderHookWithClient(() => useNetwork(poll));
+    client.setQueryData(homeKeys.dashboard(), { cached: true });
+    client.setQueryData(networkKeys.hubs.list(), []);
+    await tick();
+
+    await act(async () => {
+      await result.current.close("r-old");
+    });
+    await tick();
+
+    expect(client.getQueryState(networkKeys.routes.list())?.isInvalidated).toBe(true);
+    expect(client.getQueryState(homeKeys.dashboard())?.isInvalidated).toBe(true);
+    expect(client.getQueryState(networkKeys.hubs.list())?.isInvalidated).toBe(true);
+    expect(listRoutes).toHaveBeenCalledOnce(); // the cache already holds the server's answer
+    expect(result.current.routes[0]!.status).toBe("CLOSED");
+  });
+
+  it("shows the routes cached by another page at once, and re-reads them in the background", async () => {
+    const listRoutes = vi.spyOn(networkApi, "listRoutes").mockResolvedValue([active, pendingNew]);
+    vi.spyOn(networkApi, "getRoute").mockResolvedValue(pendingNew);
+    const { result, client } = renderHookWithClient(() => useNetwork(poll));
+    await tick();
+    expect(listRoutes).toHaveBeenCalledOnce();
+
+    const second = renderHookWithClient(() => useNetwork(poll), { client });
+    expect(second.result.current.list.status).toBe("ready");
+    expect(second.result.current.routes).toHaveLength(2);
+    await tick();
+    expect(listRoutes).toHaveBeenCalledTimes(2);
+    expect(result.current.routes).toHaveLength(2);
   });
 });

@@ -2,7 +2,6 @@ package com.airlinemanager.joblease;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -23,9 +22,11 @@ public class JobLeaseAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public JobLeases jobLeases(EntityManagerFactory entityManagerFactory, PlatformTransactionManager transactionManager,
-                               ObjectProvider<Clock> clock, Environment environment) {
+                               Environment environment) {
         EntityManager entityManager = SharedEntityManagerCreator.createSharedEntityManager(entityManagerFactory);
-        return new JobLeases(entityManager, transactionManager, clock.getIfAvailable(Clock::systemUTC),
+        // The system clock on purpose, not the service's Clock bean: lease timing is infrastructure,
+        // and a test clock moved for game logic must not strand a lease in the future.
+        return new JobLeases(entityManager, transactionManager, Clock.systemUTC(),
                 processOwner(environment.getProperty("spring.application.name", "app")));
     }
 

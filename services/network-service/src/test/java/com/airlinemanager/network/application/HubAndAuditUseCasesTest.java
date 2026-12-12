@@ -13,6 +13,7 @@ import com.airlinemanager.network.application.port.in.HandleWalletAnswerUseCase.
 import com.airlinemanager.network.application.port.in.HubQuoteView;
 import com.airlinemanager.network.application.port.in.HubView;
 import com.airlinemanager.network.application.port.in.OpenRouteCommand;
+import com.airlinemanager.network.application.port.in.OverdueBatch;
 import com.airlinemanager.network.application.port.in.OverduePayment;
 import com.airlinemanager.network.application.port.in.RequestAuditCommand;
 import com.airlinemanager.network.application.port.in.RouteQuoteView;
@@ -462,6 +463,23 @@ class HubAndAuditUseCasesTest {
         assertThat(cancelled.status()).isEqualTo(AuditStatus.CANCELLED);
         assertThat(cancelled.cancelReason()).isEqualTo("wallet.insufficient_funds");
         assertThat(cancelled.result()).isNull();
+    }
+
+    @Test
+    void theJobBatchCancelsOverdueHubsAndAuditsKindByKind() {
+        buy("DXB");
+        HubView lhr = buy("LHR");
+        AuditView requested = audit("DXB", "JFK");
+        clock.advance(TIMEOUT);
+        events.published.clear();
+
+        assertThat(timeout.cancelOverdueBatch(OverduePayment.Kind.HUB, 25)).isEqualTo(new OverdueBatch(1, 1));
+        assertThat(timeout.cancelOverdueBatch(OverduePayment.Kind.AUDIT, 25)).isEqualTo(new OverdueBatch(1, 1));
+        assertThat(timeout.cancelOverdueBatch(OverduePayment.Kind.HUB, 25)).isEqualTo(new OverdueBatch(0, 0));
+
+        assertThat(getHubs.getHub(player, lhr.hubId()).cancelReason()).isEqualTo("network.payment_timeout");
+        assertThat(getAudits.getAudit(player, requested.auditId()).cancelReason()).isEqualTo("network.payment_timeout");
+        assertThat(events.ofType(HubPurchaseCancelled.class)).hasSize(1);
     }
 
     @Test

@@ -96,6 +96,11 @@ class RoutePersistenceAdapter implements RouteRepository {
     }
 
     @Override
+    public List<Route> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+        return repository.findOverdueForUpdateSkipLocked(cutoff, limit).stream().map(RoutePersistenceAdapter::toDomain).toList();
+    }
+
+    @Override
     public List<RouteId> findPendingRequestedAtOrBefore(Instant cutoff, int limit) {
         return repository.findIdsByStatusRequestedAtOrBefore(RouteStatus.PENDING_PAYMENT.name(), cutoff,
                 PageRequest.of(0, limit)).stream().map(RouteId::new).toList();

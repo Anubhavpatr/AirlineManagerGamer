@@ -27,5 +27,13 @@ public interface RouteAuditRepository {
     /** Ids of audits still {@code PENDING_PAYMENT} requested at or before {@code cutoff}, oldest first. */
     List<AuditId> findPendingRequestedAtOrBefore(Instant cutoff, int limit);
 
+    /**
+     * Claims up to {@code limit} of the oldest {@code PENDING_PAYMENT} rows requested at or before
+     * {@code cutoff} with {@code FOR UPDATE SKIP LOCKED}: rows locked by another transaction (another
+     * replica's job, a wallet answer) are skipped, so concurrent runs take disjoint rows. Must be called
+     * inside the transaction that changes them (ADR 0019).
+     */
+    List<RouteAudit> findOverdueForUpdateSkipLocked(Instant cutoff, int limit);
+
     RouteAudit save(RouteAudit audit);
 }

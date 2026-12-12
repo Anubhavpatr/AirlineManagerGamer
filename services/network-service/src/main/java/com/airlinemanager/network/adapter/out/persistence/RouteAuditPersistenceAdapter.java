@@ -59,6 +59,11 @@ class RouteAuditPersistenceAdapter implements RouteAuditRepository {
     }
 
     @Override
+    public List<RouteAudit> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+        return repository.findOverdueForUpdateSkipLocked(cutoff, limit).stream().map(RouteAuditPersistenceAdapter::toDomain).toList();
+    }
+
+    @Override
     public List<AuditId> findPendingRequestedAtOrBefore(Instant cutoff, int limit) {
         return repository.findIdsByStatusRequestedAtOrBefore(AuditStatus.PENDING_PAYMENT.name(), cutoff,
                 PageRequest.of(0, limit)).stream().map(AuditId::new).toList();

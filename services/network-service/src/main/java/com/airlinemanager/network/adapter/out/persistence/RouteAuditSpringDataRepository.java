@@ -28,4 +28,9 @@ interface RouteAuditSpringDataRepository extends JpaRepository<RouteAuditJpaEnti
             + " ORDER BY a.requestedAt, a.auditId")
     List<UUID> findIdsByStatusRequestedAtOrBefore(@Param("status") String status, @Param("cutoff") Instant cutoff,
                                                   Pageable page);
+
+    /** Claim for the payment timeout job: {@code FOR UPDATE SKIP LOCKED} (ADR 0019). */
+    @Query(value = "SELECT * FROM route_audit WHERE status = 'PENDING_PAYMENT' AND requested_at <= :cutoff"
+            + " ORDER BY requested_at, audit_id LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    List<RouteAuditJpaEntity> findOverdueForUpdateSkipLocked(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
 }

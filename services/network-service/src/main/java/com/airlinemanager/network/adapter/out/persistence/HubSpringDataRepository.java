@@ -36,4 +36,9 @@ interface HubSpringDataRepository extends JpaRepository<HubJpaEntity, UUID> {
             + " ORDER BY h.requestedAt, h.hubId")
     List<UUID> findIdsByStatusRequestedAtOrBefore(@Param("status") String status, @Param("cutoff") Instant cutoff,
                                                   Pageable page);
+
+    /** Claim for the payment timeout job: {@code FOR UPDATE SKIP LOCKED} (ADR 0019). */
+    @Query(value = "SELECT * FROM hub WHERE status = 'PENDING_PAYMENT' AND requested_at <= :cutoff"
+            + " ORDER BY requested_at, hub_id LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    List<HubJpaEntity> findOverdueForUpdateSkipLocked(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
 }

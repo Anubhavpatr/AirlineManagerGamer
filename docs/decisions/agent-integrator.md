@@ -323,3 +323,93 @@ numbers are corrected.
   only as CSS).
 - Integrator: the merge resolutions and three fixes were never compiled; the extended e2e has never
   run.
+
+## Round 7 (phase 7: operations and revenue, plus wallet cash flow; ADR 0017, 0023, 0024, 0025)
+
+### Decisions (no questions asked; every (Recommended) option taken)
+
+| # | Question | Chosen | Why |
+|---|---|---|---|
+| R7-1 | Wait for the builders? | No wait was needed: all four DONE files (`opsservice`, `opsupstream`, `opsui`, `cashflow`) were on their branches at the first check | As instructed |
+| R7-2 | Merge order | `feature/wallet-cashflow` → `feature/operations-upstream` → `feature/operations-service` → `feature/operations-ui`, each `--no-ff` | As instructed. All four merged with **no conflict** (the builders kept to different sections of ARCHITECTURE.md and ADR 0019). The merged ARCHITECTURE.md and ADR 0019 were read twice: no duplicate or lost rows |
+| R7-3 | Wallet URL prefix `/api/wallets/me/...` instead of the task's `/api/wallet/me/...` | Accepted (the cashflow agent's D1) | The gateway forwards only `/api/wallets/**`, and `GET /api/wallets/me` already lives there. With the singular prefix the endpoints would be unreachable |
+| R7-4 | Home `operations.revenue` / `costs` on an unpaid day: who adapts? | Frontend zod becomes `.nullable()` (fix `ea096a8`) | home-view's contract (ADR 0023) and V8 make them null on an unpaid day, as `DailyResultUnpaid` carries only `amount`. Without the fix the whole Home response fails to parse on an unpaid day |
+| R7-5 | Study `result` shape: the brief gives none. The backend sends an `AuditDto` `{distanceKm, classes}` or an `EstimateDto`; the UI expected `{economy: {idealFare, demand, turnover}, …}` | Frontend schema accepts both backend shapes and maps them to the panel's view (fix `bf38037`); the old per-class shape still parses | Smallest change: one file and its test, no Java test to rewrite without a compiler. Audit: demand = `demandPerDay`, turnover per day = `floor(weeklyTurnover / 7)`. Simulation: ideal fare = reference fare, demand = `demandPerDay` at the simulated fares, turnover = `2 × fare × demandPerDay` |
+| R7-6 | `MarketResponse` is `@JsonInclude(NON_NULL)` at class level; zod has `faresChangeableAt` as nullable but required | No change | `RouteMarket.faresChangeableAt` is never null (it falls back to the opening instant), so the key is always sent |
+| R7-7 | Handling cost "6 × carried passengers": one leg or both? | Accepted as built (both legs, `passengers = 2 × carried each way`) | Consistent with revenue (both legs) and with `DailyResultSettled.passengers`; recorded as an interpretation |
+| R7-8 | e2e world speed | `WORLD_SPEED=2880` (a game day in 30 s) and `OPERATIONS_SETTLEMENT_INTERVAL=PT2S` in the CI e2e `.env`; compose passes `APP_OPERATIONS_SETTLEMENTINTERVAL` | Fast enough for a settled day within the smoke, slow enough that a sale quote does not age between quote and sale |
+| R7-9 | The fast world can settle a flown day during the round 6 assignment (a few seconds) and move cash, which would break the exact cash checks | Every cash check after the first assignment adds the net of the wallet's `flights` category (`GET /api/wallets/me/summary`, ADR 0025) | Exact and robust; it also exercises the new cash-flow API in e2e |
+| R7-10 | Second aircraft schedule in e2e | Two departures every day (minutes 360 and 1080 of each day, 14 a week) on DXB-AUH | "Departures every day" from the brief; 12 h apart, far beyond a short round trip |
+| R7-11 | Round 8 scope | Stars from the 7-day average, passenger characteristics, the spending level (expenses setting), ranking. Agenda, airline name/profile and airline value deferred | As instructed ("phase 8 (progression: stars, characteristics, expenses, ranking)") |
+| R7-12 | Round 8: who owns the characteristics? | Operations (derived from its own data: fares, cabins, schedules, spending level), not Progression as the background brief said | Every input and every effect is Operations data, so no replica is needed. Later sources send points to Operations |
+| R7-13 | Round 8 numbers | ADR 0026 (progression), 0027 (operations + Home), 0028 (frontend); migrations progression V1, operations V2, home-view V9; port 8089 | Next free numbers. 8089 is unused |
+| R7-14 | Help Center for round 8 | All five pages loaded at `/knowledge-base/<slug>/?lang=en`. The `/en/knowledge-base/<slug>` form gave 404 for every page, also through the category links. There is no separate article on expenses, single characteristics or star tiers. Services (841), research (903) and the agenda article were not read (later phases) | Listed in the round 8 brief's source table |
+
+### Contract check against `docs/next/round-7-brief.md` (read on `main` after the merges)
+
+| # | Line | Verdict |
+|---|---|---|
+| a1 | operations `V1`, network `V7`, home-view `V8` with those numbers; wallet `V4` (cash-flow index) does not collide | PASS |
+| a2 | no applied migration changed (`git diff 3aa7af9 HEAD` on migration files lists only the four new files) | PASS |
+| a3 | operations `V1` has `outbox_event` with the relay columns, `processed_event`, `job_lease`, `settlement_cursor` (and unique `(player_id, game_day)` on `daily_result`) | PASS |
+| b1 | `RouteOpenedPayloadV1` (`Integer fromMarketSize/toMarketSize`, `NON_NULL`) vs operations `RouteOpenedV1` (`Integer`, `ignoreUnknown`): same names and types; missing → `MarketSize.orDefault` = 5 with an INFO log | PASS |
+| b2 | `AircraftAssignedPayloadV1` (`List<Integer> departures`, `Integer economy/business/first/cruiseKmh`, `Long roundTripMinutes/distanceKm`) vs operations `AircraftAssignedV1`: same names and types; any of seats, cruise, distance, departures missing → no segment, WARN | PASS |
+| b3 | World `AirportResponse.marketSize` (int) vs operations `WorldAirportV1.marketSize` (`Integer`, missing = 5) | PASS |
+| c1 | `FaresChangedPayloadV1`, `DailyResultSettledPayloadV1`, `DailyResultUnpaidPayloadV1` field by field against the brief table; event types `operations.*`; topics `operations.market.events.v1` / `operations.result.events.v1`; key = `aggregate_id` = `playerId` | PASS |
+| c2 | home-view `OperationsEvents` (topic, type strings) and its records `DailyResultSettledV1(playerId, gameDay, Long revenue, costs, profit)`, `DailyResultUnpaidV1(playerId, gameDay, Long amount)` with `ignoreUnknown` | PASS |
+| c3 | ARCHITECTURE.md section 7: topics line, three catalogue rows, operations consumer rows, Home consumer row; section 3 context row | PASS |
+| c4 | wallet commands: `MoneyRequestPayloadV1` matches wallet's `MoneyRequestV1` (`requestId, playerId, currency, amount, reason`) on `wallet.wallet.commands.v1`; reasons `flight.revenue`, `flight.loss`, `route.study`, `study.refund` | PASS |
+| d1 | distance factor 1.0 to 1,500 km, linear to 0.6 at 8,000 km; base economy `60 × from × to × f`, business 12 %, first 3 % (floored) | PASS |
+| d2 | reference fare `40 + 0.09 × d` (half up), business 2.6×, first 4.5×; demand `base × max(0, 2 − p/ref)`; bounds `ref/2 ≤ p ≤ 2 ref` → `operations.fare_out_of_range` | PASS |
+| d3 | cooldown one game day, new fares from the next game day, free | PASS |
+| d4 | offered seats per game day = Σ seats × departures on weekday `minute / 1440`; daily demand = weekly / 7; carried = min; same load factor per aircraft | PASS |
+| d5 | revenue `2 × carried × fare`; costs `30 × cabinUnits × flightHours` + `250 × 2 × departures` + `6 × passengers`; costs rounded half down | PASS (handling counts both legs, R7-7) |
+| d6 | net `profit − carriedLoss`; credit `flight.revenue` / debit `flight.loss` / zero settled at once; `requestId` UUID v5 of `operations:<playerId>:<gameDay>` | PASS |
+| d7 | catch-up at most 7 game days (`SettlementCursor.nextStep`, skip logged); study fees 5,000 and 10,000 × trafficStars | PASS |
+| e1 | leases `operations.settlement` and `operations.study-timeout`, `JobSchedules.jitteredInitialDelay`, release in `finally`, no bare `@Scheduled` | PASS |
+| e2 | native `FOR UPDATE SKIP LOCKED LIMIT :limit` claims, limit ≤ 25 (`MAX_BATCH`); per player one mini transaction per game day; unique-key backstop | PASS |
+| e3 | first cursor under advisory xact lock `operations.cursor:<playerId>` (after the market lock) | PASS |
+| e4 | wallet answers by `requestId` under `PESSIMISTIC_WRITE`, idempotent; rejected debit → `UNPAID`, loss carried on the cursor; a credit is never rejected | PASS |
+| f1 | HTTP paths, methods, 202s, error codes and statuses (400 / 409 / 404 / 409), JWT `sub` only, foreign ids 404 | PASS |
+| f2 | zod vs Java, field by field: route market, detail, results, 202 | PASS (`loadFactor` a 0..1 fraction, `faresChangeableAt` never null, R7-6) |
+| f3 | zod vs Java: study `result` | FAIL, then fixed (`bf38037`) |
+| f4 | zod vs Java: Home `operations` block (`revenue`/`costs` null on an unpaid day) | FAIL, then fixed (`ea096a8`) |
+| g1 | `settings.gradle.kts`, root build list, `docker-compose.yml` (service, env, gateway `depends_on`), gateway routes in all three yml files plus `ProxyController` / `WebClientConfig` / `GatewayProperties`, CI image matrix, `scripts/local`, `.env.example`, README | PASS |
+| g2 | operations `application.yml` sets `lock_timeout`, `statement_timeout`, `idle_in_transaction_session_timeout`; `ArchitectureTest`, `NoRemoteCallInTransactionRulesTest`, `CoordinationSourceRulesTest` exist | PASS |
+| g3 | operations-service declares its own topics and DLTs (`KafkaTopicConfig`), since compose disables auto-create and Home waits for `operations.result.events.v1` | PASS |
+| h1 | grep of the round 7 diff (main code): no `synchronized`, `java.util.concurrent.locks`, `@Version`, session advisory locks or bare `@Scheduled`. `RestClient` appears only in `adapter.out.world`; `KafkaTemplate` only in the Kafka error-handler config | PASS |
+| h2 | audits: `@RemoteCall` `AirportCatalogue` is called in `RequestAuditService` (not transactional) before `AuditRequester` (`@Transactional`); network's origin lookup in `OpenRouteService` is outside the transaction | PASS |
+| h3 | ADR 0019: 10 operations inventory rows, 2 jobs rows, home-view `home.operations` lock | PASS |
+| i | `operationsKeys`, zod for every response, `usePollUntilSettled` for studies, `offerLevel` and fare bounds as tested functions, Home chip from the optional block, `paths.operations`, route and dock link, hook and page tests on `shared/testing/render.tsx` | PASS (the chip test is presentational, with no query, so it uses `MemoryRouter` only) |
+| j2a | wallet-cashflow touched only `services/wallet-service/**`, ADR 0025 and its two decision files | PASS |
+| j2b | `GET /api/wallets/me/transactions` and `/summary`, signed amounts, keyset cursor, 31-day cap, error codes `wallet.invalid_cursor` / `invalid_limit` / `invalid_range` / `range_too_large` (+ `invalid_currency`), player from JWT | PASS (prefix `/api/wallets`, R7-3) |
+| j2c | read-only: no `@Modifying`, outbox write, lock, new event or topic; `CashFlowCategory.of` is the single mapping, unknown → `other`, covers `flight.revenue`, `flight.loss`, `route.study`, `study.refund` and the existing reasons; no change to the credit/debit flow | PASS |
+| j2d | wallet rows from DONE-cashflow added to ARCHITECTURE.md (section 3 row, section 7 sentence, roadmap 7c) | done (`67bfc3e`) |
+| j1 | ADR 0017, 0023, 0024, 0025 exist once each; ADR 0008 / 0011 / 0014 / 0015 amendments present | PASS |
+
+### Fix commits
+
+- `ea096a8` fix(web): Home operations schema accepts null `revenue` and `costs` on an unpaid day, plus a test.
+- `bf38037` fix(web): the study result schema reads the audit and simulation shapes that operations-service sends, plus tests.
+- `67bfc3e` docs: wallet cash-flow rows in ARCHITECTURE.md; roadmap round 7 done, 7c added, 8 next.
+- `2a524ef` test(e2e): the extended smoke, the compose settlement interval and the CI fast world.
+
+### Not verified locally (carried from the DONE files; nothing was built or run by the integrator)
+
+- **Agent 1 (operations-service):**
+  - `ReplicasAndMarketsIntegrationTest`, `SettlementIntegrationTest` (four concurrent settlers,
+    exactly once; refused debit → `UNPAID`, loss carried and paid the next day) and
+    `StudiesIntegrationTest`.
+  - Hibernate `validate` against V1, especially `INT[]` ↔ `int[]` and `JSONB`.
+  - The image build and the stack starting with the new service.
+- **Agent 2 (upstream):**
+  - World `WorldServiceIntegrationTest`.
+  - Network `RouteMarketSizesIntegrationTest`, `RouteMarketSizesMigrationTest` and the existing
+    suites with the changed World stub.
+  - Fleet `FleetServiceIntegrationTest`.
+  - Home `HomeViewOperationsIntegrationTest` and `HomeOperationsMigrationTest`.
+- **Agent 3 (frontend):** no run against the real backend, no browser check (layout at ≤ 760 px seen
+  as CSS only).
+- **Cashflow agent:** `CashFlowIntegrationTest` (keyset paging over 1,000 rows, the summary equals
+  the items, a rejected debit, the V4 index); Hibernate's `UUID <` comparison in JPQL.
+- **Integrator:** the two frontend fixes and the extended e2e were never compiled or run.

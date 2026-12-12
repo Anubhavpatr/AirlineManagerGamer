@@ -1,6 +1,6 @@
 # Brief: progression (phase 8): stars, characteristics, ranking, agenda and airline profile
 
-> Status: **brief, not implemented.** Phase 8 starts after phase 7 (operations and revenue,
+> Status: **background**; the frozen contract for phase 8 is `docs/next/round-8-brief.md`, which wins where they differ. Phase 8 starts after phase 7 (operations and revenue,
 > `docs/next/operations-revenue-brief.md`, ADR 0017) is merged, because everything here is fed by
 > the daily result. Read `ARCHITECTURE.md` (sections 3, 5, 6, 7, 12, 13), ADR 0002 (player),
 > ADR 0006 (wallet), ADR 0014 to 0017 and `docs/next/feature-inventory.md` first.

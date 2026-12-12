@@ -1,6 +1,6 @@
 # Brief: round 7 (phase 7): operations and revenue
 
-> Status: **brief, not implemented.** This is the frozen contract for round 7, and Agent 4 checks
+> Status: **implemented in round 7** (ADR 0017, 0023, 0024; merged, CI pending). This was the frozen contract for round 7, and Agent 4 checked
 > the merged code against it. It replaces `docs/next/operations-revenue-brief.md` where the two
 > differ (that file was written before rounds 5 and 6; keep it as background). Read
 > `ARCHITECTURE.md` (sections 3, 5, 6, 7, 12, 13) first, then ADR 0006 (wallet), ADR 0008

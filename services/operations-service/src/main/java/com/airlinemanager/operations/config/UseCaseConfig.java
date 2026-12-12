@@ -1,0 +1,192 @@
+package com.airlinemanager.operations.config;
+
+import com.airlinemanager.domaincore.DomainEventPublisher;
+import com.airlinemanager.operations.application.port.in.CacheGameClockUseCase;
+import com.airlinemanager.operations.application.port.in.CancelOverdueStudiesUseCase;
+import com.airlinemanager.operations.application.port.in.ChangeFaresUseCase;
+import com.airlinemanager.operations.application.port.in.GetMarketsQuery;
+import com.airlinemanager.operations.application.port.in.GetResultsQuery;
+import com.airlinemanager.operations.application.port.in.GetStudyQuery;
+import com.airlinemanager.operations.application.port.in.HandleWalletAnswerUseCase;
+import com.airlinemanager.operations.application.port.in.ReplicateFlownAircraftUseCase;
+import com.airlinemanager.operations.application.port.in.ReplicateRoutesUseCase;
+import com.airlinemanager.operations.application.port.in.RequestAuditUseCase;
+import com.airlinemanager.operations.application.port.in.RequestSimulationUseCase;
+import com.airlinemanager.operations.application.port.in.SettleGameDaysUseCase;
+import com.airlinemanager.operations.application.port.out.AirportCatalogue;
+import com.airlinemanager.operations.application.port.out.DailyResultRepository;
+import com.airlinemanager.operations.application.port.out.FlownAircraftReplica;
+import com.airlinemanager.operations.application.port.out.GameClockRepository;
+import com.airlinemanager.operations.application.port.out.MarketStudyRepository;
+import com.airlinemanager.operations.application.port.out.ProcessedEvents;
+import com.airlinemanager.operations.application.port.out.RouteMarketRepository;
+import com.airlinemanager.operations.application.port.out.SettlementCursors;
+import com.airlinemanager.operations.application.service.AuditRequester;
+import com.airlinemanager.operations.application.service.CacheGameClockService;
+import com.airlinemanager.operations.application.service.ChangeFaresService;
+import com.airlinemanager.operations.application.service.GetMarketsService;
+import com.airlinemanager.operations.application.service.GetResultsService;
+import com.airlinemanager.operations.application.service.GetStudyService;
+import com.airlinemanager.operations.application.service.HandleWalletAnswerService;
+import com.airlinemanager.operations.application.service.MarketViews;
+import com.airlinemanager.operations.application.service.ReplicateFlownAircraftService;
+import com.airlinemanager.operations.application.service.ReplicateRoutesService;
+import com.airlinemanager.operations.application.service.RequestAuditService;
+import com.airlinemanager.operations.application.service.RequestSimulationService;
+import com.airlinemanager.operations.application.service.SettlementService;
+import com.airlinemanager.operations.application.service.StudyTimeoutService;
+import com.airlinemanager.operations.domain.model.CostModel;
+import com.airlinemanager.operations.domain.model.DaySettlement;
+import com.airlinemanager.operations.domain.model.DemandModel;
+import com.airlinemanager.operations.domain.model.MarketEstimator;
+import com.airlinemanager.operations.domain.model.RouteDayCalculator;
+import com.airlinemanager.operations.domain.model.StudyPricing;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
+
+/** Wires use cases to their ports. Application services carry no Spring stereotypes. */
+@Configuration
+@EnableConfigurationProperties(OperationsProperties.class)
+class UseCaseConfig {
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    // --- game-design rules (fail startup on bad numbers) ------------------------------------------
+
+    @Bean
+    DemandModel demandModel(OperationsProperties p) {
+        OperationsProperties.Demand d = p.demand();
+        OperationsProperties.FareRule f = p.fares();
+        return new DemandModel(d.perSizeProduct(), d.businessPercent(), d.firstPercent(), d.flatUntilKm(),
+                d.floorAtKm(), d.floorFactor(), f.base(), f.perKm(), f.businessMultiplier(), f.firstMultiplier());
+    }
+
+    @Bean
+    CostModel costModel(OperationsProperties p) {
+        OperationsProperties.Costs c = p.costs();
+        return new CostModel(c.flightHourPerCabinUnit(), c.departureFee(), c.handlingPerPassenger());
+    }
+
+    @Bean
+    RouteDayCalculator routeDayCalculator(DemandModel demand, CostModel costs) {
+        return new RouteDayCalculator(demand, costs);
+    }
+
+    @Bean
+    MarketEstimator marketEstimator(RouteDayCalculator calculator) {
+        return new MarketEstimator(calculator);
+    }
+
+    @Bean
+    DaySettlement daySettlement(RouteDayCalculator calculator) {
+        return new DaySettlement(calculator);
+    }
+
+    @Bean
+    StudyPricing studyPricing(OperationsProperties p) {
+        return new StudyPricing(p.studies().simulationFee(), p.studies().auditFeePerStar());
+    }
+
+    // --- replicas ----------------------------------------------------------------------------------
+
+    @Bean
+    ReplicateRoutesUseCase replicateRoutesUseCase(RouteMarketRepository markets, SettlementCursors cursors,
+                                                  GameClockRepository clocks, ProcessedEvents processedEvents,
+                                                  DemandModel demand) {
+        return new ReplicateRoutesService(markets, cursors, clocks, processedEvents, demand);
+    }
+
+    @Bean
+    ReplicateFlownAircraftUseCase replicateFlownAircraftUseCase(FlownAircraftReplica replica, GameClockRepository clocks,
+                                                                ProcessedEvents processedEvents) {
+        return new ReplicateFlownAircraftService(replica, clocks, processedEvents);
+    }
+
+    @Bean
+    CacheGameClockUseCase cacheGameClockUseCase(GameClockRepository clocks, ProcessedEvents processedEvents) {
+        return new CacheGameClockService(clocks, processedEvents);
+    }
+
+    // --- markets -----------------------------------------------------------------------------------
+
+    @Bean
+    MarketViews marketViews(FlownAircraftReplica replica, MarketEstimator estimator, OperationsProperties p) {
+        return new MarketViews(replica, estimator, p.fareChangeCooldown());
+    }
+
+    @Bean
+    GetMarketsQuery getMarketsQuery(RouteMarketRepository markets, MarketViews views) {
+        return new GetMarketsService(markets, views);
+    }
+
+    @Bean
+    ChangeFaresUseCase changeFaresUseCase(RouteMarketRepository markets, MarketViews views,
+                                          DomainEventPublisher eventPublisher, GameClockRepository clocks,
+                                          DemandModel demand, OperationsProperties p, Clock clock) {
+        return new ChangeFaresService(markets, views, eventPublisher, clocks, demand, p.fareChangeCooldown(), clock);
+    }
+
+    // --- studies -----------------------------------------------------------------------------------
+
+    @Bean
+    RequestSimulationUseCase requestSimulationUseCase(RouteMarketRepository markets, MarketStudyRepository studies,
+                                                      DomainEventPublisher eventPublisher, GameClockRepository clocks,
+                                                      DemandModel demand, StudyPricing pricing, Clock clock) {
+        return new RequestSimulationService(markets, studies, eventPublisher, clocks, demand, pricing, clock);
+    }
+
+    @Bean
+    AuditRequester auditRequester(MarketStudyRepository studies, DomainEventPublisher eventPublisher,
+                                  GameClockRepository clocks, StudyPricing pricing, Clock clock) {
+        return new AuditRequester(studies, eventPublisher, clocks, pricing, clock);
+    }
+
+    @Bean
+    RequestAuditUseCase requestAuditUseCase(AirportCatalogue airports, AuditRequester requester) {
+        return new RequestAuditService(airports, requester);
+    }
+
+    @Bean
+    GetStudyQuery getStudyQuery(MarketStudyRepository studies, GameClockRepository clocks, Clock clock) {
+        return new GetStudyService(studies, clocks, clock);
+    }
+
+    @Bean
+    CancelOverdueStudiesUseCase cancelOverdueStudiesUseCase(MarketStudyRepository studies,
+                                                            DomainEventPublisher eventPublisher, Clock clock,
+                                                            OperationsProperties p) {
+        return new StudyTimeoutService(studies, eventPublisher, clock, p.studies().paymentTimeout());
+    }
+
+    // --- results and settlement --------------------------------------------------------------------
+
+    @Bean
+    GetResultsQuery getResultsQuery(DailyResultRepository results) {
+        return new GetResultsService(results);
+    }
+
+    @Bean
+    SettleGameDaysUseCase settleGameDaysUseCase(SettlementCursors cursors, DailyResultRepository results,
+                                                RouteMarketRepository markets, FlownAircraftReplica replica,
+                                                DomainEventPublisher eventPublisher, DaySettlement daySettlement,
+                                                GameClockRepository clocks, Clock clock, OperationsProperties p) {
+        return new SettlementService(cursors, results, markets, replica, eventPublisher, daySettlement, clocks, clock,
+                p.settlementCatchUpDays());
+    }
+
+    @Bean
+    HandleWalletAnswerUseCase handleWalletAnswerUseCase(DailyResultRepository results, SettlementCursors cursors,
+                                                        MarketStudyRepository studies, FlownAircraftReplica replica,
+                                                        ProcessedEvents processedEvents,
+                                                        DomainEventPublisher eventPublisher, MarketEstimator estimator,
+                                                        GameClockRepository clocks, Clock clock) {
+        return new HandleWalletAnswerService(results, cursors, studies, replica, processedEvents, eventPublisher,
+                estimator, clocks, clock);
+    }
+}

@@ -1,6 +1,8 @@
 # Brief: hubs, the destination picker, paid audits and subsidised route prices (round 4)
 
-> Status: **brief, not implemented.** Copy this file to `docs/next/hubs-route-buying-brief.md`.
+> Status: **implemented, see ADR 0014 to 0016** ([0014](../adr/0014-airport-markets-and-home-hubs.md),
+> [0015](../adr/0015-network-hubs-audits-and-pricing.md), [0016](../adr/0016-frontend-hubs-and-airport-browser.md)).
+> Merged on `main` in round 4; fast checks passed, the end-to-end check is pending in CI (`e2e` job).
 > The **Frozen contract** section is authoritative: all three builders work against it in
 > parallel, and nobody changes it alone. Read `ARCHITECTURE.md` (sections 3, 5, 6, 7, 12, 13),
 > ADR 0001, 0002, 0005, 0008, 0011, 0012 and `docs/next/feature-inventory.md` first.

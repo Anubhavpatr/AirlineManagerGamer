@@ -9,13 +9,20 @@ import { activeRoute, aircraft, model } from "../testing/fixtures";
 import { DeliveryCountdown } from "./DeliveryCountdown";
 import { FleetPage } from "./FleetPage";
 
-function renderPage() {
+/**
+ * Real timers: reads every 20 ms. The timeout is long so a loaded machine never gives up before the
+ * second read; the "still arriving" test passes a short one on purpose.
+ */
+function renderPage(timeoutMs = 10_000) {
   renderWithClient(
     <MemoryRouter>
-      <FleetPage pollOptions={{ intervalMs: 20, timeoutMs: 400 }} />
+      <FleetPage pollOptions={{ intervalMs: 20, timeoutMs }} />
     </MemoryRouter>
   );
 }
+
+/** Generous: polling tests run alongside many others, and a loaded CI machine is slow. */
+const SLOW = { timeout: 10_000 };
 
 const button = (scope: HTMLElement, name: string | RegExp) => within(scope).getByRole("button", { name }) as HTMLButtonElement;
 const reasonOf = (el: HTMLElement) => document.getElementById(el.getAttribute("aria-describedby")!)!.textContent;
@@ -30,7 +37,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("FleetPage: delivery", () => {
+describe("FleetPage: delivery", { timeout: 20_000 }, () => {
   it("shows an aircraft on its way with every action disabled and why, then in service once delivered", async () => {
     const onItsWay = aircraft({ status: "IN_DELIVERY", deliveredAt: null, deliveryDueAt: new Date(Date.now() - 1_000).toISOString() });
     vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([onItsWay]);
@@ -46,7 +53,7 @@ describe("FleetPage: delivery", () => {
       expect(reasonOf(action)).toBe("On its way to your hub: actions unlock once it is delivered.");
     }
 
-    await waitFor(() => expect(within(card).getByText("In service")).toBeTruthy());
+    await waitFor(() => expect(within(card).getByText("In service")).toBeTruthy(), SLOW);
     expect(getAircraft).toHaveBeenCalledTimes(2);
     expect(button(card, "Sell").disabled).toBe(false);
   });
@@ -55,8 +62,8 @@ describe("FleetPage: delivery", () => {
     const late = aircraft({ status: "IN_DELIVERY", deliveredAt: null, deliveryDueAt: null });
     vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([late]);
     vi.spyOn(fleetApi, "getAircraft").mockResolvedValue(late);
-    renderPage();
-    expect(await screen.findByText(/Still arriving/, undefined, { timeout: 3_000 })).toBeTruthy();
+    renderPage(200);
+    expect(await screen.findByText(/Still arriving/, undefined, SLOW)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
   });
 });
@@ -81,7 +88,7 @@ describe("DeliveryCountdown (fake timers)", () => {
   });
 });
 
-describe("FleetPage: selling", () => {
+describe("FleetPage: selling", { timeout: 20_000 }, () => {
   it("shows the quote, sells for that value, re-quotes when the value changed, and drops the aircraft", async () => {
     vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([aircraft({ ageBand: 2, wearPercent: 30 })]);
     vi.spyOn(fleetApi, "getAircraft").mockResolvedValue(aircraft({ ageBand: 2, wearPercent: 31 }));
@@ -137,7 +144,7 @@ describe("FleetPage: selling", () => {
   });
 });
 
-describe("FleetPage: weekly calendar", () => {
+describe("FleetPage: weekly calendar", { timeout: 20_000 }, () => {
   const assigned = aircraft({ assignment: { routeId: "r-1", weeklyRotations: 1 }, utilisation: 0.0595 });
 
   it("opens the calendar from the server's departures, saves through the schedule mutation and updates the card", async () => {

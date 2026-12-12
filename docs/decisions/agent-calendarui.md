@@ -144,3 +144,27 @@ available, so every new call is mocked in tests.
 
 - **Chosen:** `HomeFleetSchema.onOrder` optional; the Fleet caption gets " · N on order" and the
   accessible name ", N on order" only when N > 0.
+
+## 15. A missed "still processing" in `usePollUntilSettled` (found while testing)
+
+- **Finding:** with real timers the give-up could be lost: a read ending just before the deadline
+  renders "not slow yet"; the `useQueries` options effect then re-evaluates `refetchInterval` just
+  after the deadline and stops the interval; no read follows, nothing renders, and "Still
+  processing" never appears. Reproduced in about one run in three of the existing fleet "gives up"
+  test, more often under load (the round 6 page renders more).
+- **Options:** (a) a one-shot timer in the hook that re-renders at the next deadline; (b) longer
+  timeouts in the tests only; (c) leave it.
+- **Chosen:** (a), with a fake-timer regression test that fails without it. It is a timer that
+  re-checks the give-up, not a poll: nothing is read.
+- **Why:** It is a real bug players would hit (a spinner forever instead of "Check again"), in the one
+  shared polling rule, which this round relies on for deliveries.
+
+## 16. Test timing on a loaded machine
+
+- **Finding:** page tests poll with real timers (20 ms reads, 200 ms timeout). With other agents'
+  builds running, a 200 ms timeout can expire before the second read, and two 20 ms reads can finish
+  before a test checks the pending state in between.
+- **Chosen:** in the fleet page tests and the retired `NewRouteForm` test (the network test that
+  failed this way), a long poll timeout except in the tests that test the give-up, 250 ms reads where
+  a test checks a pending state, and longer `waitFor` timeouts. Test-only changes; the production
+  tuning is unchanged.

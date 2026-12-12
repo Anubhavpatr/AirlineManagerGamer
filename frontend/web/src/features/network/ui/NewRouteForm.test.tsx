@@ -17,7 +17,9 @@ import { renderWithClient } from "../../../shared/testing/render";
  * keep it covered while it stays in the tree, wired the way NetworkPage used to wire it.
  */
 function FormHarness() {
-  const network = useNetwork({ intervalMs: 20, timeoutMs: 200 });
+  // Reads every 250 ms, so the pending state is still on screen when a test checks it, and a long
+  // timeout (no test here waits for the give-up) so a loaded machine never gives up early.
+  const network = useNetwork({ intervalMs: 250, timeoutMs: 10_000 });
   const fromSearch = useAirportSearch(0);
   const toSearch = useAirportSearch(0);
   return (
@@ -165,7 +167,7 @@ describe("NewRouteForm (retired from NetworkPage)", () => {
     const card = await screen.findByTestId("route-r-9");
     expect(within(card).getByText("Awaiting payment")).toBeTruthy();
 
-    await waitFor(() => expect(within(screen.getByTestId("route-r-9")).getByText("Active")).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByTestId("route-r-9")).getByText("Active")).toBeTruthy(), { timeout: 5_000 });
     expect((screen.getByRole("combobox", { name: "From" }) as HTMLInputElement).value).toBe("");
   });
 

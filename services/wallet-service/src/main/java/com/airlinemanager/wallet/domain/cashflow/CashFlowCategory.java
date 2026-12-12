@@ -1,0 +1,74 @@
+package com.airlinemanager.wallet.domain.cashflow;
+
+import java.util.Map;
+
+/**
+ * The group a money movement belongs to on the cash-flow screen (ADR 0025). The wallet does not
+ * interpret a {@code Reason} when it moves money. This is a read-side view of it, and
+ * {@link #of(String)} is the only place that maps a reason to a category, for both the history and
+ * the summary.
+ *
+ * <p>The mapping is stable: a reason keeps its category forever. A new reason is added to
+ * {@link #KNOWN}. Until then it is {@link #OTHER}, never an error. The declaration order is the order
+ * of the summary's {@code byCategory} list.
+ */
+public enum CashFlowCategory {
+
+    /** Daily flight results from operations: {@code flight.revenue}, {@code flight.loss}. */
+    FLIGHTS("flights"),
+    /** Buying and selling aircraft: {@code aircraft.purchase}, {@code aircraft.sale}. */
+    AIRCRAFT("aircraft"),
+    /** Maintenance checks: {@code aircraft.check_a}, {@code aircraft.check_d}. */
+    MAINTENANCE("maintenance"),
+    /** Buying routes and hubs: {@code route.open}, {@code hub.purchase}. */
+    NETWORK("network"),
+    /** Paid audits and studies: {@code route.audit}, {@code route.study}. */
+    STUDIES("studies"),
+    /** Money given back for a payment that arrived too late: every {@code <x>.refund}. */
+    REFUNDS("refunds"),
+    /** Anything else, including reasons this version does not know yet. */
+    OTHER("other");
+
+    static final String REFUND_SUFFIX = ".refund";
+
+    /** Every reason an asker sends today (fleet, network, operations), by exact code. */
+    static final Map<String, CashFlowCategory> KNOWN = Map.ofEntries(
+            Map.entry("flight.revenue", FLIGHTS),
+            Map.entry("flight.loss", FLIGHTS),
+            Map.entry("aircraft.purchase", AIRCRAFT),
+            Map.entry("aircraft.sale", AIRCRAFT),
+            Map.entry("aircraft.check_a", MAINTENANCE),
+            Map.entry("aircraft.check_d", MAINTENANCE),
+            Map.entry("route.open", NETWORK),
+            Map.entry("hub.purchase", NETWORK),
+            Map.entry("route.audit", STUDIES),
+            Map.entry("route.study", STUDIES),
+            Map.entry("aircraft.refund", REFUNDS),
+            Map.entry("route.refund", REFUNDS),
+            Map.entry("hub.refund", REFUNDS),
+            Map.entry("audit.refund", REFUNDS),
+            Map.entry("study.refund", REFUNDS));
+
+    private final String code;
+
+    CashFlowCategory(String code) {
+        this.code = code;
+    }
+
+    /** The lowercase code clients see, e.g. {@code flights}. Never change a published code. */
+    public String code() {
+        return code;
+    }
+
+    /** Total: every reason, known, unknown, blank or null, has exactly one category. */
+    public static CashFlowCategory of(String reason) {
+        if (reason == null) {
+            return OTHER;
+        }
+        CashFlowCategory known = KNOWN.get(reason);
+        if (known != null) {
+            return known;
+        }
+        return reason.endsWith(REFUND_SUFFIX) && reason.length() > REFUND_SUFFIX.length() ? REFUNDS : OTHER;
+    }
+}

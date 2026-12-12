@@ -20,11 +20,12 @@ services/
   player-service/       Player: created from UserRegistered, profile updates               :8082
   wallet-service/       Wallet: balances, credit/debit commands and answers                :8083
   home-view-service/    Home screen read model (GET /api/home/me), projects all events     :8084
-  world-service/        World: game clock and airport reference data                       :8085
-  network-service/      Network: routes between airports, paid through the wallet saga     :8086
+  world-service/        World: game clock, airports, countries and airport markets         :8085
+  network-service/      Network: hubs, paid audits, discounted routes (wallet sagas)       :8086
   fleet-service/        Fleet: aircraft catalogue, buying, cabins, route assignment, wear  :8087
-frontend/web/           Vite + React + TypeScript (Home, Profile, Network, Fleet pages)    :3000
+frontend/web/           Vite + React + TypeScript (Home, Profile, Network, Hubs, Fleet)    :3000
 docker-compose.yml      postgres + kafka + all services + frontend
+scripts/e2e-smoke.sh    end-to-end smoke test through the gateway (curl + jq; used by CI)
 ```
 
 Gateway routes: `/api/auth/**` → auth, `/api/players/**` → player, `/api/wallets/**` → wallet,
@@ -64,10 +65,18 @@ TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
 
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/home/me
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/world/airports
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/world/continents
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/world/countries/AE/airports
 ```
 
-Or open http://localhost:3000, register, and use the Home, Profile, Network (`/network`) and
-Fleet (`/fleet`) pages. On `/network` you open a route between two airports; it costs cash and
+Or open http://localhost:3000, register, and use the Home, Profile, Network (`/network`), Hubs
+(`/hubs`) and Fleet (`/fleet`) pages. A new player first chooses a **hub** (the first one is
+free; Home asks for it). Every route starts at one of your hubs: on `/network/new` you browse the
+**airport browser** (continent, then country, then that country's airports with yearly
+passengers, traffic stars, runway category, tax per flight and distance), can pay for an
+**audit** of a destination (traffic, tax, weekly demand per class), and open the route. Route
+prices carry a **discount** per hub that shrinks with every route opened there, so buying
+another hub on `/hubs` restarts it. Routes closer than 100 km are refused. A route costs cash and
 shows up on the Home globe once the wallet has paid for it. On `/fleet` you pick one of your
 routes to see which aircraft models fit it (range and runway category), buy one with a cabin
 layout, assign it to a route for a number of weekly round trips and pay for its checks as it
@@ -75,7 +84,12 @@ wears. Home's Fleet button shows how many aircraft you own and how many have no 
 
 World's airport answer (`GET /api/world/airports/{iata}`) includes `runwayCategory` (1..10,
 derived from the longest runway; ADR 0012): an aircraft model needs at least its own category
-at both ends of a route.
+at both ends of a route. Since ADR 0014 it also includes `countryName`, `continent`,
+`annualPassengers`, `trafficStars` (1..5) and `taxPerFlight`, and World serves the browser:
+`GET /api/world/continents`, `/api/world/continents/{code}/countries` and
+`/api/world/countries/{code}/airports`. Network's hub, quote and audit calls are
+`/api/network/hubs` (`/quote?iata=`), `/api/network/routes/quote?from=&to=` and
+`/api/network/audits` (ADR 0015).
 
 Watch events:
 
@@ -119,7 +133,12 @@ cd frontend/web && npm test  # Vitest
 1. **Backend:** `./gradlew build` (unit, web-slice, ArchUnit).
 2. **Integration:** `./gradlew integrationTest` (Testcontainers on the runner's Docker).
 3. **Frontend:** `npm ci`, `npm test`, `npm run build`.
-4. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
+4. **End-to-end (`e2e`):** after backend and frontend pass, `docker compose up -d --build` on the
+   runner, wait for the gateway, then [`scripts/e2e-smoke.sh`](scripts/e2e-smoke.sh): register,
+   Home ready, world browser, free first hub, route quote and paid audit, discounted routes,
+   the 100 km rule, buy an aircraft, close a route. Logs of every service are printed on failure.
+   It does not gate the image job yet.
+5. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
    they are pushed to `ghcr.io/<owner>/airline-manager-<service>`, tagged `sha-<commit>` and
    `latest`. Pull requests build the images but do not push them.
 

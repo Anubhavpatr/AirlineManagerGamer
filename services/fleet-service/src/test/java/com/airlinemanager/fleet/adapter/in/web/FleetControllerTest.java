@@ -196,7 +196,7 @@ class FleetControllerTest {
                 .andExpect(jsonPath("$[0].departures.length()").value(49))
                 .andExpect(jsonPath("$[0].departures[1]").value(204))
                 .andExpect(jsonPath("$[0].roundTripMinutes").value(204))
-                .andExpect(jsonPath("$[0].utilisation").value(99.16))
+                .andExpect(jsonPath("$[0].utilisation").value(0.9916))
                 .andExpect(jsonPath("$[1].departures.length()").value(0))
                 .andExpect(jsonPath("$[1].roundTripMinutes").isEmpty())
                 .andExpect(jsonPath("$[1].utilisation").value(0))
@@ -247,7 +247,7 @@ class FleetControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.assignment.routeId").value(ROUTE_ID.toString()))
                 .andExpect(jsonPath("$.departures[0]").value(0))
-                .andExpect(jsonPath("$.utilisation").value(99.16));
+                .andExpect(jsonPath("$.utilisation").value(0.9916));
 
         mvc.perform(put("/api/fleet/aircraft/" + AIRCRAFT_ID + "/schedule").with(player())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"routeId\":\"" + ROUTE_ID + "\"}"))

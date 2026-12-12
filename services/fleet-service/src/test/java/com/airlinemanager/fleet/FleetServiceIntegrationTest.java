@@ -505,7 +505,7 @@ class FleetServiceIntegrationTest {
         assertThat(scheduled.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(scheduled.getBody().get("departures").toString()).isEqualTo("[0,1440,9000]");
         assertThat(scheduled.getBody().get("roundTripMinutes").asLong()).isEqualTo(200);
-        assertThat(scheduled.getBody().get("utilisation").decimalValue()).isEqualByComparingTo("5.95");
+        assertThat(scheduled.getBody().get("utilisation").decimalValue()).isEqualByComparingTo("0.0595");
         assertThat(scheduled.getBody().at("/assignment/weeklyRotations").asInt()).isEqualTo(3);
         assertThat(aircraft(player, aircraftId).get("departures").toString()).isEqualTo("[0,1440,9000]");
         ResponseEntity<JsonNode> overlap = schedule(player, aircraftId, route, List.of(0, 10_000));

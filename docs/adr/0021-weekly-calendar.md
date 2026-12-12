@@ -40,8 +40,8 @@ departure rule and no overnight rule: those are ours.
   their 6a meaning. Wear uses the 6a formula: the times within the week do not change the hours
   flown per week.
 - **Utilisation** = `weeklyRotations × roundTripMinutes / 10,080`. The domain gives it in basis
-  points, floored (`utilisationBasisPoints()`, 10,000 = 100 %); the API returns it as a percentage
-  with two decimals. The UI marks 90 % and above green (brief, Agent 3).
+  points, floored (`utilisationBasisPoints()`, 10,000 = 100 %); the API returns it as a fraction
+  0..1 with four decimals (changed at integration to match the brief's formula and ADR 0022). The UI marks 90 % and above green (brief, Agent 3).
 - Still one route per aircraft per week (brief, "Out of scope").
 
 ### Aggregate methods
@@ -94,7 +94,7 @@ owned, range, runway, then the week, then worn out.
   week to back to back.
 - `GET /api/fleet/aircraft` and `GET /api/fleet/aircraft/{id}` get three top-level fields:
   `departures` (sorted minutes, `[]` when unassigned), `roundTripMinutes` (`null` when unassigned),
-  `utilisation` (percent, two decimals, `0` when unassigned). `assignment` keeps
+  `utilisation` (fraction 0..1, four decimals, `0` when unassigned). `assignment` keeps
   `{ routeId, weeklyRotations }`.
 
 ### Locks

@@ -11,7 +11,8 @@ import java.util.List;
  * {@code deliveryDueAt} (set only while {@code IN_DELIVERY}, ADR 0020) are {@code null} when not applicable.
  * Times ISO-8601 UTC. The weekly calendar (ADR 0021): {@code departures} are sorted minutes of the
  * week ({@code []} when unassigned), {@code roundTripMinutes} the length of each block ({@code null}
- * when unassigned), {@code utilisation} the share of the week flown in percent, two decimals.
+ * when unassigned), {@code utilisation} the share of the week flown as a fraction 0..1, four decimals
+ * ({@code rotations × roundTrip / 10,080}, the brief's formula; the UI shows it as a percentage).
  */
 record AircraftResponse(String aircraftId, String modelId, String modelName, String registration, String status,
                         int economy, int business, int first, int wearPercent, int ageBand, Assignment assignment,
@@ -31,6 +32,6 @@ record AircraftResponse(String aircraftId, String modelId, String modelName, Str
                 a.pendingCheck() == null ? null : a.pendingCheck().name(), a.price(), a.orderedAt().toString(),
                 a.deliveredAt() == null ? null : a.deliveredAt().toString(), a.cancelReason(),
                 a.deliveryDueAt() == null ? null : a.deliveryDueAt().toString(),
-                a.departures(), a.roundTripMinutes(), BigDecimal.valueOf(a.utilisationBasisPoints(), 2));
+                a.departures(), a.roundTripMinutes(), BigDecimal.valueOf(a.utilisationBasisPoints(), 4));
     }
 }

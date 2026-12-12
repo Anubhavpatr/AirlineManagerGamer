@@ -13,6 +13,7 @@ import com.airlinemanager.operations.domain.model.ResultStatus;
 import com.airlinemanager.operations.domain.model.Seats;
 import com.airlinemanager.operations.domain.model.SettlementCursor;
 import com.airlinemanager.operations.domain.model.SettlementRequestIds;
+import com.airlinemanager.operations.domain.model.WeeklyDepartures;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -75,6 +76,27 @@ class SettlementUseCasesTest {
         assertThat(result.status()).isEqualTo(ResultStatus.SETTLED);
         assertThat(h.events.of(DailyResultSettled.class)).singleElement()
                 .satisfies(e -> assertThat(e.profit()).isEqualTo(16800));
+    }
+
+    @Test
+    void aRescheduleMidDayCountsTheDeparturesOfBothSchedules() {
+        h.clock.now = OperationsHarness.REAL_START.plus(Duration.ofHours(9)); // Monday 09:00
+        h.openRoute(ROUTE, PLAYER);
+        h.assign(AIRCRAFT, PLAYER, ROUTE, new Seats(100, 0, 0), 100, WeeklyDepartures.of(List.of(600, 1200)));
+        h.advance(Duration.ofHours(6)); // 15:00: the 10:00 departure flew, the 20:00 one will not
+        h.unassign(AIRCRAFT, PLAYER, ROUTE);
+        h.assign(AIRCRAFT, PLAYER, ROUTE, new Seats(100, 0, 0), 100, WeeklyDepartures.of(List.of(1320)));
+        h.advance(Duration.ofHours(10)); // Tuesday 01:00
+
+        h.settleAll(PLAYER);
+
+        DailyResult monday = h.results.on(PLAYER, MONDAY).orElseThrow();
+        // two departures of 100 seats, all taken: 2 × 2 × 100 × 130 revenue; 2 × 8,000 flying + 6 × 400 handling
+        assertThat(monday.lines()).singleElement().satisfies(line -> {
+            assertThat(line.passengers()).isEqualTo(400);
+            assertThat(line.revenue()).isEqualTo(52_000);
+            assertThat(line.costs()).isEqualTo(18_400);
+        });
     }
 
     @Test

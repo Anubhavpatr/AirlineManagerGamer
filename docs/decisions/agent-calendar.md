@@ -79,11 +79,14 @@ written by a transaction that holds their parent row.
 11. **Fetching**: departures are `LAZY` and added to the two existing entity graphs (single aircraft
     without a lock, and the player's list) so reads outside a transaction work. The locked loads
     read them inside their transaction. One set plus one bag is allowed by Hibernate.
-12. **ADR 0019 inventory rows for both fleet agents.** `docs/decisions/agent-delivery.md` is not on
-    `feature/fleet-delivery-sale` yet (checked with `git show`), so the rows describe what the brief
-    says Agent 1 adds: the delivery claim `findDeliveryDueForUpdateSkipLocked(now, 25)`
-    (`FOR UPDATE SKIP LOCKED`), the sale under the aircraft row lock, and the `fleet.delivery` lease.
-    Agent 4 should check the names against Agent 1's merged code.
+12. **ADR 0019 inventory rows for both fleet agents.** At the start `docs/decisions/agent-delivery.md`
+    was not on `feature/fleet-delivery-sale`, so the first rows followed the brief. Before finishing it
+    had appeared (its D2 table lists Agent 1's lock sites), and the rows now use its names:
+    `findDeliveryDueForUpdateSkipLocked` (`FOR UPDATE SKIP LOCKED`, `ix_aircraft_delivery_due`),
+    `SellAircraftService.sell` under `findByIdForUpdate` (`ux_money_request_sale` backstop), and the
+    `fleet.delivery` lease of `DeliveryJob` / `DeliveryService.deliverDueBatch`. Plus one row for the
+    calendar (no new lock: the assignment's row lock now also covers `scheduled_departure`), and one
+    `DeliveryJob` row in the jobs table.
 13. **Integration tests**: the V6 back-fill test is its own class (`ScheduledDepartureMigrationTest`),
     plain Postgres container plus the Flyway API: migrate to V4, seed 6a rows, migrate to the latest.
     Migrating to V4 rather than V5 keeps it valid before and after Agent 1's V5 is merged. The

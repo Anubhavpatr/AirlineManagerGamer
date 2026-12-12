@@ -228,3 +228,19 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
   `usePollUntilSettled.test.ts`.
 - **New test** `useAudit.test.ts`. Test change: one `expect(request).toHaveBeenCalledWith(...)` in
   `NewRoutePage.test.tsx` became `await waitFor(...)`.
+
+## 17. Quotes
+
+- **Chosen:** `useQuotes` keeps its shape. One query per wanted airport (`useQueries`), keys
+  `networkKeys.hubs.quote(iata)` / `networkKeys.routes.quote(from, iata)`, `staleTime` 60 s, so a
+  quote is shared by every page that shows the airport (the old cache lived for one page).
+- **At most 4 requests in flight:** React Query has no concurrency limit, so the `queryFn` runs
+  through a small limiter (`createLimiter(QUOTE_CONCURRENCY)`, one per hook instance) that hands a
+  finished request's slot to the next in line; a row the player has left is cancelled by React
+  Query (the `queryFn` reads `signal`) and dropped from the line without a request.
+- **`network.too_close` is data, not an error:** the `queryFn` returns `{ ok: false, error }` for
+  it, so it is cached like a price; any other error is thrown, stays a query error, and is asked
+  again on the next mount (both as before).
+- **`invalidate()` is `resetQueries`** on both quote prefixes, not `invalidateQueries`: a price
+  that moved (after a hub purchase or a route turning ACTIVE) shows "loading" again rather than
+  the old number while it re-reads, as the old hook did.

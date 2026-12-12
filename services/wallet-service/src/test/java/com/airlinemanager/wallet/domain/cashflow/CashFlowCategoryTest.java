@@ -1,0 +1,63 @@
+package com.airlinemanager.wallet.domain.cashflow;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.Arrays;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class CashFlowCategoryTest {
+
+    /** Every reason an asker sends today (fleet, network, operations in round 7). */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({
+            "flight.revenue,    flights",
+            "flight.loss,       flights",
+            "aircraft.purchase, aircraft",
+            "aircraft.sale,     aircraft",
+            "aircraft.check_a,  maintenance",
+            "aircraft.check_d,  maintenance",
+            "route.open,        network",
+            "hub.purchase,      network",
+            "route.audit,       studies",
+            "route.study,       studies",
+            "aircraft.refund,   refunds",
+            "route.refund,      refunds",
+            "hub.refund,        refunds",
+            "audit.refund,      refunds",
+            "study.refund,      refunds",
+    })
+    void everyKnownReasonHasItsCategory(String reason, String category) {
+        assertThat(CashFlowCategory.of(reason).code()).isEqualTo(category);
+    }
+
+    @Test
+    void theTableCoversEveryKnownReasonAndNothingMapsToOtherByName() {
+        assertThat(CashFlowCategory.KNOWN).hasSize(15).doesNotContainValue(CashFlowCategory.OTHER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"route.close", "reward.daily_login", "loan.repayment", "flight", "refund", ".refund",
+            "aircraft.lease", "", "ROUTE.OPEN", "route.open.extra"})
+    @NullSource
+    void anUnknownReasonIsOtherNeverAnError(String reason) {
+        assertThat(CashFlowCategory.of(reason)).isEqualTo(CashFlowCategory.OTHER);
+    }
+
+    @Test
+    void aFutureRefundReasonIsStillARefund() {
+        assertThat(CashFlowCategory.of("lease.refund")).isEqualTo(CashFlowCategory.REFUNDS);
+        assertThat(CashFlowCategory.of("operations.fare_change.refund")).isEqualTo(CashFlowCategory.REFUNDS);
+    }
+
+    /** Published codes and order (the summary's byCategory order); never change them. */
+    @Test
+    void codesAndOrderAreStable() {
+        assertThat(Arrays.stream(CashFlowCategory.values()).map(CashFlowCategory::code))
+                .containsExactly("flights", "aircraft", "maintenance", "network", "studies", "refunds", "other");
+    }
+}

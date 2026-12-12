@@ -67,6 +67,17 @@ class AircraftPersistenceAdapter implements AircraftRepository {
     }
 
     @Override
+    public Optional<Aircraft> findByIdForUpdateSkipLocked(AircraftId id) {
+        return repository.findByIdForUpdateSkipLocked(id.value()).map(AircraftPersistenceAdapter::toDomain);
+    }
+
+    @Override
+    public List<Aircraft> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+        return repository.findOverdueForUpdateSkipLocked(cutoff, limit).stream()
+                .map(AircraftPersistenceAdapter::toDomain).toList();
+    }
+
+    @Override
     public Optional<Aircraft> findByRequestIdForUpdate(RequestId requestId) {
         return repository.findIdByRequestId(requestId.value())
                 .flatMap(repository::findByIdForUpdate)

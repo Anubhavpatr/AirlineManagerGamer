@@ -11,6 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
+/**
+ * Keeps fleet's route replica in step with network's route events (ADR 0011). The row may not exist
+ * yet (an opened route, or a closure seen before the opening), so each event first takes the
+ * replica's advisory lock, then the row lock: lock order advisory key, then row (ADR 0019).
+ */
 public class ReplicateRoutesService implements ReplicateRoutesUseCase {
 
     private final RouteReplica replica;
@@ -27,6 +32,7 @@ public class ReplicateRoutesService implements ReplicateRoutesUseCase {
         if (!processedEvents.markProcessed(f.eventId())) {
             return Outcome.DUPLICATE_EVENT;
         }
+        replica.lockForReplication(f.routeId());
         if (replica.findByIdForUpdate(f.routeId()).isPresent()) {
             return Outcome.NO_CHANGE; // known, or closed before we saw it open
         }
@@ -40,6 +46,7 @@ public class ReplicateRoutesService implements ReplicateRoutesUseCase {
         if (!processedEvents.markProcessed(f.eventId())) {
             return Outcome.DUPLICATE_EVENT;
         }
+        replica.lockForReplication(f.routeId());
         Optional<OwnedRoute> known = replica.findByIdForUpdate(f.routeId());
         if (known.isEmpty()) {
             replica.save(OwnedRoute.tombstone(f.routeId(), f.playerId()));

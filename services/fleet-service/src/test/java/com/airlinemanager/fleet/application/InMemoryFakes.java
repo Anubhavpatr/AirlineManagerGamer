@@ -71,6 +71,25 @@ public final class InMemoryFakes {
             return findById(id);
         }
 
+        /** Ids in here count as held by another transaction: SKIP LOCKED leaves them out. */
+        public final java.util.Set<AircraftId> heldElsewhere = new java.util.HashSet<>();
+
+        @Override
+        public Optional<Aircraft> findByIdForUpdateSkipLocked(AircraftId id) {
+            locks.add("skip-locked:" + id);
+            return heldElsewhere.contains(id) ? Optional.empty() : findById(id);
+        }
+
+        @Override
+        public List<Aircraft> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+            return aircraft.values().stream()
+                    .filter(a -> !heldElsewhere.contains(a.id()))
+                    .filter(a -> a.pendingRequest().filter(r -> !r.requestedAt().isAfter(cutoff)).isPresent())
+                    .sorted(Comparator.comparing(a -> a.pendingRequest().orElseThrow().requestedAt()))
+                    .limit(limit).peek(a -> locks.add("skip-locked:" + a.id()))
+                    .map(InMemoryAircraftRepository::copy).toList();
+        }
+
         @Override
         public Optional<Aircraft> findByRequestIdForUpdate(RequestId requestId) {
             locks.add("request:" + requestId);
@@ -155,6 +174,11 @@ public final class InMemoryFakes {
         @Override
         public Optional<OwnedRoute> findById(RouteId id) {
             return Optional.ofNullable(routes.get(id));
+        }
+
+        @Override
+        public void lockForReplication(RouteId id) {
+            locks.add("replication:" + id);
         }
 
         @Override

@@ -7,6 +7,8 @@ import com.airlinemanager.fleet.domain.model.PlayerId;
 import com.airlinemanager.fleet.domain.model.RouteId;
 import com.airlinemanager.fleet.domain.model.RouteStatus;
 import com.airlinemanager.fleet.domain.model.RunwayCategory;
+import com.airlinemanager.outbox.AdvisoryLocks;
+import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
@@ -14,10 +16,19 @@ import java.util.Optional;
 @Component
 class RouteReplicaPersistenceAdapter implements RouteReplica {
 
-    private final RouteReplicaSpringDataRepository repository;
+    static final String REPLICATION_LOCK_NAMESPACE = "fleet.route_replica";
 
-    RouteReplicaPersistenceAdapter(RouteReplicaSpringDataRepository repository) {
+    private final RouteReplicaSpringDataRepository repository;
+    private final EntityManager entityManager;
+
+    RouteReplicaPersistenceAdapter(RouteReplicaSpringDataRepository repository, EntityManager entityManager) {
         this.repository = repository;
+        this.entityManager = entityManager;
+    }
+
+    @Override
+    public void lockForReplication(RouteId id) {
+        AdvisoryLocks.lockForTransaction(entityManager, AdvisoryLocks.key(REPLICATION_LOCK_NAMESPACE, id.toString()));
     }
 
     @Override

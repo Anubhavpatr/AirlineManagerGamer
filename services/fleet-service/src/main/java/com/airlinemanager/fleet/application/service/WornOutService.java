@@ -15,7 +15,9 @@ import java.util.Optional;
 
 /**
  * Enforces the take-off limit: an assigned aircraft whose derived wear reached 80 % loses its
- * route ({@code worn_out}). One aircraft per transaction, under the row lock (ADR 0011).
+ * route ({@code worn_out}). One aircraft per transaction, claimed with {@code FOR UPDATE SKIP LOCKED}:
+ * an aircraft another transaction holds (a player's change, another replica's run) is skipped and
+ * checked again next run (ADR 0011, ADR 0019). The domain re-checks the wear under the lock.
  */
 public class WornOutService implements ListAssignedAircraftQuery, UnassignWornOutAircraftUseCase {
 
@@ -41,7 +43,7 @@ public class WornOutService implements ListAssignedAircraftQuery, UnassignWornOu
     @Override
     @Transactional
     public boolean unassignIfWornOut(AircraftId aircraftId) {
-        Optional<Aircraft> found = aircraft.findByIdForUpdate(aircraftId);
+        Optional<Aircraft> found = aircraft.findByIdForUpdateSkipLocked(aircraftId);
         if (found.isEmpty() || !found.get().unassignIfWornOut(clocks.current(), clock.instant())) {
             return false;
         }

@@ -127,13 +127,37 @@ inserts a new result row of another day).
     `idealFare` (= reference fare), `weeklyDemand` and `demandPerDay` at it, `weeklyTurnover =
     2 × weeklyDemand × idealFare` (both directions, all demand carried). Simulation result: the
     market view at the simulated fares.
-16. **Payment timeout** of a study: `app.operations.study-payment-timeout` 10 min real time, job
+16. **Payment timeout** of a study: `app.operations.studies.payment-timeout` 10 min real time, job
     every 15 s (`app.operations.study-timeout-interval`). Late debit → `study.refund` credit, once.
 17. **Wallet answers.** `WalletCredited` (`flight.revenue`) and `WalletDebited` (`flight.loss` or
     `route.study`) and `WalletDebitRejected` are read; matched by `requestId` and player; a credit
-    answer to a debit request (or the reverse) is ignored with WARN; unknown ids ignored.
+    answer to a debit request (or the reverse) changes nothing (`NO_CHANGE`, logged at INFO);
+    unknown ids are ignored silently (other askers share the topic).
 18. **Kafka listener ids.** One `@KafkaListener` per topic, group `operations-service`, DLT
     `<topic>.operations-service.dlt` declared for each consumed topic.
 19. **Results endpoint.** `days` 1..60, default 7 (outside → 400 `request.invalid`).
 20. **Market tombstone.** `RouteClosed` for an unseen route stores a `CLOSED` market without
     airports (sizes 5, distance 0); a later `RouteOpened` of it is ignored (as fleet and home-view).
+21. **Settlement job loop.** Per run: claim ≤ 25 due players (keyset), and per claimed player run
+    mini transactions until nothing more is due, at most `catch-up + 1` (8) steps (one skip, then
+    the kept days); at most 40 claims (1,000 players) per run, the next run continues. A failure of
+    one player is logged and the run goes on with the next.
+22. **Rescheduling** is `AircraftUnassigned` then `AircraftAssigned` (round 6); an
+    `AircraftAssigned` while a segment is open also closes it first (same instant), so a lost or
+    reordered unassign cannot leave two open segments.
+23. **Malformed ids** in paths (`routeId`, `studyId`) answer 404 with the not-found code (they
+    cannot name a resource), not 400.
+24. **Additive response fields** beyond the frozen lists: `carriedLoss` on each result; `routeId`,
+    `from`, `to` on a study. Allowed by the versioning rules (additive).
+25. **Audit of one airport to itself** is refused before calling World (400 `operations.same_airport`).
+    An airport World does not know is 404 `operations.airport_not_found`; World down or an answer
+    without position or traffic stars is 503 `operations.airports_unavailable`.
+26. **Fare 0 or below** in a request is `operations.fare_out_of_range` (400), like any out-of-bounds
+    fare; a missing field is 400 `request.invalid`.
+27. **e2e smoke not extended here.** The brief's extended smoke needs Fleet's round 7 fields
+    (Agent 2) and a fast world speed in the e2e environment; it is left to the integration step
+    after both branches merge (recorded in DONE-opsservice.md).
+28. **Hibernate mapping.** `flown_aircraft.departures` is `int[]` with `@JdbcTypeCode(SqlTypes.ARRAY)`;
+    `market_study.result` is `jsonb` written by the persistence adapter with the application's
+    `ObjectMapper` (the domain result records round-trip, unit-tested). Both are checked by
+    `ddl-auto: validate` only in the Testcontainers tests (CI).

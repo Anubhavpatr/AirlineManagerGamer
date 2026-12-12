@@ -15,10 +15,12 @@ import { HubsPage } from "../features/network/ui/HubsPage";
 import { ProfilePage } from "../features/profile/ui/ProfilePage";
 import { FleetPage } from "../features/fleet/ui/FleetPage";
 import { OperationsPage } from "../features/operations/ui/OperationsPage";
+import { ResearchPage } from "../features/research/ui/ResearchPage";
+import { BankPage } from "../features/banking/ui/BankPage";
 
 /**
  * App shell and auth guard. Without a session every path shows login/register; after logging in
- * the player lands on the path they asked for. With a session: Home, Profile, Network (+ /network/new), Hubs, Fleet, Operations, anything else → Home.
+ * the player lands on the path they asked for. With a session: Home, Profile, Network (+ /network/new), Hubs, Fleet, Operations, Research, Bank, anything else → Home.
  */
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
@@ -55,6 +57,8 @@ export default function App() {
       <Route path={paths.hubs} element={<HubsPage />} />
       <Route path={paths.fleet} element={<FleetPage />} />
       <Route path={paths.operations} element={<OperationsPage />} />
+      <Route path={paths.research} element={<ResearchPage />} />
+      <Route path={paths.bank} element={<BankPage />} />
       <Route path="*" element={<Navigate to={paths.home} replace />} />
     </Routes>
   );

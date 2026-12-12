@@ -14,9 +14,12 @@ interface Props {
 
 /** Looks like IconButton but navigates: a real link, so it opens in a new tab and reads as one. */
 export function IconLink({ icon, label, to, badge = 0, caption, description }: Props) {
-  const fullName = caption ? `${label}, ${description ?? caption}` : label;
+  const parts = [label];
+  if (caption) parts.push(description ?? caption);
+  if (badge > 0) parts.push(`${badge} new`); // the bubble's number alone would read as part of the name
+  const fullName = parts.join(", ");
   return (
-    <Link to={to} className="icon-button" title={fullName} aria-label={caption ? fullName : undefined}>
+    <Link to={to} className="icon-button" title={fullName} aria-label={parts.length > 1 ? fullName : undefined}>
       <span className="icon-button__icon" aria-hidden="true">
         {icon}
       </span>

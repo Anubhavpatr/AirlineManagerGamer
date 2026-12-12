@@ -29,7 +29,7 @@ export function fleetCaption(fleet: HomeFleet): { text: string; label: string } 
   return { text: text.join(" · "), label: label.join(", ") };
 }
 
-/** Entry points to the rest of the game. Network, Hubs, Fleet and Operations are live; the others stay disabled until their contexts exist. */
+/** Entry points to the rest of the game. Network, Hubs, Fleet, Operations, Research and Bank are live; the others stay disabled until their contexts exist. */
 export function ActionDock({ badges, fleet = null }: Props) {
   const fleetInfo = fleet ? fleetCaption(fleet) : null;
   return (
@@ -38,10 +38,11 @@ export function ActionDock({ badges, fleet = null }: Props) {
       <IconLink icon="◎" label="Hubs" to={paths.hubs} />
       <IconLink icon="✈" label="Fleet" to={paths.fleet} caption={fleetInfo?.text} description={fleetInfo?.label} />
       <IconLink icon="$" label="Operations" to={paths.operations} />
+      <IconLink icon="⚗" label="Research" to={paths.research} badge={badges.research} />
+      <IconLink icon="¤" label="Bank" to={paths.bank} />
       <IconButton icon="⌂" label="Hangar" disabled hint={SOON} />
       <IconButton icon="▦" label="HQ" disabled hint={SOON} />
       <IconButton icon="☑" label="Tasks" badge={badges.tasks} disabled hint={SOON} />
-      <IconButton icon="⚗" label="Research" badge={badges.research} disabled hint={SOON} />
       <IconButton icon="⛁" label="Duty Free" disabled hint={SOON} />
       <IconButton icon="✪" label="Lottery" badge={badges.lottery} disabled hint={SOON} />
       <IconButton icon="↗" label="Stock" badge={badges.stock} disabled hint={SOON} />

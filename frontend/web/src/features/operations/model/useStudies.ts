@@ -26,7 +26,17 @@ export interface UseStudies {
 }
 
 function pendingStudy(accepted: StudyAccepted, kind: StudyKind): Study {
-  return { studyId: accepted.studyId, kind, status: accepted.status, cost: accepted.cost, gameDay: null, ageGameDays: null, result: null };
+  return {
+    studyId: accepted.studyId,
+    kind,
+    status: accepted.status,
+    cost: accepted.cost,
+    baseCost: accepted.baseCost,
+    discountPercent: accepted.discountPercent,
+    gameDay: null,
+    ageGameDays: null,
+    result: null
+  };
 }
 
 /**

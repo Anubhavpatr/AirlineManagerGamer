@@ -69,8 +69,17 @@ export type StudyKind = z.infer<typeof StudyKindSchema>;
 export const StudyStatusSchema = z.enum(["PENDING_PAYMENT", "COMPLETED", "CANCELLED"]);
 export type StudyStatus = z.infer<typeof StudyStatusSchema>;
 
+/**
+ * Additive (round 8, brief section C.2): the fee before the research discount and the discount
+ * applied, in percent. `cost` stays what is charged. Missing or null means no discount is known.
+ */
+const DiscountFields = {
+  baseCost: wholeAmount.min(0).nullable().optional(),
+  discountPercent: z.number().min(0).max(100).nullable().optional()
+};
+
 /** The 202 of a simulation or an audit: the fee is requested from the wallet. */
-export const StudyAcceptedSchema = z.object({ studyId: z.string(), status: StudyStatusSchema, cost: wholeAmount.min(0) });
+export const StudyAcceptedSchema = z.object({ studyId: z.string(), status: StudyStatusSchema, cost: wholeAmount.min(0), ...DiscountFields });
 export type StudyAccepted = z.infer<typeof StudyAcceptedSchema>;
 
 /** What a study found for one class (decision 2): the fare where revenue peaks, demand there, turnover if all is carried. */
@@ -130,7 +139,8 @@ export const StudySchema = z.object({
   /** Null until COMPLETED. */
   result: StudyResultSchema.nullable(),
   /** Additive: why the study was cancelled (e.g. `wallet.insufficient_funds`). */
-  cancelReason: z.string().nullable().optional()
+  cancelReason: z.string().nullable().optional(),
+  ...DiscountFields
 });
 export type Study = z.infer<typeof StudySchema>;
 

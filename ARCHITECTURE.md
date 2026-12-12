@@ -68,6 +68,7 @@ identity      player             wallet            network         home-view
 | World | `world-service` | Supporting | `GameWorld` (clock), `Airport` and `Country` (read-only reference data: about 250 airports in 148 countries on six continents, with yearly passengers; traffic stars and tax per flight derived by configurable rules) ([ADR 0005](docs/adr/0005-world-context.md), [ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)) | `GameWorldStarted` | – |
 | Network | `network-service` | Core | `Route` ([ADR 0008](docs/adr/0008-network-context.md)), `Hub`, `RouteAudit` ([ADR 0015](docs/adr/0015-network-hubs-audits-and-pricing.md)) | `RouteOpeningRequested`, `RouteOpened`, `RouteOpeningCancelled`, `RouteClosed`, `HubOpened`, `HubPurchaseCancelled` (audits publish nothing); sends commands `DebitRequested` (route, hub, audit) and `CreditRequested` (refund of a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga) |
 | Fleet | `fleet-service` | Core | `Aircraft` (with its money requests); `AircraftModel` (read-only reference data) ([ADR 0011](docs/adr/0011-fleet-context.md)) | `AircraftOrdered`, `AircraftDeliveryScheduled`, `AircraftDelivered`, `AircraftOrderCancelled`, `AircraftAssigned`, `AircraftUnassigned`, `MaintenanceCheckCompleted`, `AircraftSold` ([ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)); sends commands `DebitRequested` (purchase, checks) and `CreditRequested` (refund of a late payment, sale of an aircraft) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga); `RouteOpened`, `RouteClosed` (route replica); `GameWorldStarted` (game clock); runway categories from World over HTTP |
+| Operations | `operations-service` | Core | `RouteMarket` (fares and their history), `DailyResult`, `MarketStudy`; replicas `flown_aircraft` (assignment segments) and `game_clock` ([ADR 0017](docs/adr/0017-operations-context.md)) | `FaresChanged`, `DailyResultSettled`, `DailyResultUnpaid`; sends commands `CreditRequested` (`flight.revenue`, `study.refund`) and `DebitRequested` (`flight.loss`, `route.study`) to Wallet | `RouteOpened`, `RouteClosed` (route markets); `AircraftAssigned`, `AircraftUnassigned` (flown-aircraft replica); `GameWorldStarted` (game clock); `WalletCredited`, `WalletDebited`, `WalletDebitRejected` (answers to its own requests); airports from World over HTTP (audits only) |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
 
 Relationships:
@@ -107,6 +108,18 @@ Relationships:
 | **Wear** | 0–100 %, grows with game hours flown (faster in older age bands); at 80 % the aircraft may not fly. Check A or D sets it back to 0 (D also resets the age band). |
 | **Runway category** | 1–10, derived by World from an airport's runway length; a model needs at least its own category at both ends of a route. |
 | **Traffic stars** | 1–5, derived by World from an airport's yearly passengers (defaults: below 5 M = 1, 15 M = 2, 30 M = 3, 60 M = 4, otherwise 5; [ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)). |
+| **Market size** | 1–10, World's size of an airport's passenger market (ADR 0023); 5 when unknown. Operations multiplies the two ends' sizes for a route's demand. |
+| **Route market** | Operations' view of one route: its terms (distance, market sizes), the fares and their history ([ADR 0017](docs/adr/0017-operations-context.md)). |
+| **Fare** | The price of one seat on one leg, per class (economy, business, first), whole CASH. Allowed from half to twice the reference fare; changeable once per game day, effective the next game day. |
+| **Reference fare** | Operations' "ideal" fare per class: `40 + 0.09 × km` for economy, × 2.6 business, × 4.5 first. Revenue peaks there if all demand is carried. |
+| **Demand** | Passengers who want to fly a route, per class and direction: weekly at the reference fare, falling linearly to zero at twice it; per day = weekly / 7. Derived, never stored. |
+| **Offered seats** | Seats of a class flown on a route in a game day: Σ seats × that day's departures over its aircraft. |
+| **Load factor** | Carried passengers / offered seats of a class, the same for every aircraft on the route. |
+| **Game day** | A UTC calendar day of game time. A departure at minute `m` of the week flies on weekday `m / 1440` (Monday 0). |
+| **Daily result** | One player's revenue, costs and profit for one complete game day, settled with the wallet once (`SETTLED`, or `UNPAID` when the wallet refused the loss). |
+| **Carried loss** | A refused loss, taken into the next settled day's net amount. |
+| **Settlement** | Computing a player's daily result after the game day ends and asking the wallet for the net amount (credit or debit). |
+| **Market study** | A paid Operations study: a **simulation** (a route at trial fares, not applied) or a **market audit** (an airport pair's ideal fares and demand). Not the Network context's older route audit. |
 | **Tax per flight** | Whole CASH an airport charges per flight, derived by World: `500 + yearlyPassengers / 20,000` by default ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)). |
 
 ---
@@ -593,6 +606,12 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   `aircraft.check_d`) and `wallet.CreditRequested` (reasons `aircraft.refund` and, for a sale,
   `aircraft.sale`) through its own outbox ([ADR 0011](docs/adr/0011-fleet-context.md),
   [ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)).
+- `operations.market.events.v1` (key `playerId`): fare changes. `operations.result.events.v1`
+  (key `playerId`): one player's daily results in order. Operations-service sends
+  `wallet.CreditRequested` (reasons `flight.revenue`, `study.refund`) and `wallet.DebitRequested`
+  (reasons `flight.loss`, `route.study`) through its own outbox; a day's `requestId` is a UUID v5 of
+  `operations:<playerId>:<gameDay>`, so a day is never paid twice
+  ([ADR 0017](docs/adr/0017-operations-context.md)).
 - Dead letters: `<topic>.<consumer-group>.dlt`.
 - Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
 - Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
@@ -629,6 +648,9 @@ each new event or version.
 | `fleet.AircraftUnassigned` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftUnassignedPayloadV1` | `aircraftId`, `playerId`, `routeId`, `reason` (`player`, `route_closed`, `worn_out`); a reassignment is `AircraftUnassigned` (`player`) then `AircraftAssigned` |
 | `fleet.MaintenanceCheckCompleted` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.MaintenanceCheckCompletedPayloadV1` | `aircraftId`, `playerId`, `check` (`A`, `D`) |
 | `fleet.AircraftSold` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftSoldPayloadV1` | `aircraftId`, `playerId`, `modelId`, `registration`, `value` (whole CASH units), `requestId` (of the `wallet.CreditRequested`, reason `aircraft.sale`, sent with it) ([ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)) |
+| `operations.FaresChanged` | 1 | `operations.market.events.v1` | `playerId` | `operations-service` `adapter.out.messaging.FaresChangedPayloadV1` | `routeId`, `playerId`, `economy`, `business`, `first` (whole CASH per seat and leg), `effectiveFromGameDay` (ISO date of the game calendar, the day after the change) ([ADR 0017](docs/adr/0017-operations-context.md)) |
+| `operations.DailyResultSettled` | 1 | `operations.result.events.v1` | `playerId` | `operations-service` `adapter.out.messaging.DailyResultSettledPayloadV1` | `playerId`, `gameDay` (ISO date), `revenue`, `costs`, `profit` (whole CASH; `profit = revenue − costs`, before any carried loss), `passengers` (both legs), `routes` (route lines of the day); the wallet has credited or debited the day's net amount, or it was zero |
+| `operations.DailyResultUnpaid` | 1 | `operations.result.events.v1` | `playerId` | `operations-service` `adapter.out.messaging.DailyResultUnpaidPayloadV1` | `playerId`, `gameDay`, `amount` (the refused loss, carried into the next settled day), `reason` (`wallet.insufficient_funds`) |
 
 A repeated `requestId` is not applied again; its stored answer is published again with a new
 `eventId` and the original payload and `occurredAt`. Consumers that add up amounts must
@@ -673,6 +695,10 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `fleet-service` | `wallet.wallet.events.v1` | `wallet.WalletDebited` v1 → purchase: aircraft `IN_DELIVERY` + `fleet.AircraftDeliveryScheduled` (the delivery job delivers it later, [ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)) / check completed (or, after the payment timeout, a `wallet.CreditRequested` refund); `wallet.WalletDebitRejected` v1 → order cancelled / check dropped. Found by `requestId` under `PESSIMISTIC_WRITE`; other event types (also `WalletCredited` for refunds and sales) and unknown request ids ignored | `wallet.wallet.events.v1.fleet-service.dlt` |
 | `fleet-service` | `network.route.events.v1` | `network.RouteOpened` v1 → route replica row; `network.RouteClosed` v1 → replica closed (tombstone if unseen), then every aircraft on it unassigned (`route_closed`), one per transaction; other route events ignored | `network.route.events.v1.fleet-service.dlt` |
 | `fleet-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (wear and age run on game time) | `world.world.events.v1.fleet-service.dlt` |
+| `operations-service` | `network.route.events.v1` | `network.RouteOpened` v1 → `RouteMarket` at the reference fares (missing `fromMarketSize` / `toMarketSize` = 5) and the player's settlement cursor on the first route; `network.RouteClosed` v1 → market closed (tombstone if unseen; a later `RouteOpened` of it is ignored); other route events ignored ([ADR 0017](docs/adr/0017-operations-context.md)) | `network.route.events.v1.operations-service.dlt` |
+| `operations-service` | `fleet.aircraft.events.v1` | `fleet.AircraftAssigned` v1 → closes the aircraft's open segment and opens a new one (seats, `cabinUnits` = economy + 2 × business + 3 × first, `cruiseKmh`, `distanceKm`, `departures`); without the round 7 fields or `departures` no segment is opened (WARN); `fleet.AircraftUnassigned` v1 → open segment closed; other aircraft events ignored | `fleet.aircraft.events.v1.operations-service.dlt` |
+| `operations-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (segments, cooldowns and game days run on game time) | `world.world.events.v1.operations-service.dlt` |
+| `operations-service` | `wallet.wallet.events.v1` | `wallet.WalletCredited` / `wallet.WalletDebited` v1 → day `SETTLED` + `DailyResultSettled`, or study `COMPLETED` (after the payment timeout: a `study.refund` credit); `wallet.WalletDebitRejected` v1 → day `UNPAID` + `DailyResultUnpaid` and the loss carried on the cursor, or study `CANCELLED`. Found by `requestId` (and player) under `PESSIMISTIC_WRITE`; other event types, other askers' request ids and a credit answer to a debit (or the reverse) ignored | `wallet.wallet.events.v1.operations-service.dlt` |
 | `home-view-service` | `player.player.events.v1` | `player.PlayerCreated` v1, `player.PlayerProfileUpdated` v1 → player section of `home_dashboard` | `player.player.events.v1.home-view-service.dlt` |
 | `home-view-service` | `wallet.wallet.events.v1` | `wallet.WalletOpened` v1, `wallet.WalletCredited` v1, `wallet.WalletDebited` v1 → wallet section of `home_dashboard` (balances replaced; `WalletDebitRejected` ignored) | `wallet.wallet.events.v1.home-view-service.dlt` |
 | `home-view-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (game time computed at read time) | `world.world.events.v1.home-view-service.dlt` |

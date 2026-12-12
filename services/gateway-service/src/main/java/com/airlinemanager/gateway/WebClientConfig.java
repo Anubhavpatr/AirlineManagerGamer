@@ -28,6 +28,7 @@ public class WebClientConfig {
         routes.put("/api/world/", properties.getWorldServiceUrl());
         routes.put("/api/network/", properties.getNetworkServiceUrl());
         routes.put("/api/fleet/", properties.getFleetServiceUrl());
+        routes.put("/api/operations/", properties.getOperationsServiceUrl());
         return routes;
     }
 }

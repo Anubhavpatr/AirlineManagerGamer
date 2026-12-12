@@ -7,3 +7,4 @@ app:
     world-service-url: http://localhost:8085
     network-service-url: http://localhost:8086
     fleet-service-url: http://localhost:8087
+    operations-service-url: http://localhost:8088

@@ -1,0 +1,308 @@
+package com.airlinemanager.operations.application;
+
+import com.airlinemanager.domaincore.DomainEvent;
+import com.airlinemanager.domaincore.DomainEventPublisher;
+import com.airlinemanager.operations.application.port.out.AirportCatalogue;
+import com.airlinemanager.operations.application.port.out.DailyResultRepository;
+import com.airlinemanager.operations.application.port.out.FlownAircraftReplica;
+import com.airlinemanager.operations.application.port.out.GameClockRepository;
+import com.airlinemanager.operations.application.port.out.MarketStudyRepository;
+import com.airlinemanager.operations.application.port.out.ProcessedEvents;
+import com.airlinemanager.operations.application.port.out.RouteMarketRepository;
+import com.airlinemanager.operations.application.port.out.SettlementCursors;
+import com.airlinemanager.operations.domain.model.AircraftId;
+import com.airlinemanager.operations.domain.model.AirportSnapshot;
+import com.airlinemanager.operations.domain.model.DailyResult;
+import com.airlinemanager.operations.domain.model.FlownSegment;
+import com.airlinemanager.operations.domain.model.GameClock;
+import com.airlinemanager.operations.domain.model.Iata;
+import com.airlinemanager.operations.domain.model.MarketStatus;
+import com.airlinemanager.operations.domain.model.MarketStudy;
+import com.airlinemanager.operations.domain.model.PlayerId;
+import com.airlinemanager.operations.domain.model.RequestId;
+import com.airlinemanager.operations.domain.model.RouteId;
+import com.airlinemanager.operations.domain.model.RouteMarket;
+import com.airlinemanager.operations.domain.model.SettlementCursor;
+import com.airlinemanager.operations.domain.model.StudyId;
+import com.airlinemanager.operations.domain.model.StudyStatus;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+
+/** In-memory adapters for application tests: no Spring, no database. Locks are no-ops. */
+final class InMemoryFakes {
+
+    private InMemoryFakes() {
+    }
+
+    static final class Events implements DomainEventPublisher {
+        final List<DomainEvent> published = new ArrayList<>();
+
+        @Override
+        public void publish(List<? extends DomainEvent> events) {
+            published.addAll(events);
+        }
+
+        <T extends DomainEvent> List<T> of(Class<T> type) {
+            return published.stream().filter(type::isInstance).map(type::cast).toList();
+        }
+
+        void clear() {
+            published.clear();
+        }
+    }
+
+    static final class Inbox implements ProcessedEvents {
+        final Set<UUID> seen = new HashSet<>();
+
+        @Override
+        public boolean markProcessed(UUID eventId) {
+            return seen.add(eventId);
+        }
+    }
+
+    static final class MutableClock extends Clock {
+        Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(Duration d) {
+            now = now.plus(d);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    static final class Clocks implements GameClockRepository {
+        GameClock clock;
+
+        @Override
+        public Optional<GameClock> find() {
+            return Optional.ofNullable(clock);
+        }
+
+        @Override
+        public void lockForProjection() {
+        }
+
+        @Override
+        public void save(GameClock clock) {
+            this.clock = clock;
+        }
+    }
+
+    static final class Markets implements RouteMarketRepository {
+        final Map<RouteId, RouteMarket> byId = new LinkedHashMap<>();
+
+        @Override
+        public void lockForReplication(RouteId routeId) {
+        }
+
+        @Override
+        public Optional<RouteMarket> findById(RouteId routeId) {
+            return Optional.ofNullable(byId.get(routeId));
+        }
+
+        @Override
+        public Optional<RouteMarket> findByIdForUpdate(RouteId routeId) {
+            return findById(routeId);
+        }
+
+        @Override
+        public Map<RouteId, RouteMarket> findByIds(Collection<RouteId> routeIds) {
+            Map<RouteId, RouteMarket> found = new HashMap<>();
+            routeIds.forEach(id -> findById(id).ifPresent(m -> found.put(id, m)));
+            return found;
+        }
+
+        @Override
+        public List<RouteMarket> findOpenByPlayer(PlayerId playerId) {
+            return byId.values().stream().filter(m -> m.isOwnedBy(playerId) && m.status() == MarketStatus.OPEN).toList();
+        }
+
+        @Override
+        public void save(RouteMarket market) {
+            byId.put(market.routeId(), market);
+        }
+    }
+
+    static final class Replica implements FlownAircraftReplica {
+        final Map<UUID, FlownSegment> segments = new LinkedHashMap<>();
+
+        @Override
+        public void lockAircraft(AircraftId aircraftId) {
+        }
+
+        @Override
+        public Optional<FlownSegment> findOpenForUpdate(AircraftId aircraftId) {
+            return segments.values().stream().filter(s -> s.aircraftId().equals(aircraftId) && s.isOpen()).findFirst();
+        }
+
+        @Override
+        public void save(FlownSegment segment) {
+            segments.put(segment.segmentId(), segment);
+        }
+
+        @Override
+        public List<FlownSegment> findByPlayerOverlapping(PlayerId playerId, Instant fromGame, Instant toGame) {
+            return segments.values().stream().filter(s -> s.playerId().equals(playerId)
+                    && s.fromGame().isBefore(toGame) && (s.toGame() == null || s.toGame().isAfter(fromGame))).toList();
+        }
+
+        @Override
+        public List<FlownSegment> findOpenByRoute(RouteId routeId) {
+            return segments.values().stream().filter(s -> s.routeId().equals(routeId) && s.isOpen()).toList();
+        }
+
+        List<FlownSegment> of(AircraftId aircraftId) {
+            return segments.values().stream().filter(s -> s.aircraftId().equals(aircraftId)).toList();
+        }
+    }
+
+    static final class Cursors implements SettlementCursors {
+        final Map<PlayerId, SettlementCursor> byPlayer = new TreeMap<>(Comparator.comparing(PlayerId::value));
+        final Set<PlayerId> lockedElsewhere = new HashSet<>();
+
+        @Override
+        public void lockForCreation(PlayerId playerId) {
+        }
+
+        @Override
+        public Optional<SettlementCursor> find(PlayerId playerId) {
+            return Optional.ofNullable(byPlayer.get(playerId));
+        }
+
+        @Override
+        public void insert(SettlementCursor cursor) {
+            if (byPlayer.putIfAbsent(cursor.playerId(), cursor) != null) {
+                throw new IllegalStateException("duplicate key settlement_cursor " + cursor.playerId());
+            }
+        }
+
+        @Override
+        public List<PlayerId> claimDueSkipLocked(PlayerId after, LocalDate lastCompleteDay, int limit) {
+            return byPlayer.values().stream()
+                    .filter(c -> after == null || c.playerId().value().compareTo(after.value()) > 0)
+                    .filter(c -> c.lastSettledGameDay().isBefore(lastCompleteDay))
+                    .filter(c -> !lockedElsewhere.contains(c.playerId()))
+                    .limit(limit).map(SettlementCursor::playerId).toList();
+        }
+
+        @Override
+        public Optional<SettlementCursor> findForUpdateSkipLocked(PlayerId playerId) {
+            return lockedElsewhere.contains(playerId) ? Optional.empty() : find(playerId);
+        }
+
+        @Override
+        public Optional<SettlementCursor> findForUpdate(PlayerId playerId) {
+            return find(playerId);
+        }
+
+        @Override
+        public void save(SettlementCursor cursor) {
+            byPlayer.put(cursor.playerId(), cursor);
+        }
+    }
+
+    static final class Results implements DailyResultRepository {
+        final Map<RequestId, DailyResult> byRequest = new LinkedHashMap<>();
+
+        @Override
+        public void insert(DailyResult result) {
+            boolean taken = byRequest.values().stream().anyMatch(r -> r.playerId().equals(result.playerId())
+                    && r.gameDay().equals(result.gameDay()));
+            if (taken || byRequest.containsKey(result.requestId())) {
+                throw new IllegalStateException("duplicate key ux_daily_result_player_day");
+            }
+            byRequest.put(result.requestId(), result);
+        }
+
+        @Override
+        public Optional<DailyResult> findByRequestIdForUpdate(RequestId requestId) {
+            return Optional.ofNullable(byRequest.get(requestId));
+        }
+
+        @Override
+        public void save(DailyResult result) {
+            byRequest.put(result.requestId(), result);
+        }
+
+        @Override
+        public List<DailyResult> findLatest(PlayerId playerId, int days) {
+            return byRequest.values().stream().filter(r -> r.playerId().equals(playerId))
+                    .sorted(Comparator.comparing(DailyResult::gameDay).reversed()).limit(days).toList();
+        }
+
+        Optional<DailyResult> on(PlayerId playerId, LocalDate day) {
+            return byRequest.values().stream().filter(r -> r.playerId().equals(playerId) && r.gameDay().equals(day))
+                    .findFirst();
+        }
+    }
+
+    static final class Studies implements MarketStudyRepository {
+        final Map<StudyId, MarketStudy> byId = new LinkedHashMap<>();
+
+        @Override
+        public Optional<MarketStudy> findById(StudyId id) {
+            return Optional.ofNullable(byId.get(id));
+        }
+
+        @Override
+        public Optional<MarketStudy> findByDebitRequestIdForUpdate(RequestId requestId) {
+            return byId.values().stream().filter(s -> s.debitRequestId().equals(requestId)).findFirst();
+        }
+
+        @Override
+        public List<MarketStudy> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+            return byId.values().stream().filter(s -> s.status() == StudyStatus.PENDING_PAYMENT
+                    && !s.requestedAt().isAfter(cutoff)).limit(limit).toList();
+        }
+
+        @Override
+        public void save(MarketStudy study) {
+            byId.put(study.id(), study);
+        }
+    }
+
+    static final class Airports implements AirportCatalogue {
+        final Map<Iata, AirportSnapshot> byIata = new HashMap<>();
+        int calls;
+
+        @Override
+        public Optional<AirportSnapshot> findByIata(Iata iata) {
+            calls++;
+            return Optional.ofNullable(byIata.get(iata));
+        }
+    }
+}

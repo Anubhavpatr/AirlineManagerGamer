@@ -1,0 +1,10 @@
+package com.airlinemanager.operations.application.port.out;
+
+import java.util.UUID;
+
+/** The consumer inbox of this service. Must take part in the caller's transaction. */
+public interface ProcessedEvents {
+
+    /** @return {@code true} on the first delivery; {@code false} if the event was already processed */
+    boolean markProcessed(UUID eventId);
+}

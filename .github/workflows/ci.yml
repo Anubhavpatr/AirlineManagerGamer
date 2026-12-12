@@ -144,6 +144,7 @@ jobs:
           - { image: world-service,     context: .,            dockerfile: services/world-service/Dockerfile }
           - { image: network-service,   context: .,            dockerfile: services/network-service/Dockerfile }
           - { image: fleet-service,     context: .,            dockerfile: services/fleet-service/Dockerfile }
+          - { image: operations-service, context: .,           dockerfile: services/operations-service/Dockerfile }
           - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
     steps:
       - uses: actions/checkout@v4

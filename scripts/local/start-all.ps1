@@ -49,6 +49,7 @@ $allServices = @(
     [pscustomobject]@{ Name = 'home-view'; Project = 'home-view-service'; Port = 8084 },
     [pscustomobject]@{ Name = 'network';   Project = 'network-service';   Port = 8086 },
     [pscustomobject]@{ Name = 'fleet';     Project = 'fleet-service';     Port = 8087 },
+    [pscustomobject]@{ Name = 'operations'; Project = 'operations-service'; Port = 8088 },
     [pscustomobject]@{ Name = 'gateway';   Project = 'gateway-service';   Port = 8080 }
 )
 

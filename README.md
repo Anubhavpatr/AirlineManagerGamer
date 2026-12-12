@@ -23,6 +23,7 @@ services/
   world-service/        World: game clock, airports, countries and airport markets         :8085
   network-service/      Network: hubs, paid audits, discounted routes (wallet sagas)       :8086
   fleet-service/        Fleet: aircraft catalogue, buying, cabins, route assignment, wear  :8087
+  operations-service/   Operations: fares, demand, daily results, market studies           :8088
 frontend/web/           Vite + React + TypeScript (Home, Profile, Network, Hubs, Fleet)    :3000
 docker-compose.yml      postgres + kafka + all services + frontend
 docker-compose-small.yml  postgres + kafka only, for services run on the host
@@ -32,7 +33,7 @@ scripts/local/          PowerShell: start/stop/status of the services on the hos
 
 Gateway routes: `/api/auth/**` → auth, `/api/players/**` → player, `/api/wallets/**` → wallet,
 `/api/home/**` → home-view, `/api/world/**` → world, `/api/network/**` → network,
-`/api/fleet/**` → fleet. Every route except `/api/auth/**` needs a
+`/api/fleet/**` → fleet, `/api/operations/**` → operations. Every route except `/api/auth/**` needs a
 valid JWT.
 
 Services reach each other through fixed Docker Compose names; there is no service discovery.
@@ -49,7 +50,7 @@ docker compose up --build
 - Frontend: http://localhost:3000
 - Gateway: http://localhost:8080
 - Services (direct): auth 8081, player 8082, wallet 8083, home-view 8084, world 8085,
-  network 8086, fleet 8087
+  network 8086, fleet 8087, operations 8088
 - Kafka: localhost:9092
 - Postgres: localhost:5433 (db/user/password from `.env`). It is mapped off the default 5432
   because a native Postgres install already listens there on the dev machine.
@@ -169,6 +170,7 @@ Run one service alone, for example to debug it:
 | world | 8085 | `:services:world-service` |
 | network | 8086 | `:services:network-service` |
 | fleet | 8087 | `:services:fleet-service` |
+| operations | 8088 | `:services:operations-service` |
 | frontend (Vite) | 3000 | `frontend/web` |
 | Postgres | 5433 | Docker |
 | Kafka | 9092 | Docker |
@@ -204,7 +206,7 @@ settings if needed. Deploying the images to a server is not automated yet.
 ## Database
 
 One Postgres database (`airline_manager`), **one schema per service**: `public` (auth),
-`player`, `wallet`, `home_view`, `world`, `network`, `fleet`. Each service owns its Flyway migrations under
+`player`, `wallet`, `home_view`, `world`, `network`, `fleet`, `operations`. Each service owns its Flyway migrations under
 `services/<service>/src/main/resources/db/migration`; never edit an applied migration.
 
 ## Adding a service

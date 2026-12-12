@@ -37,3 +37,20 @@ question, what was chosen, and why.
 Nothing was red, so round 2 needed no `fix:` commits. Housekeeping commit `c8720d2`: README
 (network-service 8086, `/network`), network brief status → implemented (ADR 0008), roadmap row 6 →
 6a in progress.
+
+### Round 3 (phase 6a: fleet-service, world runway category + Home fleet, fleet UI), merged on `main` at `d27ff75`
+
+Merged with `--no-ff` in the order `feat/fleet-service` (`c136ea1`), `feat/fleet-world-home`
+(`c6672a1`), `feat/fleet-ui` (`d27ff75`). Two `fix:` commits followed on `main`: `2370bbd`
+(fleet publishes `AircraftUnassigned` before `AircraftAssigned` on a reassign) and `2e50c34`
+(home-view counts every fleet delta once, without the stale-time guard; ADR 0012).
+
+This section was missing from the log when round 3 closed. It is written afterwards, so it only
+claims what can be shown now:
+
+| Check | Result |
+|---|---|
+| `./gradlew build` on `main` at `2cdc166` (round 3 plus both fixes) | passed, re-run by the integrator on 2026-12-12: 503 unit, web-slice and ArchUnit tests, 0 failures |
+| `./gradlew integrationTest` | **not run by the integrator.** The agents' DONE reports say fleet-service passed 7 of 7 and world + home-view passed in their own worktrees; that is their claim, not an integrator check |
+| frontend `npm ci && npm test && npm run build` | not recorded for round 3; it is run again on the round 4 merge (below) |
+| full-stack smoke with `docker compose up --build` | **not run.** No end-to-end evidence exists for phase 6a; the new GitHub Actions `e2e` job (round 4) is the first automated one |

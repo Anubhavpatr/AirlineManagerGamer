@@ -213,9 +213,58 @@ class HomeViewFleetIntegrationTest {
         JsonNode body = awaitDashboard(player, aircraft(3));
         assertThat(body.get("fleet").get("aircraft").asInt()).isEqualTo(3);
         assertThat(body.get("fleet").get("unassigned").asInt()).isEqualTo(2); // a2 and the sentinel
-        assertThat(body.get("fleet").size()).isEqualTo(2);
+        assertThat(body.get("fleet").size()).isEqualTo(3); // aircraft, unassigned, onOrder (ADR 0020)
+        assertThat(body.get("fleet").get("onOrder").asInt()).isZero(); // 6a-style deliveries: floor at 0
         assertThat(body.get("player").get("displayName").asText()).isEqualTo("pilot1");
         assertThat(body.get("routes").isArray()).isTrue();
+    }
+
+    /** {@code fleet.AircraftDeliveryScheduled} v1: aircraftId, playerId, modelId, registration, deliveryDueAt. */
+    static String deliveryScheduled(UUID eventId, String aircraftId, String playerId, Instant at) {
+        return envelope(eventId, "fleet.AircraftDeliveryScheduled", aircraftId, at, """
+                {"aircraftId":"%s","playerId":"%s","modelId":"KS-40","registration":"AM-7Q2K","deliveryDueAt":"%s"}"""
+                .formatted(aircraftId, playerId, at.plusSeconds(600)));
+    }
+
+    /** {@code fleet.AircraftSold} v1: aircraftId, playerId, modelId, registration, value, requestId. */
+    static String sold(UUID eventId, String aircraftId, String playerId, Instant at) {
+        return envelope(eventId, "fleet.AircraftSold", aircraftId, at, """
+                {"aircraftId":"%s","playerId":"%s","modelId":"KS-40","registration":"AM-7Q2K","value":960000,
+                 "requestId":"%s"}""".formatted(aircraftId, playerId, UUID.randomUUID()));
+    }
+
+    /** Round 6 (ADR 0020): on order, delivered and sold through Kafka, once per event id. */
+    @Test
+    void onOrderAndSoldCountsFollowTheFleetEvents() throws Exception {
+        String player = newId();
+        send(PLAYER_TOPIC, player, playerCreated(player));
+        String a1 = newId();
+        String a2 = newId();
+        String a3 = newId();
+        UUID scheduledA1 = UUID.randomUUID();
+        UUID soldA1 = UUID.randomUUID();
+
+        send(FLEET_TOPIC, player, deliveryScheduled(scheduledA1, a1, player, T0));
+        send(FLEET_TOPIC, player, deliveryScheduled(UUID.randomUUID(), a2, player, T0.plusSeconds(1)));
+        send(FLEET_TOPIC, player, deliveryScheduled(UUID.randomUUID(), a3, player, T0.plusSeconds(2)));
+        send(FLEET_TOPIC, player, deliveryScheduled(scheduledA1, a1, player, T0)); // redelivery
+        JsonNode ordered = awaitDashboard(player, b -> b.hasNonNull("fleet")
+                && b.get("fleet").get("onOrder").asInt() == 3);
+        assertThat(ordered.get("fleet").get("aircraft").asInt()).isZero();
+        assertThat(ordered.get("fleet").get("unassigned").asInt()).isZero();
+
+        send(FLEET_TOPIC, player, delivered(UUID.randomUUID(), a1, player, T0.plusSeconds(600)));
+        send(FLEET_TOPIC, player, delivered(UUID.randomUUID(), a2, player, T0.plusSeconds(601)));
+        send(FLEET_TOPIC, player, assigned(UUID.randomUUID(), a2, player, newId(), T0.plusSeconds(602)));
+        send(FLEET_TOPIC, player, sold(soldA1, a1, player, T0.plusSeconds(700)));
+        send(FLEET_TOPIC, player, sold(soldA1, a1, player, T0.plusSeconds(700))); // redelivery
+        send(FLEET_TOPIC, player, delivered(UUID.randomUUID(), a3, player, T0.plusSeconds(800))); // sentinel
+
+        JsonNode body = awaitDashboard(player, b -> b.hasNonNull("fleet")
+                && b.get("fleet").get("onOrder").asInt() == 0 && b.get("fleet").get("aircraft").asInt() == 2);
+        assertThat(body.get("fleet").get("aircraft").asInt()).isEqualTo(2);    // a2, a3 (a1 sold)
+        assertThat(body.get("fleet").get("unassigned").asInt()).isEqualTo(1);  // a3
+        assertThat(body.get("fleet").get("onOrder").asInt()).isZero();
     }
 
     @Test

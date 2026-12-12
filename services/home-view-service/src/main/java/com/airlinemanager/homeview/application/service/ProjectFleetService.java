@@ -27,8 +27,20 @@ public class ProjectFleetService implements ProjectFleetUseCase {
 
     @Override
     @Transactional
+    public ProjectionOutcome aircraftDeliveryScheduled(FleetEventFact f) {
+        return project(f, fleet -> fleet.aircraftDeliveryScheduled(f.occurredAt()));
+    }
+
+    @Override
+    @Transactional
     public ProjectionOutcome aircraftDelivered(FleetEventFact f) {
         return project(f, fleet -> fleet.aircraftDelivered(f.occurredAt()));
+    }
+
+    @Override
+    @Transactional
+    public ProjectionOutcome aircraftSold(FleetEventFact f) {
+        return project(f, fleet -> fleet.aircraftSold(f.occurredAt()));
     }
 
     @Override

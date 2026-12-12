@@ -19,19 +19,21 @@ import java.util.UUID;
 
 /**
  * Projects {@code fleet.aircraft.events.v1} into the Home screen's fleet counters (ADR 0012):
- * AircraftDelivered, AircraftAssigned and AircraftUnassigned v1. Every other aircraft event
- * (AircraftOrdered, AircraftOrderCancelled, MaintenanceCheckCompleted, future ones) is ignored.
+ * AircraftDelivered, AircraftAssigned and AircraftUnassigned v1, and since round 6 (ADR 0020)
+ * AircraftDeliveryScheduled and AircraftSold v1. Every other aircraft event (AircraftOrdered,
+ * AircraftOrderCancelled, MaintenanceCheckCompleted, future ones) is ignored.
  */
 @Component
 class FleetEventsListener {
 
     private static final Logger log = LoggerFactory.getLogger(FleetEventsListener.class);
     private static final Set<String> HANDLED = Set.of(
-            FleetEvents.AIRCRAFT_DELIVERED, FleetEvents.AIRCRAFT_ASSIGNED, FleetEvents.AIRCRAFT_UNASSIGNED);
+            FleetEvents.AIRCRAFT_DELIVERED, FleetEvents.AIRCRAFT_ASSIGNED, FleetEvents.AIRCRAFT_UNASSIGNED,
+            FleetEvents.AIRCRAFT_DELIVERY_SCHEDULED, FleetEvents.AIRCRAFT_SOLD);
 
     /**
-     * Our reading of the three handled v1 payloads: only {@code aircraftId} and {@code playerId}
-     * are needed (model, cabin, route, rotations and reason are not shown on Home).
+     * Our reading of the handled v1 payloads: only {@code aircraftId} and {@code playerId} are needed
+     * (model, cabin, route, rotations, reason, due time and value are not shown on Home).
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record AircraftEventV1(String aircraftId, String playerId) {
@@ -57,6 +59,8 @@ class FleetEventsListener {
         ProjectionOutcome outcome = switch (envelope.eventType()) {
             case FleetEvents.AIRCRAFT_DELIVERED -> projectFleet.aircraftDelivered(fact);
             case FleetEvents.AIRCRAFT_ASSIGNED -> projectFleet.aircraftAssigned(fact);
+            case FleetEvents.AIRCRAFT_DELIVERY_SCHEDULED -> projectFleet.aircraftDeliveryScheduled(fact);
+            case FleetEvents.AIRCRAFT_SOLD -> projectFleet.aircraftSold(fact);
             default -> projectFleet.aircraftUnassigned(fact);
         };
         if (outcome == ProjectionOutcome.CLAMPED) {

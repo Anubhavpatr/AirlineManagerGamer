@@ -13,7 +13,8 @@ import java.util.Optional;
  * Response contract v1 (ARCHITECTURE.md section 6). The shape is the same for every player.
  * Sections without a source yet: {@code airline} is null, badges are zero. {@code routes} holds the
  * player's open routes ({@code []} if none). {@code fleet} (additive, ADR 0012) holds the aircraft
- * count and how many of them are on no route; null until the player's first fleet event.
+ * count and how many of them are on no route, and (additive, ADR 0020) {@code onOrder}, the paid
+ * aircraft still in delivery; null until the player's first fleet event.
  * {@code hubs} (additive, ADR 0014) holds the player's opened hubs in the order they were opened
  * ({@code []} until the first {@code network.HubOpened}: the frontend then asks for the first hub).
  * {@code player} / {@code wallet} / {@code gameTime} are null until their first event.
@@ -37,7 +38,7 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
     record Route(String id, String from, String to, double fromLat, double fromLon, double toLat, double toLon) {
     }
 
-    record Fleet(int aircraft, int unassigned) {
+    record Fleet(int aircraft, int unassigned, int onOrder) {
     }
 
     record Hub(String hubId, String iata, double latitude, double longitude) {
@@ -59,7 +60,7 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
                 gameTime.map(t -> new GameTime(t.now().truncatedTo(ChronoUnit.SECONDS).toString(), t.speed()))
                         .orElse(null),
                 routes.stream().map(HomeResponse::route).toList(),
-                fleet.map(f -> new Fleet(f.aircraftCount(), f.unassignedCount())).orElse(null),
+                fleet.map(f -> new Fleet(f.aircraftCount(), f.unassignedCount(), f.onOrderCount())).orElse(null),
                 hubs.stream().map(HomeResponse::hub).toList(),
                 new Badges(0, 0, 0, 0));
     }

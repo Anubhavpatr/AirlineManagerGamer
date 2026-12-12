@@ -34,6 +34,7 @@ public class InMemoryHomeFleetRepository implements HomeFleetRepository {
     }
 
     private static HomeFleet copy(HomeFleet f) {
-        return HomeFleet.restore(f.playerId(), f.aircraftCount(), f.unassignedCount(), f.eventAt().orElseThrow());
+        return HomeFleet.restore(f.playerId(), f.aircraftCount(), f.unassignedCount(), f.onOrderCount(),
+                f.eventAt().orElseThrow());
     }
 }

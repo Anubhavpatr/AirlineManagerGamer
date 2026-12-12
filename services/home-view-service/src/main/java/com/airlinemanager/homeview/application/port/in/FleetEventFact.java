@@ -7,8 +7,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * From {@code fleet.AircraftDelivered}, {@code fleet.AircraftAssigned} or
- * {@code fleet.AircraftUnassigned} v1: the Home counters need only whose fleet changed and when.
+ * From {@code fleet.AircraftDelivered}, {@code fleet.AircraftAssigned}, {@code fleet.AircraftUnassigned},
+ * {@code fleet.AircraftDeliveryScheduled} or {@code fleet.AircraftSold} v1: the Home counters need only
+ * whose fleet changed and when.
  */
 public record FleetEventFact(UUID eventId, Instant occurredAt, PlayerId playerId, UUID aircraftId) {
 

@@ -26,7 +26,8 @@ class HomeFleetPersistenceAdapter implements HomeFleetRepository {
     @Override
     public Optional<HomeFleet> findById(PlayerId playerId) {
         return rows.findById(playerId.value())
-                .map(e -> HomeFleet.restore(playerId, e.getAircraftCount(), e.getUnassignedCount(), e.getEventAt()));
+                .map(e -> HomeFleet.restore(playerId, e.getAircraftCount(), e.getUnassignedCount(), e.getOnOrder(),
+                        e.getEventAt()));
     }
 
     @Override
@@ -39,7 +40,8 @@ class HomeFleetPersistenceAdapter implements HomeFleetRepository {
     public void save(HomeFleet fleet) {
         HomeFleetJpaEntity entity = rows.findById(fleet.playerId().value())
                 .orElseGet(() -> HomeFleetJpaEntity.newRow(fleet.playerId().value()));
-        entity.apply(fleet.aircraftCount(), fleet.unassignedCount(), fleet.eventAt().orElseThrow());
+        entity.apply(fleet.aircraftCount(), fleet.unassignedCount(), fleet.onOrderCount(),
+                fleet.eventAt().orElseThrow());
         rows.saveAndFlush(entity);
     }
 }

@@ -35,6 +35,16 @@ class FleetEventsListenerTest {
         }
 
         @Override
+        public ProjectionOutcome aircraftDeliveryScheduled(FleetEventFact fact) {
+            return record("deliveryScheduled", fact);
+        }
+
+        @Override
+        public ProjectionOutcome aircraftSold(FleetEventFact fact) {
+            return record("sold", fact);
+        }
+
+        @Override
         public ProjectionOutcome aircraftUnassigned(FleetEventFact fact) {
             return record("unassigned", fact);
         }
@@ -93,6 +103,22 @@ class FleetEventsListenerTest {
         assertThat(facts).allSatisfy(f -> {
             assertThat(f.eventId()).isEqualTo(eventId);
             assertThat(f.occurredAt()).isEqualTo(Instant.parse("2026-12-11T04:14:51Z"));
+            assertThat(f.playerId().toString()).isEqualTo(playerId);
+            assertThat(f.aircraftId().toString()).isEqualTo(aircraftId);
+        });
+    }
+
+    @Test
+    void deliveryScheduledAndSoldReachTheirUseCase() throws Exception {
+        receive(event("fleet.AircraftDeliveryScheduled", 1, """
+                {"aircraftId":"%s","playerId":"%s","modelId":"KS-40","registration":"AM-7Q2K",
+                 "deliveryDueAt":"2026-12-11T04:24:51Z"}""".formatted(aircraftId, playerId)));
+        receive(event("fleet.AircraftSold", 1, """
+                {"aircraftId":"%s","playerId":"%s","modelId":"KS-40","registration":"AM-7Q2K","value":960000,
+                 "requestId":"%s"}""".formatted(aircraftId, playerId, UUID.randomUUID())));
+
+        assertThat(calls).containsExactly("deliveryScheduled", "sold");
+        assertThat(facts).allSatisfy(f -> {
             assertThat(f.playerId().toString()).isEqualTo(playerId);
             assertThat(f.aircraftId().toString()).isEqualTo(aircraftId);
         });

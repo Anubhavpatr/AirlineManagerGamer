@@ -284,20 +284,24 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 
 ```
 src/
-├── main.tsx             # BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, * → /), global styles
+├── main.tsx             # the one QueryClient + QueryClientProvider, BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, * → /), clears the query cache on log in / out, global styles
 ├── shared/
-│   ├── api/httpClient.ts     # fetch wrapper (GET/POST/PUT/DELETE), attaches JWT, maps ProblemDetail → ApiError
+│   ├── api/httpClient.ts     # httpGet/httpPost/httpPut(path, …, zodSchema), httpDelete: attaches JWT, ProblemDetail → ApiError, body parsed by the schema
+│   ├── api/ApiError.ts       # ApiError (status + stable code), ApiContractError (2xx body fails its schema)
+│   ├── query/queryClient.ts  # createQueryClient (retry rule, back-off, STALE_TIME per kind of data), useRetryRule
+│   ├── query/usePollUntilSettled.ts # the one polling rule (refetchInterval + stop condition + timeout), DEFAULT_POLL
+│   ├── testing/              # renderWithClient / renderHookWithClient (fresh QueryClient per test), vitest setup
 │   ├── auth/session.ts       # token in sessionStorage
 │   ├── routing/paths.ts      # every client-side path
 │   ├── lib/                  # format (grouped and compact numbers), initials
 │   └── ui/                   # generic components (Badge, IconButton, IconLink with optional caption, Counter, RankStars)
 └── features/
-    ├── auth/                 # login/register
+    ├── auth/                 # login/register (api/authApi.ts schema, model/useAuthentication.ts mutation)
     ├── home/
-    │   ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract (+ additive `fleet`, `hubs`)
-    │   ├── model/loadWhenReady.ts      # retry while not ready / partial / not yet fresh
-    │   ├── model/useHomeDashboard.ts   # retries briefly while home.not_ready / partial
+    │   ├── api/homeApi.ts         # GET /api/home/me, zod schema of the v1 contract (+ additive `fleet`, `hubs`)
+    │   ├── model/queryKeys.ts     # homeKeys (others invalidate homeKeys.all after a write Home shows)
+    │   ├── model/useHomeDashboard.ts   # useQuery; re-reads while home.not_ready / partial / not yet fresh, then stops
     │   ├── model/recentProfile.ts # optimistic overlay of a just-saved profile
     │   ├── model/routeExpectation.ts   # route changes Home waits for after Network (ADR 0010)
     │   ├── ui/HomePage.tsx        # layout only: same for every account
@@ -310,22 +314,22 @@ src/
     │   └── ui/ActionDock.tsx      # Network, Hubs and Fleet (live, fleet count caption); hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
+    │   ├── model/queryKeys.ts     # profileKeys
     │   ├── model/profileRules.ts  # client copy of DisplayName / AvatarUrl rules
-    │   ├── model/useProfile.ts    # load (retry on player.not_found) and save
+    │   ├── model/useProfile.ts    # useQuery (retry on player.not_found), useMutation save
     │   └── ui/ProfilePage.tsx     # form, avatar preview, read-only rank stars
     ├── network/                   # ADR 0010, hubs / audits / quotes ADR 0016
     │   ├── api/networkApi.ts      # /api/network/routes (+ /quote), /hubs (+ /quote), /audits
     │   ├── api/worldApi.ts        # /api/world/airports?q=, /airports/{iata}, /continents, /continents/{c}/countries, /countries/{c}/airports
-    │   ├── model/pollRoute.ts     # poll a PENDING_PAYMENT route until ACTIVE / CANCELLED
-    │   ├── model/pollUntil.ts     # the same rule for anything else (audits, hubs)
+    │   ├── model/queryKeys.ts     # networkKeys (routes, hubs, audits), networkMutations, worldKeys
     │   ├── model/useNetwork.ts    # list, open (202 + polling), close; changes for Home
-    │   ├── model/useHubs.ts       # list, buy (202; list polled until settled)
-    │   ├── model/useAirportBrowser.ts  # continent → country → airports, cached per page
-    │   ├── model/useQuotes.ts     # one server quote per airport row (hub or route), 4 in flight
+    │   ├── model/useHubs.ts       # list, buy (202; pending hubs polled through the list until settled)
+    │   ├── model/useAirportBrowser.ts  # continent → country → airports, cached reference data
+    │   ├── model/useQuotes.ts     # one cached server quote per airport row (hub or route), 4 in flight
     │   ├── model/market.ts        # row availability (own hub, < 100 km, already flown), sorting
     │   ├── model/useAudit.ts      # past audits of a pair, request (202 + polling)
-    │   ├── model/useRouteOpening.ts    # open from the route flow (202 + pollRoute)
-    │   ├── model/useRouteList.ts  # routes read once, pairs already flown
+    │   ├── model/useRouteOpening.ts    # open from the route flow (202 + polling)
+    │   ├── model/useRouteList.ts  # the shared route list, pairs already flown
     │   ├── model/useAirportSearch.ts   # debounced search-as-you-type (retired form only)
     │   ├── model/messages.ts      # every network / world error code and cancel reason in plain words
     │   ├── ui/NetworkPage.tsx     # route list + close; links to /network/new or "You need a hub first"
@@ -340,10 +344,10 @@ src/
     └── fleet/                     # ADR 0013
         ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks)
         ├── model/cabinRules.ts    # client copy of the 1:2:3 cabin rule, slider clamping
-        ├── model/pollAircraft.ts  # poll an aircraft until its order or check is paid
-        ├── model/useFleet.ts      # list, buy (202 + polling), assign, unassign, cabin, checks
+        ├── model/queryKeys.ts     # fleetKeys, fleetMutations
+        ├── model/useFleet.ts      # list, buy (202 + polling until paid), assign, unassign, cabin, checks
         ├── model/useCatalogue.ts  # models, optionally for one route (fits, maxWeeklyRotations)
-        ├── model/useActiveRoutes.ts    # ACTIVE routes through features/network/api
+        ├── model/useActiveRoutes.ts    # ACTIVE routes: the network route list (networkKeys) with select
         ├── model/messages.ts      # every fleet.* code, cancel reasons, wear, age, haul in plain words
         ├── ui/FleetPage.tsx       # owns the hooks; fleet list, catalogue, dialogs
         ├── ui/Catalogue.tsx       # route picker, fit filter, model cards
@@ -357,6 +361,47 @@ src/
 Rules: widgets receive props, never fetch. Only `features/*/api` talks HTTP. Types for API
 contracts live next to the api module and are versioned with the backend contract. Unit tests
 use Vitest (`npm test`). The visual design is our own; do not copy another game's look.
+
+### Frontend data layer (zod at the boundary, TanStack React Query)
+
+All server state lives in one TanStack React Query cache (`QueryClientProvider` once, in
+`main.tsx`); no hook keeps server data in `useState` or fetches in `useEffect`.
+
+- **zod at the HTTP boundary.** Every response has a zod schema next to its api function, and the
+  function passes it to `httpGet` / `httpPost` / `httpPut` (`httpDelete` is for 204 commands). The
+  exported types are `z.infer` of the schemas; there are no hand-written copies. A 2xx body that
+  fails its schema (or is not JSON) is an `ApiContractError` (an `ApiError` with code
+  `client.unexpected_response` and one generic "unexpected response" message, details logged to the
+  console); screens never see half-parsed data. Statuses are enums; free-text reasons
+  (`cancelReason`) are strings; additive fields are `.optional()`.
+- **Reads are `useQuery`, writes are `useMutation`.** Hooks in `features/*/model` own them and
+  return the same state shapes widgets already take as props. A mutation writes the server's
+  answer into the cache (`setQueryData`), marks the lists it changed stale with
+  `refetchType: "none"` (the next mount re-reads; nothing re-reads under the player), and
+  invalidates keys of other data it changed, e.g. `homeKeys.all` after any write Home shows.
+  `mutationFn` always wraps the api call (`(v) => api(v)`). "Busy" flags come from
+  `useMutationState` on a shared mutation key.
+- **Query keys** are defined once per feature in `model/queryKeys.ts` (`<feature>Keys`): arrays,
+  root first, then resource, then kind (`list`, `detail`, `quote`), then parameters, so a prefix
+  invalidates everything below it. A feature that reads another's data uses that feature's key
+  (Fleet's active routes are `networkKeys.routes.list()` with `select`).
+- **Client defaults** (`shared/query/queryClient.ts`): retry only network errors and 5xx, at most
+  twice with back-off; never a 4xx, a contract error or a mutation; no refetch on window focus.
+  `staleTime` per kind of data (`STALE_TIME`): 0 for read models and saga-driven lists, 30 s
+  profile, 60 s quotes, 5 min catalogue, Infinity for world reference data. A feature's own
+  "not ready yet" retry (`home.not_ready`, `player.not_found`) goes through `useRetryRule`. The
+  cache is cleared on log out and log in.
+- **Polling rule.** Anything that waits for a saga (a PENDING_PAYMENT route, hub or audit, an
+  aircraft whose order or check is unpaid) is polled with `usePollUntilSettled`: one query per
+  id, `refetchInterval` every 1.5 s, first read one interval after the 202, stopping as soon as a
+  read made since polling started is settled (the stop condition) or after 30 s ("still
+  processing", with a "Check again" that restarts the clock). Each read is written into the
+  list's cache. Leaving the page stops it. The Home dashboard uses the same idea with its own stop
+  condition (complete, and showing the expected route changes).
+- **Tests** render through `shared/testing/render.tsx` (`renderWithClient`,
+  `renderHookWithClient`): a fresh QueryClient per test, retries off. Every response schema has a
+  valid and an invalid sample test; hooks are tested for invalidation after mutations and for the
+  polling stop condition with fake timers.
 
 ---
 

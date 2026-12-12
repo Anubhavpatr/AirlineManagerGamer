@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { isApiError } from "../../../shared/api/ApiError";
-import { AuthResponse, login, register } from "../api/authApi";
+import { AuthResponse } from "../api/authApi";
+import { useAuthentication } from "../model/useAuthentication";
 
 interface Props {
   onAuthenticated: (result: AuthResponse) => void;
@@ -13,21 +14,15 @@ export function AuthPage({ onAuthenticated }: Props) {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const authentication = useAuthentication();
+  const busy = authentication.isPending;
+  const failure = authentication.error;
+  const error = failure ? (isApiError(failure) ? failure.detail : "Something went wrong. Please try again.") : null;
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const result = mode === "login" ? await login(username, password) : await register(username, email, password);
-      onAuthenticated(result);
-    } catch (e) {
-      setError(isApiError(e) ? e.detail : "Something went wrong. Please try again.");
-    } finally {
-      setBusy(false);
-    }
+    const credentials = mode === "login" ? { mode, username, password } : { mode, username, email, password };
+    authentication.mutate(credentials, { onSuccess: (result) => onAuthenticated(result) });
   }
 
   return (

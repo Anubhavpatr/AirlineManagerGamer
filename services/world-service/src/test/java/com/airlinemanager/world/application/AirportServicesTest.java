@@ -66,9 +66,11 @@ class AirportServicesTest {
         AirportView dxb = get.getAirport(new Iata("DXB"));
         assertThat(dxb.trafficStars()).isEqualTo(new TrafficStars(5));
         assertThat(dxb.taxPerFlight()).isEqualTo(new TaxPerFlight(5_100));
+        assertThat(dxb.marketSize()).isEqualTo(new com.airlinemanager.world.domain.model.MarketSize(10));
         assertThat(list.listAirports("gatwick")).singleElement().satisfies(v -> {
             assertThat(v.trafficStars()).isEqualTo(new TrafficStars(4));
             assertThat(v.taxPerFlight()).isEqualTo(new TaxPerFlight(2_550));
+            assertThat(v.marketSize().value()).isEqualTo(9);
         });
     }
 

@@ -180,6 +180,8 @@ class WorldServiceIntegrationTest {
         assertThat(passengers).isGreaterThanOrEqualTo(60_000_000);
         assertThat(dxb.get("trafficStars").asInt()).isEqualTo(5);
         assertThat(dxb.get("taxPerFlight").asLong()).isEqualTo(500 + passengers / 20_000);
+        // ADR 0023: market size 1..10 from yearly passengers (default thresholds; DXB is above 57 M).
+        assertThat(dxb.get("marketSize").asInt()).isEqualTo(10);
 
         for (JsonNode airport : all.getBody()) {
             assertThat(airport.get("countryName").asText()).isNotBlank();
@@ -187,6 +189,10 @@ class WorldServiceIntegrationTest {
             assertThat(airport.get("annualPassengers").asLong()).isNotNegative();
             assertThat(airport.get("trafficStars").asInt()).isBetween(1, 5);
             assertThat(airport.get("taxPerFlight").asLong()).isGreaterThanOrEqualTo(500);
+            assertThat(airport.get("marketSize").asInt()).as("market size of %s", airport.get("iata"))
+                    .isEqualTo(com.airlinemanager.world.domain.model.MarketSizeRule.DEFAULT.sizeFor(
+                            new com.airlinemanager.world.domain.model.AnnualPassengers(
+                                    airport.get("annualPassengers").asLong())).value());
         }
 
         ResponseEntity<JsonNode> missing = get("/api/world/airports/XXX");

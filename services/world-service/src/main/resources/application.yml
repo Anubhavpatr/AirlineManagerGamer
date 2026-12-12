@@ -72,6 +72,9 @@ app:
       # Tax per flight = base + annualPassengers / passengers-per-unit (rounded down), whole CASH.
       tax-per-flight-base: 500
       tax-per-flight-passengers-per-unit: 20000
+      # Yearly passengers needed for market sizes 2..10 (below the first: size 1); ADR 0023.
+      # Operations sizes route demand with it: economy = 60 x fromSize x toSize x f(distance).
+      market-size-from: [1000000, 2500000, 5000000, 8000000, 14000000, 20000000, 29000000, 41000000, 57000000]
 
 outbox:
   relay:

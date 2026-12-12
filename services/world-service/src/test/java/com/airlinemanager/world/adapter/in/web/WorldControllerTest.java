@@ -98,7 +98,8 @@ class WorldControllerTest {
                 .andExpect(jsonPath("$[0].continent").value("AS"))
                 .andExpect(jsonPath("$[0].annualPassengers").value(92_000_000))
                 .andExpect(jsonPath("$[0].trafficStars").value(5))
-                .andExpect(jsonPath("$[0].taxPerFlight").value(5_100));
+                .andExpect(jsonPath("$[0].taxPerFlight").value(5_100))
+                .andExpect(jsonPath("$[0].marketSize").value(10));
     }
 
     @Test
@@ -125,7 +126,8 @@ class WorldControllerTest {
                 .andExpect(jsonPath("$.continent").value("NA"))
                 .andExpect(jsonPath("$.annualPassengers").value(180_000))
                 .andExpect(jsonPath("$.trafficStars").value(1))
-                .andExpect(jsonPath("$.taxPerFlight").value(509));
+                .andExpect(jsonPath("$.taxPerFlight").value(509))
+                .andExpect(jsonPath("$.marketSize").value(1));
     }
 
     @Test
@@ -219,7 +221,9 @@ class WorldControllerTest {
                 .andExpect(jsonPath("$[0].taxPerFlight").value(4_500))
                 .andExpect(jsonPath("$[0].runwayCategory").value(10))
                 .andExpect(jsonPath("$[1].iata").value("LGW"))
-                .andExpect(jsonPath("$[1].trafficStars").value(4));
+                .andExpect(jsonPath("$[1].trafficStars").value(4))
+                .andExpect(jsonPath("$[0].marketSize").value(10))
+                .andExpect(jsonPath("$[1].marketSize").value(9));
     }
 
     @Test

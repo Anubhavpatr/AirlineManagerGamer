@@ -4,6 +4,7 @@ import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeHubsQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeOperationsQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.config.SecurityConfig;
 import com.airlinemanager.homeview.domain.exception.HomeDashboardNotReadyException;
@@ -11,6 +12,7 @@ import com.airlinemanager.homeview.domain.model.Coordinates;
 import com.airlinemanager.homeview.domain.model.GameTime;
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
 import com.airlinemanager.homeview.domain.model.HomeFleet;
+import com.airlinemanager.homeview.domain.model.HomeOperations;
 import com.airlinemanager.homeview.domain.model.HomeHub;
 import com.airlinemanager.homeview.domain.model.HomeRoute;
 import com.airlinemanager.homeview.domain.model.HubId;
@@ -27,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,6 +57,7 @@ class HomeControllerTest {
     @MockBean GetHomeRoutesQuery getRoutes;
     @MockBean GetHomeFleetQuery getFleet;
     @MockBean GetHomeHubsQuery getHubs;
+    @MockBean GetHomeOperationsQuery getOperations;
 
     @Test
     void returnsTheV1ContractWithPlaceholdersForSectionsWithoutASource() throws Exception {
@@ -75,6 +79,7 @@ class HomeControllerTest {
                 .andExpect(jsonPath("$.fleet").isEmpty())
                 .andExpect(jsonPath("$.hubs").isArray())
                 .andExpect(jsonPath("$.hubs").isEmpty())
+                .andExpect(jsonPath("$.operations").isEmpty()) // additive, ADR 0023: null before the first result
                 .andExpect(jsonPath("$.badges.tasks").value(0))
                 .andExpect(jsonPath("$.badges.stock").value(0));
     }
@@ -139,6 +144,40 @@ class HomeControllerTest {
                 .andExpect(jsonPath("$.fleet.length()").value(3))
                 .andExpect(jsonPath("$.player.displayName").value("pilot1"))
                 .andExpect(jsonPath("$.routes").isArray());
+    }
+
+    /** ADR 0023: the additive daily result block. */
+    @Test
+    void operationsShowTheLatestSettledDay() throws Exception {
+        given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
+                new PlayerSection("pilot1", null, 1), T, null, null, T));
+        given(getOperations.getOperations(ID)).willReturn(Optional.of(HomeOperations.restore(ID,
+                LocalDate.parse("2066-09-11"), 120_500L, 98_250L, 22_250, false, T)));
+
+        mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.operations.length()").value(5))
+                .andExpect(jsonPath("$.operations.gameDay").value("2066-09-11"))
+                .andExpect(jsonPath("$.operations.revenue").value(120_500))
+                .andExpect(jsonPath("$.operations.costs").value(98_250))
+                .andExpect(jsonPath("$.operations.profit").value(22_250))
+                .andExpect(jsonPath("$.operations.unpaid").value(false));
+    }
+
+    @Test
+    void anUnpaidDayShowsTheOwedLossWithoutRevenueAndCosts() throws Exception {
+        given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
+                new PlayerSection("pilot1", null, 1), T, null, null, T));
+        given(getOperations.getOperations(ID)).willReturn(Optional.of(HomeOperations.restore(ID,
+                LocalDate.parse("2066-09-12"), null, null, -4_100, true, T)));
+
+        mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.operations.gameDay").value("2066-09-12"))
+                .andExpect(jsonPath("$.operations.revenue").isEmpty())
+                .andExpect(jsonPath("$.operations.costs").isEmpty())
+                .andExpect(jsonPath("$.operations.profit").value(-4_100))
+                .andExpect(jsonPath("$.operations.unpaid").value(true));
     }
 
     @Test

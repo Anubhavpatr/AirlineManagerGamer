@@ -4,6 +4,7 @@ import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeHubsQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeOperationsQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
 import com.airlinemanager.homeview.domain.model.PlayerId;
@@ -21,14 +22,16 @@ class HomeController {
     private final GetHomeRoutesQuery getRoutes;
     private final GetHomeFleetQuery getFleet;
     private final GetHomeHubsQuery getHubs;
+    private final GetHomeOperationsQuery getOperations;
 
     HomeController(GetHomeDashboardQuery getDashboard, GetGameTimeQuery getGameTime, GetHomeRoutesQuery getRoutes,
-                   GetHomeFleetQuery getFleet, GetHomeHubsQuery getHubs) {
+                   GetHomeFleetQuery getFleet, GetHomeHubsQuery getHubs, GetHomeOperationsQuery getOperations) {
         this.getDashboard = getDashboard;
         this.getGameTime = getGameTime;
         this.getRoutes = getRoutes;
         this.getFleet = getFleet;
         this.getHubs = getHubs;
+        this.getOperations = getOperations;
     }
 
     @GetMapping("/api/home/me")
@@ -38,6 +41,6 @@ class HomeController {
         // routes, fleet counters or hubs were already projected.
         HomeDashboard dashboard = getDashboard.getDashboard(playerId);
         return HomeResponse.from(dashboard, getGameTime.getGameTime(), getRoutes.getRoutes(playerId),
-                getFleet.getFleet(playerId), getHubs.getHubs(playerId));
+                getFleet.getFleet(playerId), getHubs.getHubs(playerId), getOperations.getOperations(playerId));
     }
 }

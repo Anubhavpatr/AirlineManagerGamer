@@ -14,6 +14,7 @@ import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.RequestId;
 import com.airlinemanager.network.domain.model.Route;
 import com.airlinemanager.network.domain.model.RouteId;
+import com.airlinemanager.network.domain.model.RouteMarketSizes;
 import com.airlinemanager.network.domain.model.RoutePricing;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +29,8 @@ import java.time.Clock;
  * <p>The hub row is taken with {@code PESSIMISTIC_WRITE} but not changed: it serialises route
  * requests at one hub, so the second of two simultaneous requests counts the first one's pending
  * route and gets the next (smaller) discount (ADR 0015). Lock order: hub row, then pair.
+ *
+ * <p>{@code marketSizes} were looked up by the caller before the transaction (ADR 0023, rule R2).
  */
 public class RouteRequester {
 
@@ -47,7 +50,7 @@ public class RouteRequester {
     }
 
     @Transactional
-    public RouteView request(PlayerId playerId, Hub activeHub, AirportRef destination) {
+    public RouteView request(PlayerId playerId, Hub activeHub, AirportRef destination, RouteMarketSizes marketSizes) {
         HubId hubId = activeHub.id();
         Hub hub = hubs.findByIdForUpdate(hubId)
                 .filter(h -> h.isOwnedBy(playerId) && h.isActive())
@@ -62,7 +65,7 @@ public class RouteRequester {
 
         int routesOpenedAtHub = routes.countOpenedAtHub(hubId);
         Route route = Route.request(RouteId.newId(), playerId, hubId, origin, destination, pricing,
-                routesOpenedAtHub, RequestId.newId(), clock.instant());
+                routesOpenedAtHub, RequestId.newId(), clock.instant(), marketSizes);
         routes.save(route);
         eventPublisher.publish(route.pullDomainEvents());
         return RouteView.of(route);

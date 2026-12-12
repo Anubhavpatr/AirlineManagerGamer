@@ -10,11 +10,13 @@ import com.airlinemanager.network.domain.model.DiscountCurve;
 import com.airlinemanager.network.domain.model.HubId;
 import com.airlinemanager.network.domain.model.HubPricing;
 import com.airlinemanager.network.domain.model.Iata;
+import com.airlinemanager.network.domain.model.MarketSize;
 import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.PricingRule;
 import com.airlinemanager.network.domain.model.RequestId;
 import com.airlinemanager.network.domain.model.Route;
 import com.airlinemanager.network.domain.model.RouteId;
+import com.airlinemanager.network.domain.model.RouteMarketSizes;
 import com.airlinemanager.network.domain.model.RoutePricing;
 
 import java.math.BigDecimal;
@@ -48,6 +50,8 @@ public final class Fixtures {
     public static final HubPricing HUB_PRICING = new HubPricing(100_000, new BigDecimal("0.01"), new BigDecimal("0.5"));
     public static final AuditPricing AUDIT_PRICING = new AuditPricing(10_000);
     public static final DemandEstimator DEMAND = new DemandEstimator(0.001, 80, 15, 5);
+    /** DXB and LHR market sizes with World's default rule (ADR 0023). */
+    public static final RouteMarketSizes SIZES = new RouteMarketSizes(new MarketSize(10), new MarketSize(10));
     public static final Instant T0 = Instant.parse("2026-12-11T10:00:00Z");
 
     private Fixtures() {
@@ -60,14 +64,20 @@ public final class Fixtures {
                 name, city, countryCode, countryName, continent);
     }
 
+    /** The same profile with World's market size (ADR 0023). */
+    public static AirportProfile withSize(AirportProfile p, int marketSize) {
+        return new AirportProfile(p.market(), p.name(), p.city(), p.countryCode(), p.countryName(), p.continent(),
+                new MarketSize(marketSize));
+    }
+
     public static PlayerId player() {
         return new PlayerId(UUID.randomUUID());
     }
 
-    /** A new DXB → LHR route, the first of its hub, events already pulled. */
+    /** A new DXB → LHR route, the first of its hub, with {@link #SIZES}, events already pulled. */
     public static Route pendingRoute(PlayerId player, RequestId debitRequestId) {
         Route route = Route.request(RouteId.newId(), player, HubId.newId(), DXB, LHR, ROUTE_PRICING, 0,
-                debitRequestId, T0);
+                debitRequestId, T0, SIZES);
         route.pullDomainEvents();
         return route;
     }

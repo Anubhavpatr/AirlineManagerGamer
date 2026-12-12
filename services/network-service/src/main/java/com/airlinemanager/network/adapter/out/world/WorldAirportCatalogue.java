@@ -8,6 +8,7 @@ import com.airlinemanager.network.domain.model.AirportProfile;
 import com.airlinemanager.network.domain.model.AirportRef;
 import com.airlinemanager.network.domain.model.Coordinates;
 import com.airlinemanager.network.domain.model.Iata;
+import com.airlinemanager.network.domain.model.MarketSize;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -35,6 +36,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>World's {@code 404} → empty; any other failure, or an answer without the numbers the Network
  *       needs (coordinates, runway category, yearly passengers, traffic stars, tax per flight), →
  *       {@link AirportsUnavailableException}. {@code countryName} and {@code continent} are optional.</li>
+ *   <li>{@code marketSize} (ADR 0023) is optional, so a route still opens against an older World;
+ *       when present it must be 1..10 like the other numbers.</li>
  * </ul>
  */
 @Component
@@ -100,7 +103,8 @@ class WorldAirportCatalogue implements AirportCatalogue {
                     airport.runwayCategory(), airport.annualPassengers(), airport.trafficStars(),
                     airport.taxPerFlight());
             return new AirportProfile(market, airport.name(), airport.city(), airport.countryCode(),
-                    blankToNull(airport.countryName()), blankToNull(airport.continent()));
+                    blankToNull(airport.countryName()), blankToNull(airport.continent()),
+                    MarketSize.ofNullable(airport.marketSize()));
         } catch (InvariantViolationException e) {
             throw new AirportsUnavailableException("world-service sent invalid data for " + asked + ": "
                     + e.getMessage());

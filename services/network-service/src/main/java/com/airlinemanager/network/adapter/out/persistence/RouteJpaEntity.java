@@ -66,6 +66,13 @@ class RouteJpaEntity implements Persistable<UUID> {
     @Column(name = "discount_percent", updatable = false)
     private Integer discountPercent;
 
+    /** ADR 0023: null for routes requested before round 7 or when World sent no size. */
+    @Column(name = "from_market_size", updatable = false)
+    private Integer fromMarketSize;
+
+    @Column(name = "to_market_size", updatable = false)
+    private Integer toMarketSize;
+
     @Column(name = "debit_request_id", nullable = false, updatable = false)
     private UUID debitRequestId;
 
@@ -100,8 +107,8 @@ class RouteJpaEntity implements Persistable<UUID> {
     static RouteJpaEntity newRow(UUID routeId, UUID playerId, UUID hubId, String originIata, double originLat,
                                  double originLon, String destinationIata, double destinationLat,
                                  double destinationLon, String pairFirst, String pairSecond, long distanceKm,
-                                 long openingCost, long grossCost, int discountPercent, UUID debitRequestId,
-                                 Instant requestedAt) {
+                                 long openingCost, long grossCost, int discountPercent, Integer fromMarketSize,
+                                 Integer toMarketSize, UUID debitRequestId, Instant requestedAt) {
         RouteJpaEntity e = new RouteJpaEntity();
         e.routeId = routeId;
         e.playerId = playerId;
@@ -118,6 +125,8 @@ class RouteJpaEntity implements Persistable<UUID> {
         e.openingCost = openingCost;
         e.grossCost = grossCost;
         e.discountPercent = discountPercent;
+        e.fromMarketSize = fromMarketSize;
+        e.toMarketSize = toMarketSize;
         e.debitRequestId = debitRequestId;
         e.requestedAt = requestedAt;
         e.isNew = true;
@@ -148,6 +157,8 @@ class RouteJpaEntity implements Persistable<UUID> {
     public boolean isNew() { return isNew; }
 
     UUID getPlayerId() { return playerId; }
+    Integer getFromMarketSize() { return fromMarketSize; }
+    Integer getToMarketSize() { return toMarketSize; }
     UUID getHubId() { return hubId; }
     String getOriginIata() { return originIata; }
     double getOriginLat() { return originLat; }

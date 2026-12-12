@@ -9,11 +9,13 @@ import com.airlinemanager.network.domain.model.CancelReason;
 import com.airlinemanager.network.domain.model.Coordinates;
 import com.airlinemanager.network.domain.model.HubId;
 import com.airlinemanager.network.domain.model.Iata;
+import com.airlinemanager.network.domain.model.MarketSize;
 import com.airlinemanager.network.domain.model.Money;
 import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.RequestId;
 import com.airlinemanager.network.domain.model.Route;
 import com.airlinemanager.network.domain.model.RouteId;
+import com.airlinemanager.network.domain.model.RouteMarketSizes;
 import com.airlinemanager.network.domain.model.RouteStatus;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
@@ -137,8 +139,10 @@ class RoutePersistenceAdapter implements RouteRepository {
                 route.destination().iata().code(), route.destination().location().latitude(),
                 route.destination().location().longitude(),
                 pair.first().code(), pair.second().code(), route.distanceKm(), route.openingCost().amount(),
-                route.grossCost().amount(), route.discountPercent(), route.debitRequestId().value(),
-                route.requestedAt());
+                route.grossCost().amount(), route.discountPercent(),
+                route.marketSizes().fromSize().map(MarketSize::value).orElse(null),
+                route.marketSizes().toSize().map(MarketSize::value).orElse(null),
+                route.debitRequestId().value(), route.requestedAt());
     }
 
     private static boolean mentions(Throwable e, String text) {
@@ -170,6 +174,8 @@ class RoutePersistenceAdapter implements RouteRepository {
                 e.getRequestedAt(),
                 e.getOpenedAt(),
                 e.getCancelledAt(),
-                e.getClosedAt());
+                e.getClosedAt(),
+                new RouteMarketSizes(MarketSize.ofNullable(e.getFromMarketSize()),
+                        MarketSize.ofNullable(e.getToMarketSize())));
     }
 }

@@ -8,9 +8,11 @@ import com.airlinemanager.domaincore.Preconditions;
  *
  * @param countryName optional (not used by any rule)
  * @param continent   optional, {@code AF AS EU NA SA OC} (not used by any rule)
+ * @param marketSize  optional, 1..10 (ADR 0023): {@code null} if World did not send it, and in hub
+ *                    and audit snapshots, which do not store it. Carried onto new routes only.
  */
 public record AirportProfile(AirportMarket market, String name, String city, String countryCode,
-                             String countryName, String continent) {
+                             String countryName, String continent, MarketSize marketSize) {
 
     public AirportProfile {
         Preconditions.requireNonNull(market, AirportMarket.INVALID, "Airport market data is required");
@@ -18,6 +20,12 @@ public record AirportProfile(AirportMarket market, String name, String city, Str
         Preconditions.require(city != null && !city.isBlank(), AirportMarket.INVALID, "City is required");
         Preconditions.require(countryCode != null && countryCode.matches("[A-Z]{2}"), AirportMarket.INVALID,
                 "Country code must be two letters A-Z");
+    }
+
+    /** A profile without a market size (hub and audit snapshots, ADR 0015). */
+    public AirportProfile(AirportMarket market, String name, String city, String countryCode,
+                          String countryName, String continent) {
+        this(market, name, city, countryCode, countryName, continent, null);
     }
 
     public Iata iata() {

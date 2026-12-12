@@ -7,14 +7,20 @@ import com.airlinemanager.network.application.port.out.AirportCatalogue;
 import com.airlinemanager.network.application.port.out.HubRepository;
 import com.airlinemanager.network.domain.exception.AirportNotFoundException;
 import com.airlinemanager.network.domain.exception.HubRequiredException;
-import com.airlinemanager.network.domain.model.AirportRef;
+import com.airlinemanager.network.domain.model.AirportProfile;
 import com.airlinemanager.network.domain.model.Hub;
 import com.airlinemanager.network.domain.model.Route;
+import com.airlinemanager.network.domain.model.RouteMarketSizes;
 
 /**
  * Finds the player's active hub at the origin and looks the destination up in the World context,
  * outside any transaction (no remote call while holding a lock, ADR 0001), then hands over to
  * {@link RouteRequester} for the transactional part. The origin's snapshot is the hub's.
+ *
+ * <p>Since round 7 (ADR 0023) the origin is looked up too, also before the transaction, only for its
+ * market size: hub snapshots do not store one. Both lookups are cached by the ACL. An origin World no
+ * longer knows gives an unknown size, not an error; an unreachable World is
+ * {@code network.airports_unavailable}, as for the destination.
  */
 public class OpenRouteService implements OpenRouteUseCase {
 
@@ -33,8 +39,10 @@ public class OpenRouteService implements OpenRouteUseCase {
         Route.requireDifferent(command.from(), command.to()); // fail before any lookup
         Hub hub = hubs.findActiveByPlayerAndIata(command.playerId(), command.from())
                 .orElseThrow(() -> new HubRequiredException(command.from()));
-        AirportRef destination = airports.findByIata(command.to())
-                .orElseThrow(() -> new AirportNotFoundException(command.to())).ref();
-        return requester.request(command.playerId(), hub, destination);
+        AirportProfile destination = airports.findByIata(command.to())
+                .orElseThrow(() -> new AirportNotFoundException(command.to()));
+        AirportProfile origin = airports.findByIata(hub.iata()).orElse(null);
+        return requester.request(command.playerId(), hub, destination.ref(),
+                RouteMarketSizes.of(origin, destination));
     }
 }

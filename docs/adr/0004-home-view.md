@@ -1,5 +1,9 @@
 # ADR 0004: Home view (home-view-service), gateway JWT and the Home page skeleton
 
+> **Amendment (ADR 0014):** the v1 response gains `hubs: [ { hubId, iata, latitude, longitude } ]`
+> (additive, `[]` until the player's first `network.HubOpened`), projected from `network.hub.events.v1`
+> into `home_hub`.
+
 > **Amendment (ADR 0012):** the v1 response gains `fleet: { aircraft, unassigned }` (additive,
 > `null` until the player's first fleet event), projected from `fleet.aircraft.events.v1` into `home_fleet`.
 

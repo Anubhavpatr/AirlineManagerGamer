@@ -3,6 +3,7 @@ package com.airlinemanager.homeview.adapter.in.web;
 import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeHubsQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.config.SecurityConfig;
 import com.airlinemanager.homeview.domain.exception.HomeDashboardNotReadyException;
@@ -10,7 +11,9 @@ import com.airlinemanager.homeview.domain.model.Coordinates;
 import com.airlinemanager.homeview.domain.model.GameTime;
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
 import com.airlinemanager.homeview.domain.model.HomeFleet;
+import com.airlinemanager.homeview.domain.model.HomeHub;
 import com.airlinemanager.homeview.domain.model.HomeRoute;
+import com.airlinemanager.homeview.domain.model.HubId;
 import com.airlinemanager.homeview.domain.model.Iata;
 import com.airlinemanager.homeview.domain.model.PlayerId;
 import com.airlinemanager.homeview.domain.model.PlayerSection;
@@ -50,6 +53,7 @@ class HomeControllerTest {
     @MockBean GetGameTimeQuery getGameTime;
     @MockBean GetHomeRoutesQuery getRoutes;
     @MockBean GetHomeFleetQuery getFleet;
+    @MockBean GetHomeHubsQuery getHubs;
 
     @Test
     void returnsTheV1ContractWithPlaceholdersForSectionsWithoutASource() throws Exception {
@@ -69,6 +73,8 @@ class HomeControllerTest {
                 .andExpect(jsonPath("$.routes").isArray())
                 .andExpect(jsonPath("$.routes").isEmpty())
                 .andExpect(jsonPath("$.fleet").isEmpty())
+                .andExpect(jsonPath("$.hubs").isArray())
+                .andExpect(jsonPath("$.hubs").isEmpty())
                 .andExpect(jsonPath("$.badges.tasks").value(0))
                 .andExpect(jsonPath("$.badges.stock").value(0));
     }
@@ -135,18 +141,42 @@ class HomeControllerTest {
     }
 
     @Test
+    void hubsAreTheJwtPlayersHubsInOrder() throws Exception {
+        HubId first = new HubId(UUID.fromString("0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e22"));
+        HubId second = new HubId(UUID.fromString("0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e33"));
+        given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
+                new PlayerSection("pilot1", null, 1), T, null, null, T));
+        given(getHubs.getHubs(ID)).willReturn(List.of(
+                new HomeHub(first, ID, new Iata("DXB"), new Coordinates(25.2528, 55.3644)),
+                new HomeHub(second, ID, new Iata("LHR"), new Coordinates(51.47, -0.4543))));
+
+        mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hubs.length()").value(2))
+                .andExpect(jsonPath("$.hubs[0].hubId").value(first.toString()))
+                .andExpect(jsonPath("$.hubs[0].iata").value("DXB"))
+                .andExpect(jsonPath("$.hubs[0].latitude").value(25.2528))
+                .andExpect(jsonPath("$.hubs[0].longitude").value(55.3644))
+                .andExpect(jsonPath("$.hubs[0].length()").value(4))
+                .andExpect(jsonPath("$.hubs[1].iata").value("LHR"))
+                .andExpect(jsonPath("$.airline").isEmpty())
+                .andExpect(jsonPath("$.routes").isArray())
+                .andExpect(jsonPath("$.player.displayName").value("pilot1"));
+    }
+
+    @Test
     void notReadyIs404ProblemWithCode() throws Exception {
         given(getDashboard.getDashboard(ID)).willThrow(new HomeDashboardNotReadyException(ID));
 
         mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("home.not_ready"));
-        verifyNoInteractions(getRoutes, getFleet);
+        verifyNoInteractions(getRoutes, getFleet, getHubs);
     }
 
     @Test
     void withoutTokenIs401() throws Exception {
         mvc.perform(get("/api/home/me")).andExpect(status().isUnauthorized());
-        verifyNoInteractions(getDashboard, getGameTime, getRoutes, getFleet);
+        verifyNoInteractions(getDashboard, getGameTime, getRoutes, getFleet, getHubs);
     }
 }

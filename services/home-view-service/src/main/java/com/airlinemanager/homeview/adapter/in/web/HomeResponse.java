@@ -2,6 +2,7 @@ package com.airlinemanager.homeview.adapter.in.web;
 
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
 import com.airlinemanager.homeview.domain.model.HomeFleet;
+import com.airlinemanager.homeview.domain.model.HomeHub;
 import com.airlinemanager.homeview.domain.model.HomeRoute;
 
 import java.time.temporal.ChronoUnit;
@@ -13,11 +14,13 @@ import java.util.Optional;
  * Sections without a source yet: {@code airline} is null, badges are zero. {@code routes} holds the
  * player's open routes ({@code []} if none). {@code fleet} (additive, ADR 0012) holds the aircraft
  * count and how many of them are on no route; null until the player's first fleet event.
+ * {@code hubs} (additive, ADR 0014) holds the player's opened hubs in the order they were opened
+ * ({@code []} until the first {@code network.HubOpened}: the frontend then asks for the first hub).
  * {@code player} / {@code wallet} / {@code gameTime} are null until their first event.
  * {@code gameTime.now} is ISO-8601 UTC in whole seconds.
  */
 record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime gameTime,
-                    List<Route> routes, Fleet fleet, Badges badges) {
+                    List<Route> routes, Fleet fleet, List<Hub> hubs, Badges badges) {
 
     record Player(String id, String displayName, String avatarUrl, Integer rank) {
     }
@@ -37,13 +40,17 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
     record Fleet(int aircraft, int unassigned) {
     }
 
+    record Hub(String hubId, String iata, double latitude, double longitude) {
+    }
+
     record Badges(int tasks, int research, int lottery, int stock) {
     }
 
     static HomeResponse from(HomeDashboard d,
                              Optional<com.airlinemanager.homeview.domain.model.GameTime> gameTime,
                              List<HomeRoute> routes,
-                             Optional<HomeFleet> fleet) {
+                             Optional<HomeFleet> fleet,
+                             List<HomeHub> hubs) {
         String id = d.playerId().toString();
         return new HomeResponse(
                 d.player().map(p -> new Player(id, p.displayName(), p.avatarUrl(), p.rank())).orElse(null),
@@ -53,11 +60,16 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
                         .orElse(null),
                 routes.stream().map(HomeResponse::route).toList(),
                 fleet.map(f -> new Fleet(f.aircraftCount(), f.unassignedCount())).orElse(null),
+                hubs.stream().map(HomeResponse::hub).toList(),
                 new Badges(0, 0, 0, 0));
     }
 
     private static Route route(HomeRoute r) {
         return new Route(r.id().toString(), r.from().code(), r.to().code(),
                 r.fromPosition().lat(), r.fromPosition().lon(), r.toPosition().lat(), r.toPosition().lon());
+    }
+
+    private static Hub hub(HomeHub h) {
+        return new Hub(h.id().toString(), h.iata().code(), h.position().lat(), h.position().lon());
     }
 }

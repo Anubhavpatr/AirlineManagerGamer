@@ -1,5 +1,10 @@
 # ADR 0005: World context (world-service): game clock and airports
 
+> **Amendment (ADR 0014):** airports gain yearly passengers, a `country` table (name, continent) and
+> derived traffic stars and tax per flight; `AirportResponse` gains `countryName`, `continent`,
+> `annualPassengers`, `trafficStars`, `taxPerFlight` (additive); new `GET /api/world/continents`,
+> `/continents/{code}/countries` and `/countries/{code}/airports`; the world grows to 250 airports (`V3`).
+
 > **Amendment (ADR 0012):** airports also expose `runwayCategory` (1..10), derived from
 > `runwayMeters` and not stored; `AirportResponse` gains it as an additive field.
 

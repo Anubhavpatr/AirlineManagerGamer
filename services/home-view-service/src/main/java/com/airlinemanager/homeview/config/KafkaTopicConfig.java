@@ -48,6 +48,11 @@ class KafkaTopicConfig {
         return dlt(FleetEvents.AIRCRAFT_TOPIC);
     }
 
+    @Bean
+    NewTopic hubEventsDeadLetterTopic() {
+        return dlt(NetworkEvents.HUB_TOPIC);
+    }
+
     private NewTopic dlt(String source) {
         return TopicBuilder.name(KafkaConsumerConfig.deadLetterTopic(source, group))
                 .partitions(partitions).replicas(replicas).build();

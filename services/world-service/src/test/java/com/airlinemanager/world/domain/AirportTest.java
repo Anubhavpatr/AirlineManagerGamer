@@ -1,7 +1,9 @@
 package com.airlinemanager.world.domain;
 
 import com.airlinemanager.domaincore.InvariantViolationException;
+import com.airlinemanager.world.WorldTestData;
 import com.airlinemanager.world.domain.model.Airport;
+import com.airlinemanager.world.domain.model.AnnualPassengers;
 import com.airlinemanager.world.domain.model.Coordinates;
 import com.airlinemanager.world.domain.model.CountryCode;
 import com.airlinemanager.world.domain.model.Iata;
@@ -16,8 +18,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AirportTest {
 
     static Airport dxb(int runwayMeters) {
-        return Airport.of(new Iata("DXB"), "Dubai International Airport", "Dubai", new CountryCode("AE"),
-                new Coordinates(25.2528, 55.3644), runwayMeters);
+        return Airport.of(new Iata("DXB"), "Dubai International Airport", "Dubai", WorldTestData.AE,
+                new Coordinates(25.2528, 55.3644), runwayMeters, new AnnualPassengers(92_000_000));
     }
 
     @Test
@@ -50,6 +52,15 @@ class AirportTest {
     }
 
     @Test
+    void countryCodeParseTrimsAndUpperCasesUserInput() {
+        assertThat(CountryCode.parse(" ae ")).isEqualTo(new CountryCode("AE"));
+        assertThatThrownBy(() -> CountryCode.parse(null)).isInstanceOf(InvariantViolationException.class)
+                .hasFieldOrPropertyWithValue("code", "world.invalid_country_code");
+        assertThatThrownBy(() -> CountryCode.parse("usa")).isInstanceOf(InvariantViolationException.class)
+                .hasFieldOrPropertyWithValue("code", "world.invalid_country_code");
+    }
+
+    @Test
     void coordinatesMustBeOnTheGlobe() {
         assertThat(new Coordinates(-90, 180)).isNotNull();
         assertThatThrownBy(() -> new Coordinates(90.1, 0)).isInstanceOf(InvariantViolationException.class)
@@ -63,9 +74,11 @@ class AirportTest {
         Airport airport = dxb(4447);
         assertThat(airport.iata().code()).isEqualTo("DXB");
         assertThat(airport.city()).isEqualTo("Dubai");
-        assertThat(airport.country().code()).isEqualTo("AE");
+        assertThat(airport.countryCode()).isEqualTo(new CountryCode("AE"));
+        assertThat(airport.country().name()).isEqualTo("United Arab Emirates");
         assertThat(airport.location().latitude()).isEqualTo(25.2528);
         assertThat(airport.runwayMeters()).isEqualTo(4447);
+        assertThat(airport.annualPassengers()).isEqualTo(new AnnualPassengers(92_000_000));
     }
 
     @Test
@@ -78,11 +91,18 @@ class AirportTest {
         assertThatThrownBy(() -> dxb(0)).isInstanceOf(InvariantViolationException.class)
                 .hasFieldOrPropertyWithValue("code", "world.invalid_airport");
         assertThatThrownBy(() -> dxb(Airport.MAX_RUNWAY_METERS + 1)).isInstanceOf(InvariantViolationException.class);
-        assertThatThrownBy(() -> Airport.of(new Iata("DXB"), " ", "Dubai", new CountryCode("AE"),
-                new Coordinates(0, 0), 4000)).isInstanceOf(InvariantViolationException.class);
-        assertThatThrownBy(() -> Airport.of(new Iata("DXB"), "Dubai", "x".repeat(101), new CountryCode("AE"),
-                new Coordinates(0, 0), 4000)).isInstanceOf(InvariantViolationException.class);
-        assertThatThrownBy(() -> Airport.of(null, "Dubai", "Dubai", new CountryCode("AE"),
-                new Coordinates(0, 0), 4000)).isInstanceOf(InvariantViolationException.class);
+        AnnualPassengers pax = new AnnualPassengers(1);
+        assertThatThrownBy(() -> Airport.of(new Iata("DXB"), " ", "Dubai", WorldTestData.AE,
+                new Coordinates(0, 0), 4000, pax)).isInstanceOf(InvariantViolationException.class);
+        assertThatThrownBy(() -> Airport.of(new Iata("DXB"), "Dubai", "x".repeat(101), WorldTestData.AE,
+                new Coordinates(0, 0), 4000, pax)).isInstanceOf(InvariantViolationException.class);
+        assertThatThrownBy(() -> Airport.of(null, "Dubai", "Dubai", WorldTestData.AE,
+                new Coordinates(0, 0), 4000, pax)).isInstanceOf(InvariantViolationException.class);
+        assertThatThrownBy(() -> Airport.of(new Iata("DXB"), "Dubai", "Dubai", null,
+                new Coordinates(0, 0), 4000, pax)).isInstanceOf(InvariantViolationException.class)
+                .hasFieldOrPropertyWithValue("code", "world.invalid_airport");
+        assertThatThrownBy(() -> Airport.of(new Iata("DXB"), "Dubai", "Dubai", WorldTestData.AE,
+                new Coordinates(0, 0), 4000, null)).isInstanceOf(InvariantViolationException.class)
+                .hasFieldOrPropertyWithValue("code", "world.invalid_airport");
     }
 }

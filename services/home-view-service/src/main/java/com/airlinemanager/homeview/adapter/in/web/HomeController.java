@@ -3,6 +3,7 @@ package com.airlinemanager.homeview.adapter.in.web;
 import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeHubsQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
 import com.airlinemanager.homeview.domain.model.PlayerId;
@@ -19,22 +20,24 @@ class HomeController {
     private final GetGameTimeQuery getGameTime;
     private final GetHomeRoutesQuery getRoutes;
     private final GetHomeFleetQuery getFleet;
+    private final GetHomeHubsQuery getHubs;
 
     HomeController(GetHomeDashboardQuery getDashboard, GetGameTimeQuery getGameTime, GetHomeRoutesQuery getRoutes,
-                   GetHomeFleetQuery getFleet) {
+                   GetHomeFleetQuery getFleet, GetHomeHubsQuery getHubs) {
         this.getDashboard = getDashboard;
         this.getGameTime = getGameTime;
         this.getRoutes = getRoutes;
         this.getFleet = getFleet;
+        this.getHubs = getHubs;
     }
 
     @GetMapping("/api/home/me")
     HomeResponse me(@AuthenticationPrincipal Jwt jwt) {
         PlayerId playerId = PlayerId.of(jwt.getSubject());
         // The dashboard first: until its row exists the answer stays 404 home.not_ready, even if
-        // routes or fleet counters were already projected.
+        // routes, fleet counters or hubs were already projected.
         HomeDashboard dashboard = getDashboard.getDashboard(playerId);
         return HomeResponse.from(dashboard, getGameTime.getGameTime(), getRoutes.getRoutes(playerId),
-                getFleet.getFleet(playerId));
+                getFleet.getFleet(playerId), getHubs.getHubs(playerId));
     }
 }

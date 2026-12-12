@@ -58,6 +58,14 @@ app:
     # Game seconds per real second: keep configurable (a real-time mode would use 1).
     speed: ${WORLD_SPEED:60}
     epoch: ${WORLD_EPOCH:2066-01-01T00:00:00Z}
+    # Airport market rules (ADR 0014). Stars and tax are derived from yearly passengers, never stored.
+    # Network's audit uses the same defaults (ADR 0015): retune both together.
+    market:
+      # Yearly passengers needed for 2, 3, 4 and 5 traffic stars (below the first: 1 star).
+      traffic-stars-from: [5000000, 15000000, 30000000, 60000000]
+      # Tax per flight = base + annualPassengers / passengers-per-unit (rounded down), whole CASH.
+      tax-per-flight-base: 500
+      tax-per-flight-passengers-per-unit: 20000
 
 outbox:
   relay:

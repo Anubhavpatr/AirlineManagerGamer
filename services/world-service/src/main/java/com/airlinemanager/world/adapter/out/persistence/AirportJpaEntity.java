@@ -2,11 +2,17 @@ package com.airlinemanager.world.adapter.out.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Immutable;
 
-/** JPA mapping of {@code airport}: reference data seeded by migration, read-only. */
+/**
+ * JPA mapping of {@code airport}: reference data seeded by migration, read-only. The country is
+ * fetched with {@code JOIN FETCH} by every query of {@link AirportSpringDataRepository}.
+ */
 @Entity
 @Immutable
 @Table(name = "airport")
@@ -22,8 +28,9 @@ class AirportJpaEntity {
     @Column(name = "city", nullable = false, length = 100)
     private String city;
 
-    @Column(name = "country_code", nullable = false, length = 2)
-    private String countryCode;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "country_code", nullable = false)
+    private CountryJpaEntity country;
 
     @Column(name = "latitude", nullable = false)
     private double latitude;
@@ -34,14 +41,18 @@ class AirportJpaEntity {
     @Column(name = "runway_meters", nullable = false)
     private int runwayMeters;
 
+    @Column(name = "annual_passengers", nullable = false)
+    private long annualPassengers;
+
     protected AirportJpaEntity() {
     }
 
     String getIata() { return iata; }
     String getName() { return name; }
     String getCity() { return city; }
-    String getCountryCode() { return countryCode; }
+    CountryJpaEntity getCountry() { return country; }
     double getLatitude() { return latitude; }
     double getLongitude() { return longitude; }
     int getRunwayMeters() { return runwayMeters; }
+    long getAnnualPassengers() { return annualPassengers; }
 }

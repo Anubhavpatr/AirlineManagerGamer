@@ -16,9 +16,10 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * The wallet's answers to route debit requests: {@code WalletDebited} opens the route,
- * {@code WalletDebitRejected} cancels it. Every other wallet event is ignored, and so are answers
- * to requests no route of this player made. Duplicates are dropped by message id (inbox) and by the
+ * The wallet's answers to this service's debit requests (route, hub purchase, audit fee):
+ * {@code WalletDebited} opens the route or hub or completes the audit, {@code WalletDebitRejected}
+ * cancels it. Every other wallet event is ignored, and so are answers to requests nothing of this
+ * player made. Duplicates are dropped by message id (inbox) and by the
  * route's state. Errors: retried with backoff, then dead-lettered; records that can never succeed
  * go to the DLT at once (see KafkaConsumerConfig).
  */
@@ -66,8 +67,8 @@ class WalletEventsListener {
         Outcome outcome = handleAnswer.handle(command);
 
         if (outcome == Outcome.REFUND_REQUESTED) {
-            log.warn("{} {} for request {} of player {} arrived after its route was cancelled: money taken for "
-                    + "a cancelled route, refund requested (wallet.CreditRequested, reason route.refund)",
+            log.warn("{} {} for request {} of player {} arrived after its route, hub or audit was "
+                    + "cancelled: money taken for nothing, refund requested (wallet.CreditRequested)",
                     type, envelope.eventId(), requestId, playerId);
         } else if (outcome != Outcome.UNKNOWN_REQUEST) {
             log.info("{} {} for request {} of player {}: {}", type, envelope.eventId(), requestId, playerId, outcome);

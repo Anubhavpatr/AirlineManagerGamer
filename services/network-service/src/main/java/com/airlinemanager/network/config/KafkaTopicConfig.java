@@ -23,6 +23,11 @@ class KafkaTopicConfig {
         return TopicBuilder.name(NetworkTopics.ROUTE_EVENTS).partitions(partitions).replicas(replicas).build();
     }
 
+    @Bean
+    NewTopic hubEventsTopic() {
+        return TopicBuilder.name(NetworkTopics.HUB_EVENTS).partitions(partitions).replicas(replicas).build();
+    }
+
     /**
      * Owned by wallet-service (ADR 0006), declared here too with the same settings: the outbox relay
      * stops its batch on a failed send, so without the topic this service's own route events would

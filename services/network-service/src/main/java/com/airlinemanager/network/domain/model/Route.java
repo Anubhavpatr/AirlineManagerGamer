@@ -28,9 +28,12 @@ import java.util.UUID;
  *        └──cancelIfPaymentOverdue──► CANCELLED
  * </pre>
  *
- * The airports are a snapshot ({@link AirportRef}) taken when the route was requested. "At most one
- * pending or active route per player and airport pair" spans routes, so the application guards it
- * (lock + check); this class guards everything about one route.
+ * The airports are a snapshot ({@link AirportRef}) taken when the route was requested. A new route
+ * starts at one of the player's hubs and is priced by {@link RoutePricing}: the gross cost minus the
+ * hub's discount (ADR 0015). Routes requested before hubs existed have no hub ({@code hubId} null),
+ * a gross cost equal to their cost and no discount. "At most one pending or active route per player
+ * and airport pair" and "how many routes the hub has opened" span routes, so the application guards
+ * them (locks + checks); this class guards everything about one route.
  */
 public final class Route extends AggregateRoot<RouteId> {
 
@@ -39,10 +42,13 @@ public final class Route extends AggregateRoot<RouteId> {
 
     private final RouteId id;
     private final PlayerId playerId;
+    private final HubId hubId;
     private final AirportRef origin;
     private final AirportRef destination;
     private final long distanceKm;
     private final Money openingCost;
+    private final Money grossCost;
+    private final int discountPercent;
     private final RequestId debitRequestId;
     private final Instant requestedAt;
     private RouteStatus status;
@@ -52,12 +58,13 @@ public final class Route extends AggregateRoot<RouteId> {
     private Instant cancelledAt;
     private Instant closedAt;
 
-    private Route(RouteId id, PlayerId playerId, AirportRef origin, AirportRef destination, long distanceKm,
-                  Money openingCost, RequestId debitRequestId, RouteStatus status, CancelReason cancelReason,
+    private Route(RouteId id, PlayerId playerId, HubId hubId, AirportRef origin, AirportRef destination,
+                  long distanceKm, Money openingCost, Money grossCost, int discountPercent, RequestId debitRequestId, RouteStatus status, CancelReason cancelReason,
                   RequestId refundRequestId, Instant requestedAt, Instant openedAt, Instant cancelledAt,
                   Instant closedAt) {
         this.id = Preconditions.requireNonNull(id, INVALID, "id is required");
         this.playerId = Preconditions.requireNonNull(playerId, INVALID, "playerId is required");
+        this.hubId = hubId;
         this.origin = Preconditions.requireNonNull(origin, INVALID, "origin is required");
         this.destination = Preconditions.requireNonNull(destination, INVALID, "destination is required");
         requireDifferent(origin.iata(), destination.iata());
@@ -65,6 +72,12 @@ public final class Route extends AggregateRoot<RouteId> {
         this.distanceKm = distanceKm;
         this.openingCost = Preconditions.requireNonNull(openingCost, INVALID, "openingCost is required");
         Preconditions.require(openingCost.currency() == Currency.CASH, INVALID, "A route is paid in CASH");
+        this.grossCost = Preconditions.requireNonNull(grossCost, INVALID, "grossCost is required");
+        Preconditions.require(grossCost.currency() == Currency.CASH, INVALID, "A route is paid in CASH");
+        Preconditions.require(openingCost.amount() <= grossCost.amount(), INVALID,
+                "The cost must not exceed the gross cost");
+        Preconditions.require(discountPercent >= 0 && discountPercent <= 100, INVALID, "Discount must be 0..100");
+        this.discountPercent = discountPercent;
         this.debitRequestId = Preconditions.requireNonNull(debitRequestId, INVALID, "debitRequestId is required");
         this.status = Preconditions.requireNonNull(status, INVALID, "status is required");
         this.requestedAt = Preconditions.requireNonNull(requestedAt, INVALID, "requestedAt is required");
@@ -80,34 +93,43 @@ public final class Route extends AggregateRoot<RouteId> {
     }
 
     /**
-     * Requests a new route, waiting for payment, and records {@link RouteOpeningRequested} and
-     * {@link RoutePaymentRequested} (the debit request sent to the wallet).
+     * Requests a new route from hub {@code hubId} (at {@code origin}), waiting for payment, and records
+     * {@link RouteOpeningRequested} and {@link RoutePaymentRequested} (the debit request sent to the
+     * wallet). The cost is the quote for the {@code routesOpenedAtHub + 1}-th route of the hub.
      *
      * @throws SameAirportException if origin and destination are the same airport
+     * @throws com.airlinemanager.network.domain.exception.TooCloseException under the minimum distance
      */
-    public static Route request(RouteId id, PlayerId playerId, AirportRef origin, AirportRef destination,
-                                PricingRule pricing, RequestId debitRequestId, Instant now) {
+    public static Route request(RouteId id, PlayerId playerId, HubId hubId, AirportRef origin,
+                                AirportRef destination, RoutePricing pricing, int routesOpenedAtHub,
+                                RequestId debitRequestId, Instant now) {
+        Preconditions.requireNonNull(hubId, INVALID, "A new route starts at a hub");
         Preconditions.requireNonNull(origin, INVALID, "origin is required");
         Preconditions.requireNonNull(destination, INVALID, "destination is required");
-        Preconditions.requireNonNull(pricing, INVALID, "pricing rule is required");
+        Preconditions.requireNonNull(pricing, INVALID, "pricing is required");
         requireDifferent(origin.iata(), destination.iata());
         long distanceKm = origin.location().distanceKmTo(destination.location());
-        Money cost = pricing.openingCost(distanceKm);
-        Route route = new Route(id, playerId, origin, destination, distanceKm, cost, debitRequestId,
-                RouteStatus.PENDING_PAYMENT, null, null, now, null, null, null);
-        route.registerEvent(new RouteOpeningRequested(UUID.randomUUID(), now, id, playerId, origin.iata(),
-                destination.iata(), cost, debitRequestId));
+        pricing.requireFarEnough(origin.iata(), destination.iata(), distanceKm);
+        RouteQuote quote = pricing.quote(distanceKm, routesOpenedAtHub);
+        Money cost = quote.price();
+        Route route = new Route(id, playerId, hubId, origin, destination, distanceKm, cost, quote.grossPrice(),
+                quote.discountPercent(), debitRequestId, RouteStatus.PENDING_PAYMENT, null, null, now, null, null,
+                null);
+        route.registerEvent(new RouteOpeningRequested(UUID.randomUUID(), now, id, playerId, hubId, origin.iata(),
+                destination.iata(), cost, quote.grossPrice(), quote.discountPercent(), debitRequestId));
         route.registerEvent(new RoutePaymentRequested(UUID.randomUUID(), now, id, playerId, debitRequestId, cost));
         return route;
     }
 
-    /** Rehydrates from persistence. Records no events. */
-    public static Route restore(RouteId id, PlayerId playerId, AirportRef origin, AirportRef destination,
-                                long distanceKm, Money openingCost, RequestId debitRequestId, RouteStatus status,
-                                CancelReason cancelReason, RequestId refundRequestId, Instant requestedAt,
-                                Instant openedAt, Instant cancelledAt, Instant closedAt) {
-        return new Route(id, playerId, origin, destination, distanceKm, openingCost, debitRequestId, status,
-                cancelReason, refundRequestId, requestedAt, openedAt, cancelledAt, closedAt);
+    /** Rehydrates from persistence. Records no events. {@code hubId} is {@code null} for routes from before hubs. */
+    public static Route restore(RouteId id, PlayerId playerId, HubId hubId, AirportRef origin, AirportRef destination,
+                                long distanceKm, Money openingCost, Money grossCost, int discountPercent,
+                                RequestId debitRequestId, RouteStatus status, CancelReason cancelReason,
+                                RequestId refundRequestId, Instant requestedAt, Instant openedAt,
+                                Instant cancelledAt, Instant closedAt) {
+        return new Route(id, playerId, hubId, origin, destination, distanceKm, openingCost, grossCost,
+                discountPercent, debitRequestId, status, cancelReason, refundRequestId, requestedAt, openedAt,
+                cancelledAt, closedAt);
     }
 
     /** @throws SameAirportException if {@code a} and {@code b} are the same airport */
@@ -136,7 +158,8 @@ public final class Route extends AggregateRoot<RouteId> {
             case PENDING_PAYMENT -> {
                 status = RouteStatus.ACTIVE;
                 openedAt = now;
-                registerEvent(new RouteOpened(UUID.randomUUID(), now, id, playerId, origin, destination, distanceKm));
+                registerEvent(new RouteOpened(UUID.randomUUID(), now, id, playerId, hubId, origin, destination,
+                        distanceKm));
                 yield PaymentOutcome.OPENED;
             }
             case CANCELLED -> {
@@ -227,10 +250,14 @@ public final class Route extends AggregateRoot<RouteId> {
     @Override
     public RouteId id() { return id; }
     public PlayerId playerId() { return playerId; }
+    /** Empty for a route requested before routes started at hubs (ADR 0015). */
+    public Optional<HubId> hubId() { return Optional.ofNullable(hubId); }
     public AirportRef origin() { return origin; }
     public AirportRef destination() { return destination; }
     public long distanceKm() { return distanceKm; }
     public Money openingCost() { return openingCost; }
+    public Money grossCost() { return grossCost; }
+    public int discountPercent() { return discountPercent; }
     public RequestId debitRequestId() { return debitRequestId; }
     public RouteStatus status() { return status; }
     public Optional<CancelReason> cancelReason() { return Optional.ofNullable(cancelReason); }

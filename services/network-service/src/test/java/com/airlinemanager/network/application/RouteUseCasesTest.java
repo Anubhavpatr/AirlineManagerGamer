@@ -1,12 +1,15 @@
 package com.airlinemanager.network.application;
 
 import com.airlinemanager.network.application.InMemoryFakes.FakeAirportCatalogue;
+import com.airlinemanager.network.application.InMemoryFakes.InMemoryHubRepository;
+import com.airlinemanager.network.application.InMemoryFakes.InMemoryRouteAuditRepository;
 import com.airlinemanager.network.application.InMemoryFakes.InMemoryProcessedEvents;
 import com.airlinemanager.network.application.InMemoryFakes.InMemoryRouteRepository;
 import com.airlinemanager.network.application.InMemoryFakes.MutableClock;
 import com.airlinemanager.network.application.InMemoryFakes.RecordingEventPublisher;
 import com.airlinemanager.network.application.port.in.HandleWalletAnswerUseCase.Outcome;
 import com.airlinemanager.network.application.port.in.OpenRouteCommand;
+import com.airlinemanager.network.application.port.in.OverduePayment;
 import com.airlinemanager.network.application.port.in.RouteView;
 import com.airlinemanager.network.application.port.in.WalletAnswerCommand;
 import com.airlinemanager.network.application.service.CloseRouteService;
@@ -27,22 +30,29 @@ import com.airlinemanager.network.domain.exception.RouteAlreadyExistsException;
 import com.airlinemanager.network.domain.exception.RouteNotActiveException;
 import com.airlinemanager.network.domain.exception.RouteNotFoundException;
 import com.airlinemanager.network.domain.exception.SameAirportException;
+import com.airlinemanager.network.domain.model.AirportProfile;
 import com.airlinemanager.network.domain.model.CancelReason;
+import com.airlinemanager.network.domain.model.Hub;
+import com.airlinemanager.network.domain.model.HubId;
+import com.airlinemanager.network.domain.model.HubStatus;
+import com.airlinemanager.network.domain.model.Money;
 import com.airlinemanager.network.domain.model.Iata;
 import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.RequestId;
 import com.airlinemanager.network.domain.model.Route;
 import com.airlinemanager.network.domain.model.RouteId;
 import com.airlinemanager.network.domain.model.RouteStatus;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.UUID;
 
-import static com.airlinemanager.network.domain.Fixtures.DXB;
-import static com.airlinemanager.network.domain.Fixtures.JFK;
-import static com.airlinemanager.network.domain.Fixtures.LHR;
-import static com.airlinemanager.network.domain.Fixtures.PRICING;
+import static com.airlinemanager.network.domain.Fixtures.DEMAND;
+import static com.airlinemanager.network.domain.Fixtures.DXB_PROFILE;
+import static com.airlinemanager.network.domain.Fixtures.JFK_PROFILE;
+import static com.airlinemanager.network.domain.Fixtures.LHR_PROFILE;
+import static com.airlinemanager.network.domain.Fixtures.ROUTE_PRICING;
 import static com.airlinemanager.network.domain.Fixtures.T0;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,22 +63,45 @@ class RouteUseCasesTest {
     static final CancelReason NO_FUNDS = new CancelReason(CancelReason.INSUFFICIENT_FUNDS);
 
     final InMemoryRouteRepository routes = new InMemoryRouteRepository();
-    final FakeAirportCatalogue airports = new FakeAirportCatalogue().with(DXB, LHR, JFK);
+    final InMemoryHubRepository hubs = new InMemoryHubRepository();
+    final InMemoryRouteAuditRepository audits = new InMemoryRouteAuditRepository();
+    final FakeAirportCatalogue airports = new FakeAirportCatalogue().with(DXB_PROFILE, LHR_PROFILE, JFK_PROFILE);
     final InMemoryProcessedEvents inbox = new InMemoryProcessedEvents();
     final RecordingEventPublisher events = new RecordingEventPublisher();
     final MutableClock clock = new MutableClock(T0);
 
-    final OpenRouteService openRoute = new OpenRouteService(airports,
-            new RouteRequester(routes, events, PRICING, clock));
-    final HandleWalletAnswerService handleAnswer = new HandleWalletAnswerService(routes, inbox, events, clock);
+    final OpenRouteService openRoute = new OpenRouteService(hubs, airports,
+            new RouteRequester(routes, hubs, events, ROUTE_PRICING, clock));
+    final HandleWalletAnswerService handleAnswer = new HandleWalletAnswerService(routes, hubs, audits, inbox, events,
+            ROUTE_PRICING, DEMAND, clock);
     final CloseRouteService closeRoute = new CloseRouteService(routes, events, clock);
     final GetRoutesService getRoutes = new GetRoutesService(routes);
-    final PaymentTimeoutService timeout = new PaymentTimeoutService(routes, events, clock, TIMEOUT);
+    final PaymentTimeoutService timeout = new PaymentTimeoutService(routes, hubs, audits, events, clock, TIMEOUT);
 
     final PlayerId player = new PlayerId(UUID.randomUUID());
+    HubId dxbHub;
+
+    /** Every route test starts at one of the player's active hubs: DXB (free), LHR and JFK (paid). */
+    @BeforeEach
+    void giveThePlayerHubs() {
+        dxbHub = activeHub(player, DXB_PROFILE, true);
+        activeHub(player, LHR_PROFILE, false);
+        activeHub(player, JFK_PROFILE, false);
+    }
+
+    HubId activeHub(PlayerId owner, AirportProfile airport, boolean free) {
+        Hub hub = Hub.restore(HubId.newId(), owner, airport, Money.cash(free ? 0 : 1_000_000), free,
+                free ? null : RequestId.newId(), HubStatus.ACTIVE, null, null, T0, T0, null);
+        hubs.save(hub);
+        return hub.id();
+    }
 
     RouteView open(String from, String to) {
         return openRoute.open(new OpenRouteCommand(player, new Iata(from), new Iata(to)));
+    }
+
+    static OverduePayment overdue(RouteView view) {
+        return new OverduePayment(OverduePayment.Kind.ROUTE, view.routeId().value());
     }
 
     RequestId debitRequestOf(RouteView view) {
@@ -91,10 +124,15 @@ class RouteUseCasesTest {
         RouteView view = open("DXB", "LHR");
 
         assertThat(view.status()).isEqualTo(RouteStatus.PENDING_PAYMENT);
-        assertThat(view.cost()).isEqualTo(50_000 + 100 * view.distanceKm());
+        assertThat(view.grossCost()).isEqualTo(50_000 + 100 * view.distanceKm());
+        assertThat(view.discountPercent()).isEqualTo(70);
+        assertThat(view.cost()).isEqualTo(view.grossCost() - view.grossCost() * 70 / 100);
+        assertThat(view.hubId()).isEqualTo(dxbHub);
         assertThat(view.from()).isEqualTo(new Iata("DXB"));
         assertThat(routes.size()).isEqualTo(1);
-        assertThat(routes.locks).containsExactly("pair:" + player + ":DXB-LHR");
+        // hub row lock first, then the pair lock, then the hub's route count
+        assertThat(hubs.locks).containsExactly("update:" + dxbHub);
+        assertThat(routes.locks).containsExactly("pair:" + player + ":DXB-LHR", "count:" + dxbHub);
 
         RouteOpeningRequested requested = events.ofType(RouteOpeningRequested.class).get(0);
         RoutePaymentRequested payment = events.ofType(RoutePaymentRequested.class).get(0);
@@ -140,7 +178,9 @@ class RouteUseCasesTest {
 
         // Another pair, or another player, is fine.
         open("LHR", "JFK");
-        openRoute.open(new OpenRouteCommand(new PlayerId(UUID.randomUUID()), new Iata("LHR"), new Iata("DXB")));
+        PlayerId other = new PlayerId(UUID.randomUUID());
+        activeHub(other, LHR_PROFILE, true);
+        openRoute.open(new OpenRouteCommand(other, new Iata("LHR"), new Iata("DXB")));
         assertThat(routes.size()).isEqualTo(3);
     }
 
@@ -238,8 +278,8 @@ class RouteUseCasesTest {
         clock.advance(Duration.ofMinutes(5));
         events.published.clear();
 
-        assertThat(timeout.overduePayments()).containsExactly(overdue.routeId());
-        assertThat(timeout.cancelIfOverdue(overdue.routeId())).isTrue();
+        assertThat(timeout.overduePayments()).containsExactly(overdue(overdue));
+        assertThat(timeout.cancelIfOverdue(overdue(overdue))).isTrue();
 
         assertThat(routes.get(overdue.routeId()).cancelReason()).contains(CancelReason.TIMEOUT);
         assertThat(routes.get(paid.routeId()).status()).isEqualTo(RouteStatus.ACTIVE);
@@ -253,12 +293,13 @@ class RouteUseCasesTest {
     void timeoutRechecksUnderTheLock() {
         RouteView view = open("DXB", "LHR");
         clock.advance(TIMEOUT);
-        assertThat(timeout.overduePayments()).containsExactly(view.routeId());
+        assertThat(timeout.overduePayments()).containsExactly(overdue(view));
         debited(view); // the answer arrives between listing and cancelling
         events.published.clear();
 
-        assertThat(timeout.cancelIfOverdue(view.routeId())).isFalse();
-        assertThat(timeout.cancelIfOverdue(RouteId.newId())).isFalse();
+        assertThat(timeout.cancelIfOverdue(overdue(view))).isFalse();
+        assertThat(timeout.cancelIfOverdue(new OverduePayment(OverduePayment.Kind.ROUTE, RouteId.newId().value())))
+                .isFalse();
         assertThat(routes.get(view.routeId()).status()).isEqualTo(RouteStatus.ACTIVE);
         assertThat(events.published).isEmpty();
     }
@@ -267,7 +308,7 @@ class RouteUseCasesTest {
     void aLatePaymentAfterTheTimeoutIsRefundedOnce() {
         RouteView view = open("DXB", "LHR");
         clock.advance(TIMEOUT);
-        timeout.cancelIfOverdue(view.routeId());
+        timeout.cancelIfOverdue(overdue(view));
         events.published.clear();
 
         assertThat(debited(view)).isEqualTo(Outcome.REFUND_REQUESTED);
@@ -284,7 +325,7 @@ class RouteUseCasesTest {
 
     @Test
     void aTimeoutMustBePositive() {
-        assertThatThrownBy(() -> new PaymentTimeoutService(routes, events, clock, Duration.ZERO))
+        assertThatThrownBy(() -> new PaymentTimeoutService(routes, hubs, audits, events, clock, Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

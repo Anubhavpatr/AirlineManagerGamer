@@ -20,4 +20,12 @@ public enum RouteStatus {
     public boolean blocksPair() {
         return this == PENDING_PAYMENT || this == ACTIVE;
     }
+
+    /**
+     * Routes that count as "opened at the hub" for its discount (ADR 0015): a closed route still
+     * counts (closing never restores the discount); a route cancelled for payment does not.
+     */
+    public boolean countsTowardsHubDiscount() {
+        return this != CANCELLED;
+    }
 }

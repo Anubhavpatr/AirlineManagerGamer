@@ -53,11 +53,33 @@ app:
     secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
     issuer: airline-manager-auth
   network:
-    # Placeholder game-design values (ADR 0008): opening cost = base + per-km × great-circle km, CASH.
+    # Placeholder game-design values (ADR 0008, ADR 0015). Whole CASH units.
+    # Gross route price = base + per-km × great-circle km.
     pricing:
       base: 50000
       per-km: 100
-    # A route still waiting for the wallet's answer after this long is cancelled
+    # Route discount at a hub = max(min-percent, round(start-percent × decay^n)), n = routes opened there.
+    discount:
+      start-percent: 70
+      decay: 0.85
+      min-percent: 0
+    minimum-distance-km: 100
+    # Hub price = (base + per-passenger × yearly passengers) × (1 + per-owned-hub × hubs owned); first hub free.
+    hubs:
+      pricing:
+        base: 100000
+        per-passenger: 0.01
+        per-owned-hub: 0.5
+    # Audit fee = cost-per-star × traffic stars of the destination.
+    audits:
+      cost-per-star: 10000
+    # Weekly demand each way = weekly-factor × sqrt(paxA × paxB) / (km / 1000 + 1), split by class.
+    demand:
+      weekly-factor: 0.001
+      economy-percent: 80
+      business-percent: 15
+      first-percent: 5
+    # A route, hub purchase or audit still waiting for the wallet's answer after this long is cancelled
     # (network.payment_timeout). The job checks every payment-timeout-check-interval (ISO-8601).
     payment-timeout: 10m
     payment-timeout-check-interval: PT30S

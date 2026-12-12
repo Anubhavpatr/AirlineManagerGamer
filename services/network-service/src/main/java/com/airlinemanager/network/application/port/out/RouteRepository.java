@@ -1,6 +1,7 @@
 package com.airlinemanager.network.application.port.out;
 
 import com.airlinemanager.network.domain.model.AirportPair;
+import com.airlinemanager.network.domain.model.HubId;
 import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.RequestId;
 import com.airlinemanager.network.domain.model.Route;
@@ -8,6 +9,7 @@ import com.airlinemanager.network.domain.model.RouteId;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface RouteRepository {
@@ -20,6 +22,16 @@ public interface RouteRepository {
 
     /** {@code true} if the player has a {@code PENDING_PAYMENT} or {@code ACTIVE} route for the pair. */
     boolean existsPendingOrActive(PlayerId playerId, AirportPair pair);
+
+    /**
+     * Routes opened at the hub so far, {@code n} of the discount curve (ADR 0015): its routes in
+     * {@code PENDING_PAYMENT}, {@code ACTIVE} or {@code CLOSED}. Read under the hub's row lock when
+     * the result decides a price.
+     */
+    int countOpenedAtHub(HubId hubId);
+
+    /** For each of the player's hubs with active routes: their number and total length. */
+    Map<HubId, HubRouteStats> activeRouteStatsByHub(PlayerId playerId);
 
     /** Plain read, no lock. For queries. */
     Optional<Route> findById(RouteId id);

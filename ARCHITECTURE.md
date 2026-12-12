@@ -66,7 +66,7 @@ identity      player             wallet            network         home-view
 | Player | `player-service` | Supporting | `Player` | `PlayerCreated`, `PlayerProfileUpdated`; planned: `PlayerRankChanged` | `UserRegistered` |
 | Wallet / Economy | `wallet-service` | Core | `Wallet` | `WalletOpened`, `WalletCredited`, `WalletDebited`, `WalletDebitRejected` | `PlayerCreated`; commands `DebitRequested`, `CreditRequested` on its own topic ([ADR 0006](docs/adr/0006-wallet-credit-debit.md)) |
 | World | `world-service` | Supporting | `GameWorld` (clock), `Airport` and `Country` (read-only reference data: about 250 airports in 148 countries on six continents, with yearly passengers; traffic stars and tax per flight derived by configurable rules) ([ADR 0005](docs/adr/0005-world-context.md), [ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)) | `GameWorldStarted` | – |
-| Network | `network-service` | Core | `Route` ([ADR 0008](docs/adr/0008-network-context.md)) | `RouteOpeningRequested`, `RouteOpened`, `RouteOpeningCancelled`, `RouteClosed`; sends commands `DebitRequested` (and `CreditRequested` to refund a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga) |
+| Network | `network-service` | Core | `Route` ([ADR 0008](docs/adr/0008-network-context.md)), `Hub`, `RouteAudit` ([ADR 0015](docs/adr/0015-network-hubs-audits-and-pricing.md)) | `RouteOpeningRequested`, `RouteOpened`, `RouteOpeningCancelled`, `RouteClosed`, `HubOpened`, `HubPurchaseCancelled` (audits publish nothing); sends commands `DebitRequested` (route, hub, audit) and `CreditRequested` (refund of a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga) |
 | Fleet | `fleet-service` | Core | `Aircraft` (with its money requests); `AircraftModel` (read-only reference data) ([ADR 0011](docs/adr/0011-fleet-context.md)) | `AircraftOrdered`, `AircraftDelivered`, `AircraftOrderCancelled`, `AircraftAssigned`, `AircraftUnassigned`, `MaintenanceCheckCompleted`; sends commands `DebitRequested` (purchase, checks) and `CreditRequested` (refund of a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga); `RouteOpened`, `RouteClosed` (route replica); `GameWorldStarted` (game clock); runway categories from World over HTTP |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
 
@@ -76,9 +76,10 @@ Relationships:
   `Player` with `playerId = userId`. Identity knows nothing about players.
 - **Player → Wallet:** Customer/Supplier. Wallet opens a wallet with starting balances on
   `PlayerCreated`.
-- **Network ↔ Wallet:** opening a route costs cash. Implemented as a **choreographed saga**:
-  `RouteOpeningRequested` → wallet debits → `WalletDebited` / `WalletDebitRejected` →
-  route becomes `ACTIVE` or `CANCELLED`.
+- **Network ↔ Wallet:** opening a route, buying a hub (after the free first one) and an audit cost
+  cash. Implemented as a **choreographed saga**: `RouteOpeningRequested` → wallet debits →
+  `WalletDebited` / `WalletDebitRejected` → route becomes `ACTIVE` or `CANCELLED`; hubs and
+  audits follow the same pattern ([ADR 0015](docs/adr/0015-network-hubs-audits-and-pricing.md)).
 - **Everyone → Home view:** Published Language (versioned JSON events). Home view is a
   conformist downstream consumer.
 
@@ -94,7 +95,11 @@ Relationships:
 | **Currency** | `CASH` ($), `CREDITS` (C coin, premium), `PRESTIGE` (pink jersey icon), `RESEARCH_POINTS` (flask). Rename in one place, `Currency` enum, if the game design uses other names. |
 | **Game time** | In-world time. Runs faster than wall-clock time; derived, never stored per player. |
 | **Route** | A scheduled connection between two airports operated by an airline. |
-| **Hub** | An airport where an airline is based. |
+| **Hub** | An airport where an airline is based. Network context: bought per airport (the first one free); every route starts at one of the player's active hubs ([ADR 0015](docs/adr/0015-network-hubs-audits-and-pricing.md)). |
+| **Gross price** | A route's undiscounted opening price: 50,000 + 100 per great-circle km. |
+| **Discount** | The share of the gross price a hub subsidises for its next route: 70 %, then × 0.85 per route ever opened there (closing does not give it back), never below 0. |
+| **Audit** | A paid study of a route before opening it: distance, route category, traffic stars, tax, weekly demand per class and the price quote, snapshotted when the fee is paid. |
+| **Traffic stars** | 1–5, World's rating of an airport's passenger traffic; an audit costs 10,000 per star of the destination. |
 | **Aircraft** | One plane a player owns, bought from the catalogue. Has a registration (`AM-XXXX`), a cabin, wear and an age band. Fleet context. |
 | **Aircraft model** | A catalogue entry (range, cruise speed, runway category, cabin units, price, check costs). Fictional makers and models. |
 | **Cabin** | Seats per class: Economy (1 cabin unit), Business (2), First (3). |
@@ -420,7 +425,7 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
 ### Topics
 - Naming: `<context>.<aggregate>.events.v<major>` → `identity.user.events.v1`,
   `player.player.events.v1`, `wallet.wallet.events.v1`, `world.world.events.v1`,
-  `network.route.events.v1`.
+  `network.route.events.v1`, `network.hub.events.v1`.
 - One topic per aggregate type; many event types per topic (preserves per-aggregate order).
 - Wallet also accepts commands on its own topic `wallet.wallet.commands.v1` (key `playerId`):
   askers write `wallet.DebitRequested` / `wallet.CreditRequested` through their own outbox and
@@ -430,7 +435,11 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   wallet answers share a partition and stay in order. Network-service sends `wallet.DebitRequested`
   (reason `route.open`) and, to refund a payment that arrived after the route was cancelled,
   `wallet.CreditRequested` (reason `route.refund`), both through its own outbox
-  ([ADR 0008](docs/adr/0008-network-context.md)).
+  ([ADR 0008](docs/adr/0008-network-context.md)). Hubs and audits use the same commands with
+  reasons `hub.purchase` / `hub.refund` and `route.audit` / `audit.refund`
+  ([ADR 0015](docs/adr/0015-network-hubs-audits-and-pricing.md)).
+- `network.hub.events.v1` (key `playerId`): all of one player's hub events in order
+  ([ADR 0015](docs/adr/0015-network-hubs-audits-and-pricing.md)).
 - `fleet.aircraft.events.v1` (key `playerId`): all of one player's aircraft events in order.
   Fleet-service sends `wallet.DebitRequested` (reasons `aircraft.purchase`, `aircraft.check_a`,
   `aircraft.check_d`) and `wallet.CreditRequested` (reason `aircraft.refund`) through its own outbox
@@ -457,10 +466,12 @@ each new event or version.
 | `wallet.WalletDebitRejected` | 1 | `wallet.wallet.events.v1` | `playerId` | `wallet-service` `adapter.out.messaging.WalletDebitRejectedPayloadV1` | `playerId`, `requestId`, `currency`, `amount`, `reason`, `balances` (unchanged), `rejectionCode` (`wallet.insufficient_funds`) |
 | `wallet.DebitRequested` (command) | 1 | `wallet.wallet.commands.v1` | `playerId` | `wallet-service` `adapter.in.messaging.MoneyRequestV1` | `requestId` (UUID), `playerId`, `currency`, `amount` (> 0), `reason` (lowercase dotted code, e.g. `route.open`) |
 | `wallet.CreditRequested` (command) | 1 | `wallet.wallet.commands.v1` | `playerId` | `wallet-service` `adapter.in.messaging.MoneyRequestV1` | same as `wallet.DebitRequested` |
-| `network.RouteOpeningRequested` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpeningRequestedPayloadV1` | `routeId`, `playerId`, `from`, `to` (IATA), `cost` (whole CASH units), `requestId` (of the `wallet.DebitRequested` sent with it) |
-| `network.RouteOpened` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpenedPayloadV1` | `routeId`, `playerId`, `from`, `to`, `fromLat`, `fromLon`, `toLat`, `toLon` (decimal degrees), `distanceKm` (great-circle, whole km) |
+| `network.RouteOpeningRequested` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpeningRequestedPayloadV1` | `routeId`, `playerId`, `from`, `to` (IATA), `cost` (whole CASH units, after the discount), `requestId` (of the `wallet.DebitRequested` sent with it); added in ADR 0015 (additive, still v1): `hubId`, `grossCost`, `discountPercent` |
+| `network.RouteOpened` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpenedPayloadV1` | `routeId`, `playerId`, `from`, `to`, `fromLat`, `fromLon`, `toLat`, `toLon` (decimal degrees), `distanceKm` (great-circle, whole km); added in ADR 0015 (additive, still v1): `hubId` (null for routes opened before hubs) |
 | `network.RouteOpeningCancelled` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteOpeningCancelledPayloadV1` | `routeId`, `playerId`, `reason` (`wallet.insufficient_funds`, `network.payment_timeout`) |
 | `network.RouteClosed` | 1 | `network.route.events.v1` | `playerId` | `network-service` `adapter.out.messaging.RouteClosedPayloadV1` | `routeId`, `playerId` |
+| `network.HubOpened` | 1 | `network.hub.events.v1` | `playerId` | `network-service` `adapter.out.messaging.HubOpenedPayloadV1` | `hubId`, `playerId`, `iata`, `latitude`, `longitude` (decimal degrees), `runwayCategory` (1–10), `free` (the first hub), `price` (whole CASH units, 0 when free) |
+| `network.HubPurchaseCancelled` | 1 | `network.hub.events.v1` | `playerId` | `network-service` `adapter.out.messaging.HubPurchaseCancelledPayloadV1` | `hubId`, `playerId`, `iata`, `reason` (`wallet.insufficient_funds`, `network.payment_timeout`) |
 | `fleet.AircraftOrdered` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftOrderedPayloadV1` | `aircraftId`, `playerId`, `modelId`, `price` (whole CASH units), `requestId` (of the `wallet.DebitRequested` sent with it) |
 | `fleet.AircraftDelivered` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftDeliveredPayloadV1` | `aircraftId`, `playerId`, `modelId`, `modelName`, `registration`, `economy`, `business`, `first` (seats) |
 | `fleet.AircraftOrderCancelled` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftOrderCancelledPayloadV1` | `aircraftId`, `playerId`, `reason` (`wallet.insufficient_funds`, `fleet.payment_timeout`) |
@@ -507,7 +518,7 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | `player-service` | `identity.user.events.v1` | `identity.UserRegistered` v1 → create `Player` | `identity.user.events.v1.player-service.dlt` |
 | `wallet-service` | `player.player.events.v1` | `player.PlayerCreated` v1 → open `Wallet` with starting balances (other player events ignored) | `player.player.events.v1.wallet-service.dlt` |
 | `wallet-service` | `wallet.wallet.commands.v1` | `wallet.DebitRequested` v1 / `wallet.CreditRequested` v1 → debit / credit under `PESSIMISTIC_WRITE`, idempotent by `eventId` (inbox) and `requestId` (`wallet_request`); unknown commands go to the DLT | `wallet.wallet.commands.v1.wallet-service.dlt` |
-| `network-service` | `wallet.wallet.events.v1` | `wallet.WalletDebited` v1 → route `ACTIVE` (or, if already cancelled by the payment timeout, a `wallet.CreditRequested` refund); `wallet.WalletDebitRejected` v1 → route `CANCELLED`. Found by `requestId` under `PESSIMISTIC_WRITE`; other event types and unknown request ids ignored | `wallet.wallet.events.v1.network-service.dlt` |
+| `network-service` | `wallet.wallet.events.v1` | `wallet.WalletDebited` v1 → route or hub `ACTIVE`, audit `COMPLETED` (or, if already cancelled by the payment timeout, a `wallet.CreditRequested` refund); `wallet.WalletDebitRejected` v1 → route, hub or audit `CANCELLED`. Found by `requestId` under `PESSIMISTIC_WRITE`; other event types and unknown request ids ignored | `wallet.wallet.events.v1.network-service.dlt` |
 | `fleet-service` | `wallet.wallet.events.v1` | `wallet.WalletDebited` v1 → aircraft delivered / check completed (or, after the payment timeout, a `wallet.CreditRequested` refund); `wallet.WalletDebitRejected` v1 → order cancelled / check dropped. Found by `requestId` under `PESSIMISTIC_WRITE`; other event types and unknown request ids ignored | `wallet.wallet.events.v1.fleet-service.dlt` |
 | `fleet-service` | `network.route.events.v1` | `network.RouteOpened` v1 → route replica row; `network.RouteClosed` v1 → replica closed (tombstone if unseen), then every aircraft on it unassigned (`route_closed`), one per transaction; other route events ignored | `network.route.events.v1.fleet-service.dlt` |
 | `fleet-service` | `world.world.events.v1` | `world.GameWorldStarted` v1 → `game_clock` (wear and age run on game time) | `world.world.events.v1.fleet-service.dlt` |

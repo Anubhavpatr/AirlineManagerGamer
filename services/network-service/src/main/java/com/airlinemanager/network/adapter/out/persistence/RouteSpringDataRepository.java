@@ -29,6 +29,13 @@ interface RouteSpringDataRepository extends JpaRepository<RouteJpaEntity, UUID> 
 
     List<RouteJpaEntity> findByPlayerIdOrderByRequestedAtDescRouteIdAsc(UUID playerId);
 
+    long countByHubIdAndStatusIn(UUID hubId, Collection<String> statuses);
+
+    /** Per hub of the player: [hubId, count, sum of distance] of its routes in {@code status}. */
+    @Query("SELECT r.hubId, COUNT(r), COALESCE(SUM(r.distanceKm), 0) FROM RouteJpaEntity r"
+            + " WHERE r.playerId = :playerId AND r.hubId IS NOT NULL AND r.status = :status GROUP BY r.hubId")
+    List<Object[]> statsByHub(@Param("playerId") UUID playerId, @Param("status") String status);
+
     @Query("SELECT r.routeId FROM RouteJpaEntity r WHERE r.status = :status AND r.requestedAt <= :cutoff"
             + " ORDER BY r.requestedAt, r.routeId")
     List<UUID> findIdsByStatusRequestedAtOrBefore(@Param("status") String status, @Param("cutoff") Instant cutoff,

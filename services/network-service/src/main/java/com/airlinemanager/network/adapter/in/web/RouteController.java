@@ -5,6 +5,7 @@ import com.airlinemanager.network.application.port.in.CloseRouteUseCase;
 import com.airlinemanager.network.application.port.in.GetRoutesQuery;
 import com.airlinemanager.network.application.port.in.OpenRouteCommand;
 import com.airlinemanager.network.application.port.in.OpenRouteUseCase;
+import com.airlinemanager.network.application.port.in.QuoteRouteQuery;
 import com.airlinemanager.network.domain.exception.RouteNotFoundException;
 import com.airlinemanager.network.domain.model.Iata;
 import com.airlinemanager.network.domain.model.PlayerId;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,11 +37,14 @@ class RouteController {
     private final OpenRouteUseCase openRoute;
     private final CloseRouteUseCase closeRoute;
     private final GetRoutesQuery getRoutes;
+    private final QuoteRouteQuery quoteRoute;
 
-    RouteController(OpenRouteUseCase openRoute, CloseRouteUseCase closeRoute, GetRoutesQuery getRoutes) {
+    RouteController(OpenRouteUseCase openRoute, CloseRouteUseCase closeRoute, GetRoutesQuery getRoutes,
+                    QuoteRouteQuery quoteRoute) {
         this.openRoute = openRoute;
         this.closeRoute = closeRoute;
         this.getRoutes = getRoutes;
+        this.quoteRoute = quoteRoute;
     }
 
     /** {@code 202}: the route waits for payment; poll it or watch the Home screen. */
@@ -48,6 +53,12 @@ class RouteController {
     OpenRouteResponse open(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody OpenRouteRequest request) {
         return OpenRouteResponse.from(openRoute.open(
                 new OpenRouteCommand(player(jwt), Iata.parse(request.from()), Iata.parse(request.to()))));
+    }
+
+    /** What a route from the player's hub {@code from} to {@code to} costs now (ADR 0015). */
+    @GetMapping("/quote")
+    RouteQuoteResponse quote(@AuthenticationPrincipal Jwt jwt, @RequestParam String from, @RequestParam String to) {
+        return RouteQuoteResponse.from(quoteRoute.quote(player(jwt), Iata.parse(from), Iata.parse(to)));
     }
 
     @GetMapping

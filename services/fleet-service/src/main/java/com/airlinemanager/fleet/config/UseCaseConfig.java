@@ -9,6 +9,7 @@ import com.airlinemanager.fleet.application.port.in.HandleWalletAnswerUseCase;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.ReplicateRoutesUseCase;
 import com.airlinemanager.fleet.application.port.in.RequestCheckUseCase;
+import com.airlinemanager.fleet.application.port.in.ScheduleAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.UnassignAircraftFromClosedRouteUseCase;
 import com.airlinemanager.fleet.application.port.in.UnassignAircraftUseCase;
 import com.airlinemanager.fleet.application.port.out.AircraftModelCatalogue;
@@ -31,6 +32,7 @@ import com.airlinemanager.fleet.application.service.ReplicateRoutesService;
 import com.airlinemanager.fleet.application.service.RequestCheckService;
 import com.airlinemanager.fleet.application.service.RouteCategoryStore;
 import com.airlinemanager.fleet.application.service.RouteResolver;
+import com.airlinemanager.fleet.application.service.ScheduleAircraftService;
 import com.airlinemanager.fleet.application.service.UnassignAircraftFromClosedRouteService;
 import com.airlinemanager.fleet.application.service.UnassignAircraftService;
 import com.airlinemanager.fleet.application.service.WornOutService;
@@ -105,6 +107,12 @@ class UseCaseConfig {
     AssignAircraftService assignAircraftService(AircraftRepository aircraft, RouteResolver routes,
                                                 AircraftAssigner assigner) {
         return new AssignAircraftService(aircraft, routes, assigner);
+    }
+
+    @Bean
+    ScheduleAircraftUseCase scheduleAircraftUseCase(AircraftRepository aircraft, RouteResolver routes,
+                                                    AircraftAssigner assigner) {
+        return new ScheduleAircraftService(aircraft, routes, assigner);
     }
 
     @Bean

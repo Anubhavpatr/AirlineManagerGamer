@@ -9,11 +9,13 @@ import com.airlinemanager.fleet.domain.exception.AircraftWornOutException;
 import com.airlinemanager.fleet.domain.exception.AirportsUnavailableException;
 import com.airlinemanager.fleet.domain.exception.CheckNotNeededException;
 import com.airlinemanager.fleet.domain.exception.InvalidCabinException;
+import com.airlinemanager.fleet.domain.exception.InvalidScheduleException;
 import com.airlinemanager.fleet.domain.exception.ModelNotFoundException;
 import com.airlinemanager.fleet.domain.exception.OutOfRangeException;
 import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
 import com.airlinemanager.fleet.domain.exception.RouteNotActiveException;
 import com.airlinemanager.fleet.domain.exception.RunwayTooShortException;
+import com.airlinemanager.fleet.domain.exception.ScheduleOverlapException;
 import com.airlinemanager.fleet.domain.exception.WeeklyHoursExceededException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -41,6 +43,8 @@ class ApiExceptionHandler {
     private static final Map<Class<? extends DomainException>, HttpStatus> STATUS = Map.ofEntries(
             Map.entry(InvariantViolationException.class, HttpStatus.BAD_REQUEST),
             Map.entry(InvalidCabinException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(InvalidScheduleException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(ScheduleOverlapException.class, HttpStatus.CONFLICT),
             Map.entry(ModelNotFoundException.class, HttpStatus.NOT_FOUND),
             Map.entry(AircraftNotFoundException.class, HttpStatus.NOT_FOUND),
             Map.entry(OutOfRangeException.class, HttpStatus.CONFLICT),

@@ -24,6 +24,7 @@ import com.airlinemanager.fleet.domain.model.UnassignReason;
 import com.airlinemanager.outbox.OutboxMessage;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.UUID;
 
 import static com.airlinemanager.fleet.domain.Fixtures.PLAYER;
@@ -72,10 +73,11 @@ class OutboxDomainEventPublisherTest {
         assertThat(cancelled.payload()).isEqualTo(new AircraftOrderCancelledPayloadV1(aircraft.toString(),
                 PLAYER.toString(), "wallet.insufficient_funds"));
 
-        OutboxMessage assigned = map(new AircraftAssigned(eventId, T0, aircraft, PLAYER, route, 49));
+        OutboxMessage assigned = map(new AircraftAssigned(eventId, T0, aircraft, PLAYER, route, 2,
+                List.of(0, 5000)));
         assertFleetEvent(assigned, "fleet.AircraftAssigned");
         assertThat(assigned.payload()).isEqualTo(new AircraftAssignedPayloadV1(aircraft.toString(), PLAYER.toString(),
-                route.toString(), 49));
+                route.toString(), 2, List.of(0, 5000)));
 
         OutboxMessage unassigned = map(new AircraftUnassigned(eventId, T0, aircraft, PLAYER, route,
                 UnassignReason.ROUTE_CLOSED));

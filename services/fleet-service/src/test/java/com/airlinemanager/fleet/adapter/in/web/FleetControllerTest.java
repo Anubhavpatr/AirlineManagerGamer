@@ -11,6 +11,8 @@ import com.airlinemanager.fleet.application.port.in.ModelView;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftCommand;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.RequestCheckUseCase;
+import com.airlinemanager.fleet.application.port.in.ScheduleAircraftCommand;
+import com.airlinemanager.fleet.application.port.in.ScheduleAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.UnassignAircraftUseCase;
 import com.airlinemanager.fleet.config.SecurityConfig;
 import com.airlinemanager.fleet.domain.exception.AircraftAssignedException;
@@ -20,11 +22,13 @@ import com.airlinemanager.fleet.domain.exception.AircraftWornOutException;
 import com.airlinemanager.fleet.domain.exception.AirportsUnavailableException;
 import com.airlinemanager.fleet.domain.exception.CheckNotNeededException;
 import com.airlinemanager.fleet.domain.exception.InvalidCabinException;
+import com.airlinemanager.fleet.domain.exception.InvalidScheduleException;
 import com.airlinemanager.fleet.domain.exception.ModelNotFoundException;
 import com.airlinemanager.fleet.domain.exception.OutOfRangeException;
 import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
 import com.airlinemanager.fleet.domain.exception.RouteNotActiveException;
 import com.airlinemanager.fleet.domain.exception.RunwayTooShortException;
+import com.airlinemanager.fleet.domain.exception.ScheduleOverlapException;
 import com.airlinemanager.fleet.domain.exception.WeeklyHoursExceededException;
 import com.airlinemanager.fleet.domain.model.AircraftId;
 import com.airlinemanager.fleet.domain.model.AircraftModelId;
@@ -45,6 +49,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static com.airlinemanager.fleet.domain.Fixtures.LONG;
 import static com.airlinemanager.fleet.domain.Fixtures.SMALL;
@@ -75,11 +80,13 @@ class FleetControllerTest {
     static final Instant ORDERED = Instant.parse("2026-12-11T10:00:00Z");
     static final AircraftView PENDING = new AircraftView(AIRCRAFT_ID, "KS-40", "Kestrel 40", "AM-7Q2K",
             AircraftStatus.PENDING_PAYMENT, new CabinLayout(30, 6, 0), 0, 1, null, null, 1_200_000, ORDERED, null,
-            null);
+            null, List.of(), null, 0);
+    /** 49 blocks of 204 minutes back to back: 9,996 of 10,080 minutes, 99.16 %. */
+    static final List<Integer> WEEK = IntStream.range(0, 49).map(i -> i * 204).boxed().toList();
     static final AircraftView ASSIGNED = new AircraftView(AIRCRAFT_ID, "KS-40", "Kestrel 40", "AM-7Q2K",
             AircraftStatus.IN_SERVICE, new CabinLayout(30, 6, 0), 16, 2,
             new AircraftView.AssignmentView(ROUTE_ID, 49), CheckType.A, 1_200_000, ORDERED,
-            ORDERED.plusSeconds(5), null);
+            ORDERED.plusSeconds(5), null, WEEK, 204L, 9_916);
 
     static RequestPostProcessor player() {
         return jwt().jwt(j -> j.subject(PLAYER));
@@ -88,6 +95,7 @@ class FleetControllerTest {
     @Autowired MockMvc mvc;
     @MockBean GetModelsQuery models;
     @MockBean OrderAircraftUseCase order;
+    @MockBean ScheduleAircraftUseCase schedule;
     @MockBean GetFleetQuery fleet;
     @MockBean ConfigureCabinUseCase cabin;
     @MockBean AssignAircraftUseCase assign;
@@ -185,6 +193,13 @@ class FleetControllerTest {
                 .andExpect(jsonPath("$[0].orderedAt").value("2026-12-11T10:00:00Z"))
                 .andExpect(jsonPath("$[0].deliveredAt").value("2026-12-11T10:00:05Z"))
                 .andExpect(jsonPath("$[0].cancelReason").isEmpty())
+                .andExpect(jsonPath("$[0].departures.length()").value(49))
+                .andExpect(jsonPath("$[0].departures[1]").value(204))
+                .andExpect(jsonPath("$[0].roundTripMinutes").value(204))
+                .andExpect(jsonPath("$[0].utilisation").value(99.16))
+                .andExpect(jsonPath("$[1].departures.length()").value(0))
+                .andExpect(jsonPath("$[1].roundTripMinutes").isEmpty())
+                .andExpect(jsonPath("$[1].utilisation").value(0))
                 .andExpect(jsonPath("$[1].assignment").isEmpty())
                 .andExpect(jsonPath("$[1].pendingCheck").isEmpty())
                 .andExpect(jsonPath("$[1].deliveredAt").isEmpty());
@@ -220,6 +235,44 @@ class FleetControllerTest {
         mvc.perform(delete("/api/fleet/aircraft/" + AIRCRAFT_ID + "/assignment").with(player()))
                 .andExpect(status().isNoContent());
         verify(unassign).unassign(PLAYER_ID, AIRCRAFT_ID);
+    }
+
+    @Test
+    void scheduleReplacesTheWeek() throws Exception {
+        given(schedule.schedule(new ScheduleAircraftCommand(PLAYER_ID, AIRCRAFT_ID, ROUTE_ID, List.of(9000, 0))))
+                .willReturn(ASSIGNED);
+        mvc.perform(put("/api/fleet/aircraft/" + AIRCRAFT_ID + "/schedule").with(player())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"routeId\":\"" + ROUTE_ID + "\",\"departures\":[9000,0]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignment.routeId").value(ROUTE_ID.toString()))
+                .andExpect(jsonPath("$.departures[0]").value(0))
+                .andExpect(jsonPath("$.utilisation").value(99.16));
+
+        mvc.perform(put("/api/fleet/aircraft/" + AIRCRAFT_ID + "/schedule").with(player())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"routeId\":\"" + ROUTE_ID + "\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("request.invalid"));
+        mvc.perform(put("/api/fleet/aircraft/not-a-uuid/schedule").with(player())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"routeId\":\"" + ROUTE_ID + "\",\"departures\":[0]}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("fleet.aircraft_not_found"));
+    }
+
+    @Test
+    void scheduleErrorsMapToProblemDetailCodes() throws Exception {
+        expectScheduleError(new InvalidScheduleException("x"), 400, "fleet.invalid_schedule");
+        expectScheduleError(new ScheduleOverlapException("x"), 409, "fleet.schedule_overlap");
+        expectScheduleError(new WeeklyHoursExceededException("x"), 409, "fleet.weekly_hours_exceeded");
+        expectScheduleError(new RouteNotActiveException("x"), 409, "fleet.route_not_active");
+    }
+
+    void expectScheduleError(RuntimeException error, int status, String code) throws Exception {
+        willThrow(error).given(schedule).schedule(any());
+        mvc.perform(put("/api/fleet/aircraft/" + AIRCRAFT_ID + "/schedule").with(player())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"routeId\":\"" + ROUTE_ID + "\",\"departures\":[0]}"))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(code));
     }
 
     @Test

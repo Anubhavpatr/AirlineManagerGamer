@@ -2,21 +2,37 @@ package com.airlinemanager.fleet.domain.model;
 
 import com.airlinemanager.domaincore.Preconditions;
 
-/** The route an aircraft flies and how often: {@code weeklyRotations} round trips of {@code roundTrip} a week. */
-public record Assignment(RouteId routeId, int weeklyRotations, RoundTrip roundTrip) {
+import java.util.List;
+
+/**
+ * The route an aircraft flies and when: its {@link WeeklySchedule} of departures (ADR 0021). The
+ * weekly rotation count is derived, it is the number of departures.
+ */
+public record Assignment(RouteId routeId, WeeklySchedule schedule) {
 
     public static final String INVALID = "fleet.invalid_assignment";
 
     public Assignment {
         Preconditions.requireNonNull(routeId, INVALID, "routeId is required");
-        Preconditions.requireNonNull(roundTrip, INVALID, "roundTrip is required");
-        Preconditions.require(weeklyRotations >= 1, INVALID, "At least one rotation a week");
-        Preconditions.require(weeklyRotations * roundTrip.minutes() <= RoundTrip.WEEK_MINUTES, INVALID,
-                "Rotations must fit into one week");
+        Preconditions.requireNonNull(schedule, INVALID, "schedule is required");
+    }
+
+    public RoundTrip roundTrip() {
+        return schedule.roundTrip();
+    }
+
+    /** Derived: the number of departures. */
+    public int weeklyRotations() {
+        return schedule.rotations();
+    }
+
+    /** Sorted minutes of the week. */
+    public List<Integer> departures() {
+        return schedule.departures();
     }
 
     /** Game minutes flown per game week. */
     public long weeklyMinutes() {
-        return weeklyRotations * roundTrip.minutes();
+        return schedule.weeklyMinutes();
     }
 }

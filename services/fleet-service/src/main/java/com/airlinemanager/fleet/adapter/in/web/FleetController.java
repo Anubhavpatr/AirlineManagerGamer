@@ -10,6 +10,8 @@ import com.airlinemanager.fleet.application.port.in.ModelView;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftCommand;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.RequestCheckUseCase;
+import com.airlinemanager.fleet.application.port.in.ScheduleAircraftCommand;
+import com.airlinemanager.fleet.application.port.in.ScheduleAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.UnassignAircraftUseCase;
 import com.airlinemanager.fleet.domain.exception.AircraftNotFoundException;
 import com.airlinemanager.fleet.domain.exception.ModelNotFoundException;
@@ -52,10 +54,11 @@ class FleetController {
     private final AssignAircraftUseCase assign;
     private final UnassignAircraftUseCase unassign;
     private final RequestCheckUseCase checks;
+    private final ScheduleAircraftUseCase schedule;
 
     FleetController(GetModelsQuery models, OrderAircraftUseCase order, GetFleetQuery fleet,
                     ConfigureCabinUseCase cabin, AssignAircraftUseCase assign, UnassignAircraftUseCase unassign,
-                    RequestCheckUseCase checks) {
+                    RequestCheckUseCase checks, ScheduleAircraftUseCase schedule) {
         this.models = models;
         this.order = order;
         this.fleet = fleet;
@@ -63,6 +66,7 @@ class FleetController {
         this.assign = assign;
         this.unassign = unassign;
         this.checks = checks;
+        this.schedule = schedule;
     }
 
     /** Cheapest first. With {@code routeId}: whether each model fits that route, and how often a week it can fly it. */
@@ -98,11 +102,20 @@ class FleetController {
                 new CabinLayout(request.economy(), request.business(), request.first())));
     }
 
+    /** Places {@code weeklyRotations} back to back from Monday 00:00; kept for older clients (ADR 0021). */
     @PutMapping("/aircraft/{id}/assignment")
     AircraftResponse assign(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
                             @Valid @RequestBody AssignmentRequest request) {
         return AircraftResponse.from(assign.assign(new AssignAircraftCommand(player(jwt), aircraftId(id),
                 routeId(request.routeId()), request.weeklyRotations())));
+    }
+
+    /** Replaces the aircraft's whole week (route and departures) in one transaction (ADR 0021). */
+    @PutMapping("/aircraft/{id}/schedule")
+    AircraftResponse schedule(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+                              @Valid @RequestBody ScheduleRequest request) {
+        return AircraftResponse.from(schedule.schedule(new ScheduleAircraftCommand(player(jwt), aircraftId(id),
+                routeId(request.routeId()), request.departures())));
     }
 
     /** {@code 204} also when nothing was assigned. */

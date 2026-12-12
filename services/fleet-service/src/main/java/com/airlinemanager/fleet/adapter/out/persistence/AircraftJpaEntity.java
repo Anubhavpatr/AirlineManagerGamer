@@ -1,7 +1,9 @@
 package com.airlinemanager.fleet.adapter.out.persistence;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -16,11 +18,14 @@ import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * JPA mapping of {@code aircraft} with its money requests (cascade, one repository per aggregate).
+ * JPA mapping of {@code aircraft} with its money requests (cascade, one repository per aggregate)
+ * and its scheduled departures.
  * No {@code @Version}: locking is pessimistic (ADR 0001).
  */
 @Entity
@@ -111,6 +116,15 @@ class AircraftJpaEntity implements Persistable<UUID> {
     @OrderBy("requestedAt ASC")
     private List<MoneyRequestJpaEntity> requests = new ArrayList<>();
 
+    /**
+     * The weekly calendar ({@code scheduled_departure}, ADR 0021): minutes of the week, empty when
+     * unassigned. Written only with the aircraft, under its row lock.
+     */
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "scheduled_departure", joinColumns = @JoinColumn(name = "aircraft_id"))
+    @Column(name = "minute_of_week", nullable = false)
+    private Set<Integer> departures = new HashSet<>();
+
     /** Id is assigned by the domain, so tell Spring Data when to persist instead of merge. */
     @Transient
     private boolean isNew;
@@ -196,4 +210,5 @@ class AircraftJpaEntity implements Persistable<UUID> {
     Instant getOrderedAt() { return orderedAt; }
     Instant getDeliveredAt() { return deliveredAt; }
     List<MoneyRequestJpaEntity> getRequests() { return requests; }
+    Set<Integer> getDepartures() { return departures; }
 }

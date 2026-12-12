@@ -1,8 +1,10 @@
 import { useId } from "react";
+import { Link } from "react-router-dom";
 import { formatAmount } from "../../../shared/lib/format";
+import { paths } from "../../../shared/routing/paths";
 import { RouteView } from "../../network/api/networkApi";
 import { AircraftModel } from "../api/fleetApi";
-import { haulClass, runwayText } from "../model/messages";
+import { haulClass, isModelLocked, lockedModelText, runwayText } from "../model/messages";
 import { ActiveRoutesState } from "../model/useActiveRoutes";
 import { CatalogueState } from "../model/useCatalogue";
 
@@ -16,7 +18,11 @@ interface Props {
   catalogue: CatalogueState;
   onRetry: () => void;
   onChoose: (model: AircraftModel) => void;
+  /** Research names by id (round 8), to name what a locked model needs; ids are shown when missing. */
+  researchNames?: ReadonlyMap<string, string>;
 }
+
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
 export const routeName = (route: Pick<RouteView, "from" | "to">) => `${route.from} → ${route.to}`;
 
@@ -29,7 +35,7 @@ function misfitReason(model: AircraftModel, route: RouteView | undefined): strin
 }
 
 /** The aircraft catalogue, optionally checked against one of the player's active routes. */
-export function Catalogue({ routes, routeId, onRouteChange, fitsOnly, onFitsOnlyChange, catalogue, onRetry, onChoose }: Props) {
+export function Catalogue({ routes, routeId, onRouteChange, fitsOnly, onFitsOnlyChange, catalogue, onRetry, onChoose, researchNames = NO_NAMES }: Props) {
   const id = useId();
   const activeRoutes = routes.status === "ready" ? routes.routes : [];
   const route = activeRoutes.find((r) => r.routeId === routeId);
@@ -87,10 +93,18 @@ export function Catalogue({ routes, routeId, onRouteChange, fitsOnly, onFitsOnly
       )}
       {models.length > 0 && (
         <ul className="model-list" aria-label="Aircraft models">
-          {models.map((model) => (
-            <li key={model.modelId} className="model-card" data-testid={`model-${model.modelId}`}>
+          {models.map((model) => {
+            const locked = isModelLocked(model);
+            const researchName = model.unlockResearchId ? (researchNames.get(model.unlockResearchId) ?? model.unlockResearchId) : null;
+            return (
+            <li key={model.modelId} className={`model-card${locked ? " model-card--locked" : ""}`} data-testid={`model-${model.modelId}`}>
               <div className="model-card__head">
                 <h3 className="model-card__name">
+                  {locked && (
+                    <span className="lock" role="img" aria-label="Locked">
+                      🔒{" "}
+                    </span>
+                  )}
                   {model.name} <span className="model-card__code">{model.modelId}</span>
                 </h3>
                 {routeId && model.fits !== null && (
@@ -133,13 +147,27 @@ export function Catalogue({ routes, routeId, onRouteChange, fitsOnly, onFitsOnly
                 </p>
               )}
               {routeId && model.fits === false && <p className="model-card__misfit">{misfitReason(model, route)}</p>}
+              {locked && (
+                <p id={`${id}-${model.modelId}-lock`} className="model-card__lock">
+                  {lockedModelText(researchName)}{" "}
+                  <Link to={paths.research}>Go to research</Link>
+                </p>
+              )}
               <div className="route-card__actions">
-                <button type="button" className="button button--primary button--small" aria-label={`Buy ${model.name}`} onClick={() => onChoose(model)}>
+                <button
+                  type="button"
+                  className="button button--primary button--small"
+                  aria-label={`Buy ${model.name}`}
+                  disabled={locked}
+                  aria-describedby={locked ? `${id}-${model.modelId}-lock` : undefined}
+                  onClick={() => onChoose(model)}
+                >
                   Choose seats and buy
                 </button>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>

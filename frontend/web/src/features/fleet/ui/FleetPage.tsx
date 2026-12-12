@@ -13,6 +13,7 @@ import { useAircraftSchedule } from "../model/useAircraftSchedule";
 import { useSaleQuote } from "../model/useSaleQuote";
 import { AssignForm, RouteFit } from "./AssignForm";
 import { BuyForm } from "./BuyForm";
+import { researchLabel, useResearchNames } from "../../research/model/useResearchNames";
 import { CabinForm } from "./CabinForm";
 import { Catalogue, routeName } from "./Catalogue";
 import { Dialog } from "./Dialog";
@@ -66,6 +67,12 @@ export function FleetPage({ pollOptions }: Props) {
   useEffect(() => {
     if (activeRoutes.state.status === "ready" && routeId && !routesById.has(routeId)) setRouteId(null);
   }, [activeRoutes.state.status, routeId, routesById]);
+
+  const catalogueModels = catalogue.state.status === "ready" ? catalogue.state.models : [];
+  // Names of the researches that unlock models (round 8), read only when a model has one: for the
+  // lock and for the server's fleet.model_locked when the catalogue was stale.
+  const researchNames = useResearchNames(catalogueModels.some((m) => !!m.unlockResearchId));
+  const researchNameOf = (model: AircraftModel) => (model.unlockResearchId ? researchLabel(model.unlockResearchId, researchNames) : null);
 
   const dialogAircraft = dialog && dialog.kind !== "buy" ? fleet.aircraft.find((a) => a.aircraftId === dialog.aircraftId) : undefined;
   const dialogName = dialogAircraft ? dialogAircraft.registration || dialogAircraft.modelName : "";
@@ -201,6 +208,7 @@ export function FleetPage({ pollOptions }: Props) {
           onFitsOnlyChange={setFitsOnly}
           catalogue={catalogue.state}
           onRetry={catalogue.reload}
+          researchNames={researchNames}
           onChoose={(model) => {
             setPageNotice(null);
             setDialog({ kind: "buy", model });
@@ -212,6 +220,7 @@ export function FleetPage({ pollOptions }: Props) {
         <Dialog title={`Buy ${dialog.model.name}`} onClose={() => setDialog(null)}>
           <BuyForm
             model={dialog.model}
+            lockedResearchName={researchNameOf(dialog.model)}
             onCancel={() => setDialog(null)}
             onSubmit={async (cabin) => {
               const result = await fleet.buy({ modelId: dialog.model.modelId, ...cabin }, dialog.model);

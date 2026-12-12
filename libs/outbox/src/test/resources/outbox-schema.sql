@@ -1,4 +1,5 @@
--- Same shape every service creates in its own Flyway migration (ARCHITECTURE.md section 7).
+-- Same shape every service creates in its own Flyway migrations (ARCHITECTURE.md section 7):
+-- the original outbox table plus *__outbox_relay_state.sql (ADR 0018).
 CREATE TABLE IF NOT EXISTS outbox_event (
     id              UUID PRIMARY KEY,
     aggregate_type  VARCHAR(100) NOT NULL,
@@ -10,9 +11,17 @@ CREATE TABLE IF NOT EXISTS outbox_event (
     occurred_at     TIMESTAMPTZ  NOT NULL,
     published_at    TIMESTAMPTZ,
     attempts        INT          NOT NULL DEFAULT 0,
-    last_error      TEXT
+    last_error      TEXT,
+    status          VARCHAR(10)  NOT NULL DEFAULT 'PENDING',
+    next_attempt_at TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    locked_until    TIMESTAMPTZ,
+    lock_token      UUID,
+    dead_at         TIMESTAMPTZ,
+    CONSTRAINT ck_outbox_status CHECK (status IN ('PENDING', 'PUBLISHED', 'DEAD'))
 );
-CREATE INDEX IF NOT EXISTS ix_outbox_unpublished ON outbox_event (occurred_at) WHERE published_at IS NULL;
+CREATE INDEX IF NOT EXISTS ix_outbox_due ON outbox_event (next_attempt_at, occurred_at, id) WHERE status = 'PENDING';
+CREATE INDEX IF NOT EXISTS ix_outbox_aggregate_pending ON outbox_event (aggregate_type, aggregate_id, occurred_at, id) WHERE status = 'PENDING';
+CREATE INDEX IF NOT EXISTS ix_outbox_published ON outbox_event (published_at) WHERE status = 'PUBLISHED';
 
 CREATE TABLE IF NOT EXISTS processed_event (
     consumer      VARCHAR(100) NOT NULL,

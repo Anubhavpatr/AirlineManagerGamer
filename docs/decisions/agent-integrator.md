@@ -213,7 +213,7 @@ GitHub Actions builds and tests after the human pushes.
 
 - `c7bc730` fix: ADR 0001 and 0019 link to the real ADR 0018 file name.
 - `a69a23b` fix: ADR 0001: removed the withdrawn Kafka-send exception sentence.
-- the `delivery.timeout.ms` 25000 commit, in all seven services.
+- `dae8548` fix: `delivery.timeout.ms` 25000 in all seven services.
 - `a96e8e4` fix: ARCHITECTURE: section 11 metrics, and `libs/job-lease` in the section 4 table.
 
 ### What CI must prove (nothing was run locally by the integrator)

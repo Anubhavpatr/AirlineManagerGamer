@@ -4,9 +4,11 @@
 > `docs/next/operations-revenue-brief.md`, ADR 0017) is merged, because everything here is fed by
 > the daily result. Read `ARCHITECTURE.md` (sections 3, 5, 6, 7, 12, 13), ADR 0002 (player),
 > ADR 0006 (wallet), ADR 0014 to 0017 and `docs/next/feature-inventory.md` first.
-> ADR numbers: the next free ones after phase 7 and 6b. Tentatively **0018** (progression
-> context), **0019** (player airline and Home amendments), **0020** (frontend); the integrator
-> confirms them at kickoff.
+> ADR numbers: the next free ones after phase 7 and 6b. **0018 and 0019 are taken** (round 5:
+> outbox relay, database coordination) and 0020 to 0022 go to round 6 (phase 6b). In this brief,
+> read "ADR 0018" as **ADR 0023** (progression context), "ADR 0019" as **ADR 0024** (player
+> airline and Home amendments) and "ADR 0020" as **ADR 0025** (frontend), except where it plainly
+> means the round 5 ADRs. The integrator confirms them at kickoff.
 
 ## Why
 

@@ -36,7 +36,7 @@ class ListenersTest {
 
     final WalletEventsListener wallet = new WalletEventsListener(c -> {
         calls.add(c);
-        return HandleWalletAnswerUseCase.Outcome.DELIVERED;
+        return HandleWalletAnswerUseCase.Outcome.DELIVERY_SCHEDULED;
     }, reader);
     final RouteEventsListener routes = new RouteEventsListener(new ReplicateRoutesUseCase() {
         @Override

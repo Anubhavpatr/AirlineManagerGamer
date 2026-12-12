@@ -81,6 +81,9 @@ aircraft). Invariant: `SOLD` exactly when the aircraft has a sale request.
 `price × factorPercent × (200 − wear) / 20,000` with `factorPercent` 80/70/60/50/40 for bands 1–5,
 `wear` = whole percent (`wearPercent`, 0..100). Parts value `price / 10`. Result
 `max(value, partsValue)`. Price = the aircraft's own `price` (its purchase snapshot).
+With the brief's factors the lowest value is 20 % of the price (band 5, 100 % wear), so the 10 %
+floor never binds today; it is implemented and tested as a guard (every band × every wear % ≥ the
+floor) for future factor changes. Not a deviation: the formula is the brief's.
 
 ## D8. Guards and their order
 

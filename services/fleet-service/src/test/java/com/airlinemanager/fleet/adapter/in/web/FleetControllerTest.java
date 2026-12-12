@@ -75,11 +75,11 @@ class FleetControllerTest {
     static final Instant ORDERED = Instant.parse("2026-12-11T10:00:00Z");
     static final AircraftView PENDING = new AircraftView(AIRCRAFT_ID, "KS-40", "Kestrel 40", "AM-7Q2K",
             AircraftStatus.PENDING_PAYMENT, new CabinLayout(30, 6, 0), 0, 1, null, null, 1_200_000, ORDERED, null,
-            null);
+            null, null);
     static final AircraftView ASSIGNED = new AircraftView(AIRCRAFT_ID, "KS-40", "Kestrel 40", "AM-7Q2K",
             AircraftStatus.IN_SERVICE, new CabinLayout(30, 6, 0), 16, 2,
             new AircraftView.AssignmentView(ROUTE_ID, 49), CheckType.A, 1_200_000, ORDERED,
-            ORDERED.plusSeconds(5), null);
+            ORDERED.plusSeconds(5), null, null);
 
     static RequestPostProcessor player() {
         return jwt().jwt(j -> j.subject(PLAYER));

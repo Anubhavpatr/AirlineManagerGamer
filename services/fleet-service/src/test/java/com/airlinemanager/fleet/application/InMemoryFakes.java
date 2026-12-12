@@ -13,6 +13,7 @@ import com.airlinemanager.fleet.domain.model.Aircraft;
 import com.airlinemanager.fleet.domain.model.AircraftId;
 import com.airlinemanager.fleet.domain.model.AircraftModel;
 import com.airlinemanager.fleet.domain.model.AircraftModelId;
+import com.airlinemanager.fleet.domain.model.AircraftStatus;
 import com.airlinemanager.fleet.domain.model.GameClock;
 import com.airlinemanager.fleet.domain.model.Iata;
 import com.airlinemanager.fleet.domain.model.MoneyRequest;
@@ -91,6 +92,17 @@ public final class InMemoryFakes {
         }
 
         @Override
+        public List<Aircraft> findDeliveryDueForUpdateSkipLocked(Instant now, int limit) {
+            return aircraft.values().stream()
+                    .filter(a -> !heldElsewhere.contains(a.id()))
+                    .filter(a -> a.status() == AircraftStatus.IN_DELIVERY
+                            && !a.deliveryDueAt().orElseThrow().isAfter(now))
+                    .sorted(Comparator.comparing(a -> a.deliveryDueAt().orElseThrow()))
+                    .limit(limit).peek(a -> locks.add("skip-locked:" + a.id()))
+                    .map(InMemoryAircraftRepository::copy).toList();
+        }
+
+        @Override
         public Optional<Aircraft> findByRequestIdForUpdate(RequestId requestId) {
             locks.add("request:" + requestId);
             return aircraft.values().stream().filter(a -> a.hasRequest(requestId)).findFirst()
@@ -143,7 +155,8 @@ public final class InMemoryFakes {
         public static Aircraft copy(Aircraft a) {
             return Aircraft.restore(a.id(), a.playerId(), a.model(), a.registration(), a.price(), a.cabin(),
                     a.status(), a.assignment().orElse(null), a.wear(), List.<MoneyRequest>copyOf(a.requests()),
-                    a.cancelReason().orElse(null), a.orderedAt(), a.deliveredAt().orElse(null));
+                    a.cancelReason().orElse(null), a.orderedAt(), a.deliveredAt().orElse(null),
+                    a.deliveryDueAt().orElse(null), a.soldAt().orElse(null));
         }
     }
 

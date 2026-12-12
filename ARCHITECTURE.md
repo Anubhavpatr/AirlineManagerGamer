@@ -340,7 +340,7 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 ```
 src/
 ├── main.tsx             # the one QueryClient + QueryClientProvider, BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, * → /), clears the query cache on log in / out, global styles
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, /research, /bank, * → /), clears the query cache on log in / out, global styles
 ├── shared/
 │   ├── api/httpClient.ts     # httpGet/httpPost/httpPut(path, …, zodSchema), httpDelete: attaches JWT, ProblemDetail → ApiError, body parsed by the schema
 │   ├── api/ApiError.ts       # ApiError (status + stable code), ApiContractError (2xx body fails its schema)
@@ -349,8 +349,8 @@ src/
 │   ├── testing/              # renderWithClient / renderHookWithClient (fresh QueryClient per test), vitest setup
 │   ├── auth/session.ts       # token in sessionStorage
 │   ├── routing/paths.ts      # every client-side path
-│   ├── lib/                  # format (grouped and compact numbers), initials
-│   └── ui/                   # generic components (Badge, IconButton, IconLink with optional caption, Counter, RankStars)
+│   ├── lib/                  # format (grouped and compact numbers), initials, useClock (useNow, useWakeAt), useDebouncedValue (round 8)
+│   └── ui/                   # generic components (Badge, IconButton, IconLink with optional caption and the badge in its name, Counter, RankStars, Dialog)
 └── features/
     ├── auth/                 # login/register (api/authApi.ts schema, model/useAuthentication.ts mutation)
     ├── home/
@@ -368,7 +368,7 @@ src/
     │   ├── ui/globeGeometry.ts    # pure orthographic projection, great-circle arcs
     │   ├── ui/FirstHubCallToAction.tsx # "Choose your first hub (free)" when `hubs` is [] (missing = unknown)
     │   ├── ui/DailyProfitChip.tsx # last game day's profit, green / red, "Unpaid" warning; links to /operations
-    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order") and Operations; hangar, HQ, ... disabled
+    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order"), Operations, Research (badge) and Bank; hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
     │   ├── model/queryKeys.ts     # profileKeys
@@ -410,30 +410,59 @@ src/
     │   ├── model/useAircraftSchedule.ts # GET aircraft for the calendar (departures, roundTripMinutes)
     │   ├── model/useCatalogue.ts  # models, optionally for one route (fits, maxWeeklyRotations)
     │   ├── model/useActiveRoutes.ts    # ACTIVE routes: the network route list (networkKeys) with select
-    │   ├── model/messages.ts      # every fleet.* code, cancel reasons, wear, age, haul in plain words
+    │   ├── model/messages.ts      # every fleet.* code, cancel reasons, wear, age, haul in plain words; lockedModelText (round 8)
     │   ├── ui/FleetPage.tsx       # owns the hooks; fleet list, catalogue, dialogs
-    │   ├── ui/Catalogue.tsx       # route picker, fit filter, model cards
+    │   ├── ui/Catalogue.tsx       # route picker, fit filter, model cards; locked models: lock, research by name, link, Buy disabled (ADR 0029)
     │   ├── ui/BuyForm.tsx, CabinForm.tsx, CabinSliders.tsx   # seats per class, space left
     │   ├── ui/AssignForm.tsx      # route picker + weekly rotations stepper (capped)
     │   ├── ui/FleetList.tsx, WearBar.tsx   # status, wear (bar + text), age band, utilisation, actions (disabled with a reason while IN_DELIVERY)
     │   ├── ui/DeliveryCountdown.tsx, UtilisationMeter.tsx   # "Arrives in 9:58"; share of the week with the 90 % marker
     │   ├── ui/SellForm.tsx        # quote (value, parts value, age band, wear), sells for exactly the value shown
     │   ├── ui/ScheduleEditor.tsx  # 7 × 24 calendar: hour buttons (one tab stop, arrow keys), round-trip blocks, fill, save
-    │   ├── ui/Dialog.tsx          # modal: focus in/out, Tab trap, Esc; `wide` for the calendar
+    │   ├── ui/Dialog.tsx          # re-exports shared/ui/Dialog (modal: focus in/out, Tab trap, Esc; `wide` for the calendar)
     │   └── testing/fixtures.ts    # test data for the fleet tests only
-    └── operations/                # ADR 0024 (round 7)
-        ├── api/operationsApi.ts   # /api/operations/routes (+ /{id}, /{id}/fares, /{id}/simulations), /audits, /studies/{id}, /results?days=
-        ├── model/queryKeys.ts     # operationsKeys (routes, studies, results), operationsMutations
-        ├── model/offerLevel.ts    # pure: offer above demand / healthy (≤ 10 % unmet) / demand unmet, bar shares
-        ├── model/fares.ts         # pure: bounds ref/2 .. 2×ref, draft errors, cooldown in game time, game ↔ real time
-        ├── model/messages.ts, profit.ts   # every operations.* code, study and result statuses; signed amounts, tone
-        ├── model/useOperations.ts # markets, results (read models), set fares (writes answer, routes stale), Home's game clock
-        ├── model/useStudies.ts    # simulation / audit (202), polled per id until COMPLETED or CANCELLED; Home invalidated
-        ├── ui/OperationsPage.tsx  # owns the hooks; route cards, legend, results
-        ├── ui/RouteMarketCard.tsx, OfferDemandChart.tsx   # figures, per-class demand vs seats bars with the level in words
-        ├── ui/FaresForm.tsx, StudyPanel.tsx   # bounded inputs + Save (locked during cooldown); paid studies with confirm, result, age
-        ├── ui/ResultsTable.tsx    # 7 game days, status, expandable per-route lines
-        └── testing/fixtures.ts    # test data for the operations tests only
+    ├── operations/                # ADR 0024 (round 7)
+    │   ├── api/operationsApi.ts   # /api/operations/routes (+ /{id}, /{id}/fares, /{id}/simulations), /audits, /studies/{id}, /results?days=
+    │   ├── model/queryKeys.ts     # operationsKeys (routes, studies, results), operationsMutations
+    │   ├── model/offerLevel.ts    # pure: offer above demand / healthy (≤ 10 % unmet) / demand unmet, bar shares
+    │   ├── model/fares.ts         # pure: bounds ref/2 .. 2×ref, draft errors, cooldown in game time, game ↔ real time
+    │   ├── model/messages.ts, profit.ts   # every operations.* code, study and result statuses; signed amounts, tone
+    │   ├── model/fees.ts          # pure: study fee with the research discount (round 8, ADR 0029)
+    │   ├── model/useOperations.ts # markets, results (read models), set fares (writes answer, routes stale), Home's game clock
+    │   ├── model/useStudies.ts    # simulation / audit (202), polled per id until COMPLETED or CANCELLED; Home invalidated
+    │   ├── ui/OperationsPage.tsx  # owns the hooks; route cards, legend, results
+    │   ├── ui/RouteMarketCard.tsx, OfferDemandChart.tsx   # figures, per-class demand vs seats bars with the level in words
+    │   ├── ui/FaresForm.tsx, StudyPanel.tsx   # bounded inputs + Save (locked during cooldown); paid studies with confirm, result, age, struck base fee and discount
+    │   ├── ui/ResultsTable.tsx    # 7 game days, status, expandable per-route lines
+    │   └── testing/fixtures.ts    # test data for the operations tests only
+    ├── wallet/                    # round 8, ADR 0029
+    │   ├── api/walletApi.ts       # GET /api/wallets/me (cash, credits, prestige, researchPoints)
+    │   ├── model/queryKeys.ts     # walletKeys; invalidateWallet = walletKeys.all + homeKeys.all
+    │   └── model/useWallet.ts     # the balances, or null
+    ├── research/                  # round 8, ADR 0029
+    │   ├── api/researchApi.ts     # /api/research (+ /{id}, /{id}/start), /research/lab (+ /conversions, /conversions/{id}); RESEARCH_ERRORS
+    │   ├── model/queryKeys.ts     # researchKeys (overview, item poll, lab terms, conversion poll), researchMutations
+    │   ├── model/status.ts        # pure: status → label and tone, active / settled, track names, tree grouping
+    │   ├── model/prerequisites.ts, effects.ts   # pure: prerequisites by name (missing ones first), effects in words
+    │   ├── model/time.ts          # pure: durations, countdown text, poll phase (payment / countdown / completion)
+    │   ├── model/lab.ts           # pure: expected cash floor(rp × rate / 1000), draft checks, stop condition
+    │   ├── model/messages.ts      # every research.* code, conversion cancel reasons
+    │   ├── model/useResearch.ts   # overview, start (202), active research polled by phase; wallet invalidated
+    │   ├── model/useLab.ts        # Lab terms, conversion (202), polled until COMPLETED / CANCELLED
+    │   ├── model/useResearchNames.ts   # research names from researchKeys.overview(), for bank and fleet locks
+    │   ├── ui/ResearchPage.tsx    # owns the hooks; profile, active research, tree by track and level, Lab
+    │   ├── ui/ResearchItemCard.tsx, StartResearchForm.tsx, ResearchCountdown.tsx, LabPanel.tsx
+    │   └── testing/fixtures.ts
+    └── banking/                   # round 8, ADR 0029
+        ├── api/bankingApi.ts      # /api/banking/banks, /quote, /loans (+ /{id}, /repayments, /repay-all, /shorten); BANKING_ERRORS
+        ├── model/queryKeys.ts     # bankingKeys (banks, quotes, loans list / detail / poll), bankingMutations
+        ├── model/rates.ts         # pure: bp as percent, gauge position and level, sparkline points, trend
+        ├── model/loans.ts         # pure: draft checks, shorten preview ceil(remaining / weeksLeft), repayment preview, statuses, poll stop condition
+        ├── model/messages.ts      # every banking.* code
+        ├── model/useBanks.ts, useLoanQuote.ts (debounced query), useLoans.ts (take, repay, repay all, shorten, polls), useLoanDetail.ts
+        ├── ui/BankPage.tsx        # owns the hooks; defaulted warning, banks, loan form, loans, shorten dialog
+        ├── ui/BankCard.tsx, RateGauge.tsx (meter + sparkline), LoanForm.tsx, LoanCard.tsx, ShortenForm.tsx
+        └── testing/fixtures.ts
 ```
 
 Rules: widgets receive props, never fetch. Only `features/*/api` talks HTTP. Types for API
@@ -479,7 +508,12 @@ All server state lives in one TanStack React Query cache (`QueryClientProvider` 
   the text); once `deliveryDueAt` has passed it is polled with its own tuning (every 3 s, give up
   after 2 min, "Still arriving") until it is no longer `IN_DELIVERY`, then Home is invalidated
   (ADR 0022). The Home dashboard uses the same idea with its own stop
-  condition (complete, and showing the expected route changes).
+  condition (complete, and showing the expected route changes). Round 8 (ADR 0029): the active
+  research is polled while its payment is pending, not read during its countdown, then polled
+  every 3 s (give up after 2 min) until DONE; a Lab conversion until COMPLETED or CANCELLED; a
+  loan until it is paid out or its repayment has settled. Each settles by invalidating the
+  wallet (`invalidateWallet`: `walletKeys.all` and `homeKeys.all`). The loan quote is a
+  `useQuery` keyed on a debounced draft, never a poll.
 - **Tests** render through `shared/testing/render.tsx` (`renderWithClient`,
   `renderHookWithClient`): a fresh QueryClient per test, retries off. Every response schema has a
   valid and an invalid sample test; hooks are tested for invalidation after mutations and for the

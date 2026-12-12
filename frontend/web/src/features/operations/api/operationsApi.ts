@@ -77,7 +77,45 @@ export type StudyAccepted = z.infer<typeof StudyAcceptedSchema>;
 export const StudyClassResultSchema = z.object({ idealFare: nonNegative, demand: nonNegative, turnover: nonNegative });
 export type StudyClassResult = z.infer<typeof StudyClassResultSchema>;
 
-export const StudyResultSchema = z.object({ economy: StudyClassResultSchema, business: StudyClassResultSchema, first: StudyClassResultSchema });
+const PerClassStudyResultSchema = z.object({ economy: StudyClassResultSchema, business: StudyClassResultSchema, first: StudyClassResultSchema });
+
+/**
+ * What operations-service sends for an audit (`StudyResponse.AuditDto`): per class the ideal fare,
+ * demand each way per week and per day, and the weekly turnover (both legs, all demand carried).
+ */
+const AuditFiguresSchema = z.object({ idealFare: nonNegative, weeklyDemand: nonNegative, demandPerDay: nonNegative, weeklyTurnover: nonNegative });
+const AuditResultWireSchema = z.object({
+  distanceKm: nonNegative,
+  classes: z.object({ economy: AuditFiguresSchema, business: AuditFiguresSchema, first: AuditFiguresSchema })
+});
+
+/** What operations-service sends for a simulation (`EstimateDto`): the market estimate at the simulated fares. */
+const SimulationResultWireSchema = z.object({
+  fares: FaresSchema,
+  referenceFares: FaresSchema,
+  demandPerDay: PerClassAmountSchema,
+  offeredSeatsPerDay: PerClassAmountSchema,
+  loadFactor: PerClassFractionSchema,
+  estimatedDailyProfit: wholeAmount
+});
+
+type PerClassStudyResult = z.infer<typeof PerClassStudyResultSchema>;
+const perClass = (f: (c: SeatClass) => StudyClassResult): PerClassStudyResult => ({ economy: f("economy"), business: f("business"), first: f("first") });
+
+/**
+ * A completed study's result, read as the panel shows it: per class the ideal fare, demand per day and
+ * turnover per day (both legs, all demand carried). The audit and simulation shapes of the backend are
+ * mapped to it; the plain per-class shape is accepted as is.
+ */
+export const StudyResultSchema = z.union([
+  PerClassStudyResultSchema,
+  AuditResultWireSchema.transform((a) =>
+    perClass((c) => ({ idealFare: a.classes[c].idealFare, demand: a.classes[c].demandPerDay, turnover: Math.floor(a.classes[c].weeklyTurnover / 7) }))
+  ),
+  SimulationResultWireSchema.transform((s) =>
+    perClass((c) => ({ idealFare: s.referenceFares[c], demand: s.demandPerDay[c], turnover: 2 * s.fares[c] * s.demandPerDay[c] }))
+  )
+]);
 export type StudyResult = z.infer<typeof StudyResultSchema>;
 
 export const StudySchema = z.object({

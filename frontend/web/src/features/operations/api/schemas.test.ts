@@ -34,6 +34,22 @@ describe("operations response schemas", () => {
     expect(StudySchema.safeParse(study({ status: "CANCELLED", result: null, cancelReason: "wallet.insufficient_funds" })).success).toBe(true);
   });
 
+  it("maps the audit result operations-service sends to the per-class view", () => {
+    const figures = (idealFare: number, demandPerDay: number) => ({ idealFare, weeklyDemand: demandPerDay * 7, demandPerDay, weeklyTurnover: 2 * demandPerDay * 7 * idealFare });
+    const audit = { distanceKm: 5_497, classes: { economy: figures(535, 300), business: figures(1391, 36), first: figures(2408, 9) } };
+    const parsed = StudySchema.parse({ ...study({ kind: "AUDIT" }), result: audit });
+    expect(parsed.result?.economy).toEqual({ idealFare: 535, demand: 300, turnover: 2 * 300 * 535 });
+    expect(parsed.result?.first).toEqual({ idealFare: 2408, demand: 9, turnover: 2 * 9 * 2408 });
+  });
+
+  it("maps the simulation result operations-service sends to the per-class view", () => {
+    const m = market({ fares: { economy: 600, business: 1404, first: 2430 } });
+    const simulation = { fares: m.fares, referenceFares: m.referenceFares, demandPerDay: m.demandPerDay, offeredSeatsPerDay: m.offeredSeatsPerDay, loadFactor: m.loadFactor, estimatedDailyProfit: -1_000, aircraft: [] };
+    const parsed = StudySchema.parse({ ...study(), result: simulation });
+    expect(parsed.result?.economy).toEqual({ idealFare: 540, demand: 300, turnover: 2 * 600 * 300 });
+    expect(StudySchema.safeParse({ ...study(), result: { ...simulation, loadFactor: { economy: 2, business: 0, first: 0 } } }).success).toBe(false);
+  });
+
   it("accepts an unpaid flag or an unpaid amount in Home's block", () => {
     const base = { gameDay: "2066-09-11", revenue: 0, costs: 3_000, profit: -3_000 };
     expect(HomeOperationsSchema.safeParse({ ...base, unpaid: true }).success).toBe(true);

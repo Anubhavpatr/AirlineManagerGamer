@@ -25,7 +25,9 @@ services/
   fleet-service/        Fleet: aircraft catalogue, buying, cabins, route assignment, wear  :8087
 frontend/web/           Vite + React + TypeScript (Home, Profile, Network, Hubs, Fleet)    :3000
 docker-compose.yml      postgres + kafka + all services + frontend
+docker-compose-small.yml  postgres + kafka only, for services run on the host
 scripts/e2e-smoke.sh    end-to-end smoke test through the gateway (curl + jq; used by CI)
+scripts/local/          PowerShell: start/stop/status of the services on the host
 ```
 
 Gateway routes: `/api/auth/**` → auth, `/api/players/**` → player, `/api/wallets/**` → wallet,
@@ -116,6 +118,60 @@ cd frontend/web
 npm install
 npm run dev      # :3000, proxies /api to the gateway on :8080
 ```
+
+## Run locally (services on the host, Postgres and Kafka in Docker)
+
+Only PostgreSQL and Kafka run in Docker (`docker-compose-small.yml`); every Spring service runs
+from a terminal with Gradle `bootRun` and the `local` profile. The full stack file
+`docker-compose.yml` is unchanged. Windows PowerShell 5.1, from the repo root:
+
+```powershell
+Copy-Item .env.example .env                          # once; .env is gitignored
+docker compose -f docker-compose-small.yml up -d     # Postgres :5433, Kafka :9092
+.\scripts\local\start-all.ps1                        # all services, world first, gateway last
+cd frontend\web; npm install; npm run dev            # http://localhost:3000
+```
+
+Stop:
+
+```powershell
+.\scripts\local\stop-all.ps1                         # only the processes start-all recorded
+docker compose -f docker-compose-small.yml down      # keeps the data
+```
+
+- `start-all.ps1 -Only world,network` starts a subset, `-NoGateway` leaves the gateway out,
+  `-SkipBuild` skips the upfront Gradle build. Logs: `logs\local\<service>.log`, process ids:
+  `logs\local\pids.txt`.
+- `.\scripts\local\status.ps1` shows UP/DOWN per port and the last log line of each service.
+- If PowerShell refuses to run scripts, allow them for this session:
+  `Set-ExecutionPolicy -Scope Process Bypass`.
+- Reset all data (database and Kafka topics): `docker compose -f docker-compose-small.yml down -v`.
+- Both compose files publish 5433 and 9092: stop one stack before starting the other. Their
+  containers and volumes are separate (project `airline-manager-small`).
+
+Run one service alone, for example to debug it:
+
+- Terminal: `. .\scripts\local\load-env.ps1` (loads `.env` into this shell), then
+  `.\gradlew.bat :services:world-service:bootRun`.
+- IntelliJ: in the service's Spring Boot or Gradle run configuration, set the active profile to
+  `local` and the environment variables from `.env` (IntelliJ's ".env files" field under
+  Environment variables, or the EnvFile plugin, or paste the variables). Each service's
+  `application-local.yml` also has working defaults, so `local` alone is enough for a database
+  `airline_manager` with user and password `airline`.
+
+| Service | Port | Gradle project |
+|---|---|---|
+| gateway | 8080 | `:services:gateway-service` |
+| auth | 8081 | `:services:auth-service` |
+| player | 8082 | `:services:player-service` |
+| wallet | 8083 | `:services:wallet-service` |
+| home-view | 8084 | `:services:home-view-service` |
+| world | 8085 | `:services:world-service` |
+| network | 8086 | `:services:network-service` |
+| fleet | 8087 | `:services:fleet-service` |
+| frontend (Vite) | 3000 | `frontend/web` |
+| Postgres | 5433 | Docker |
+| Kafka | 9092 | Docker |
 
 ## Build and test
 

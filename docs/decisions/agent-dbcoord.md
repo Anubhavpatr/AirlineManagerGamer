@@ -131,3 +131,26 @@ except one:
   string constants or monitor blocks), so they are a plain JUnit source scan
   (`CoordinationSourceRulesTest`) over `src/main/java`; ArchUnit covers the lock package,
   `@Version` and `synchronized` methods.
+
+## D4. Decisions taken while building
+
+- **Lease clock**: `JobLeases` uses `Clock.systemUTC()`, not the service's `Clock` bean. The
+  integration tests move a `@Primary` test clock forward by hours for game logic; with that clock
+  a released lease would end hours in the future and block the next run. Skew between replicas at
+  worst lets two replicas scan at once, which `SKIP LOCKED` makes harmless.
+- **`GetHubsService`**: the new ArchUnit rule flagged it (read-only `@Transactional` reads plus a
+  `@RemoteCall` quote in one class). The reads are single queries on entities without lazy
+  associations, so `@Transactional(readOnly = true)` was removed instead of splitting the class
+  (the public `GetHubsQuery` port and its tests stay unchanged).
+- **ArchUnit rule for jobs**: "a `@Scheduled` job has a lease" is checked as "classes with a
+  `@Scheduled` method, or `Runnable` classes in `adapter.in.scheduling`, depend on `JobLeases`".
+- **Fleet integration tests** were added to the existing `FleetServiceIntegrationTest` (it holds the
+  containers and helpers); network got a new `CoordinationIntegrationTest` on the shared
+  `NetworkIntegrationTestSupport`. Both include a check that the connection carries the timeouts.
+- **ADR 0018 link**: ADR 0019 and ADR 0001 link to `0018-transactional-outbox-relay.md`. Agent 1
+  owns ADR 0018 and its file name is not visible on this branch; if it differs, the link is fixed
+  at merge.
+- **Migration gaps**: on this branch fleet jumps V2 → V4 and network V4 → V6 (V3 / V5 are Agent 1's
+  outbox migrations). Flyway accepts gaps on a fresh database; after the merge both exist. A
+  database already migrated to V4/V6 *before* V3/V5 arrive would need `outOfOrder`; merge both
+  rounds before deploying.

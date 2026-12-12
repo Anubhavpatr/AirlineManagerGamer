@@ -111,13 +111,14 @@ export function useFleet(poll: PollTuning = DEFAULT_POLL): UseFleet {
       if (!(error instanceof ApiError)) return;
       if (error.code === FLEET_ERRORS.aircraftNotFound) return remove(id);
       if (error.status !== 409) return;
-      getAircraft(id)
+      queryClient
+        .fetchQuery({ queryKey: fleetKeys.aircraft.detail(id), queryFn: () => getAircraft(id), staleTime: 0, retry: false })
         .then(upsert)
         .catch((err: unknown) => {
           if (isApiError(err, FLEET_ERRORS.aircraftNotFound)) remove(id);
         });
     },
-    [remove, upsert]
+    [queryClient, remove, upsert]
   );
 
   const buyMutation = useMutation({

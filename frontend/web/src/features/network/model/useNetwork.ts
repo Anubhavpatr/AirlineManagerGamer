@@ -120,7 +120,8 @@ export function useNetwork(poll: PollTuning = DEFAULT_POLL): UseNetwork {
     onError: (error, routeId) => {
       if (!isApiError(error, NETWORK_ERRORS.routeNotActive) && !isApiError(error, NETWORK_ERRORS.routeNotFound)) return;
       // Our copy is stale: show what the server has now.
-      getRoute(routeId)
+      queryClient
+        .fetchQuery({ queryKey: networkKeys.routes.detail(routeId), queryFn: () => getRoute(routeId), staleTime: 0, retry: false })
         .then(upsert)
         .catch((err: unknown) => {
           if (isApiError(err, NETWORK_ERRORS.routeNotFound)) {

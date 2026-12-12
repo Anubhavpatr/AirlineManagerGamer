@@ -39,14 +39,6 @@ export async function httpDelete(path: string): Promise<void> {
   await send("DELETE", path, undefined, null);
 }
 
-/**
- * @deprecated Unvalidated cast; kept only while the features move to httpGet/httpPost/httpPut/httpDelete.
- */
-export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  const response = await call(method, path, body);
-  return (response.status === 204 ? undefined : await response.json()) as T;
-}
-
 async function send<S extends z.ZodType>(method: Method, path: string, body: unknown, schema: S | null): Promise<z.output<S>> {
   const response = await call(method, path, body);
   if (schema === null) return undefined as z.output<S>;

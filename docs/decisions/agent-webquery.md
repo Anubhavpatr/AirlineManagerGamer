@@ -281,3 +281,13 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
 - **A test sample was incomplete:** `fleetApi.test.ts` fed `listModels` a model with three fields;
   the schema rightly rejected it. The sample now uses the full `modelFixture`; the schema was not
   loosened.
+
+## 20. Last clean-up: no read outside React Query
+
+- **Chosen:** the deprecated `request<T>` is deleted (nothing used it). The two one-off re-reads
+  after a rejected command (a route the server says is not active any more; an aircraft after a
+  409) go through `queryClient.fetchQuery` on the entity's detail key instead of calling the api
+  directly, so every server read in the app is a React Query fetch.
+- **Checked:** `npm ci ; npm test ; npm run build` green (39 files, 319 tests). `npm audit --omit=dev`
+  reports 0 vulnerabilities; the 6 findings of `npm audit` are in dev dependencies (vite, vitest,
+  jsdom chain) and predate this branch.

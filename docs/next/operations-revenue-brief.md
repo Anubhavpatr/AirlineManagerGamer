@@ -3,8 +3,32 @@
 > Status: **brief, not implemented.** This is the starting point for the agents that build phase
 > 7. Read `ARCHITECTURE.md` (sections 3, 5, 6, 7, 12 and 13), ADR 0005 (world: game clock,
 > airports), ADR 0006 (wallet credit/debit), ADR 0008 (network), ADR 0011 (fleet) and ADR 0012
-> (runway category, Home fleet) first. Write ADR 0014 (operations context) as the first commit and
-> record there any decision that differs from this brief.
+> (runway category, Home fleet) and ADR 0014 to 0016 (round 4: hubs, audits, route prices) first.
+> Write **ADR 0017** (operations context) as the first commit and record there any decision that
+> differs from this brief. ADR 0014 to 0016 are taken by round 4.
+
+## Changes since round 4 (read first)
+
+Round 4 (hubs and route buying, `docs/next/hubs-route-buying-brief.md`) changed the ground this
+brief stands on:
+
+- **Routes start at a hub.** Every route opened from round 4 on has a `hubId` (older routes have
+  null). Operations keeps `hubId` on `RouteMarket` (from the additive `hubId` on `RouteOpened`) so
+  results can later be grouped per hub; a null `hubId` is allowed.
+- **The route price carries a discount per hub.** Network charges `grossCost` minus
+  `discountPercent`, and the discount shrinks with every route opened at that hub. This is the
+  purchase price of a route and stays in Network; Operations does not touch it. It is not a fare.
+- **One demand formula, not two.** Network's `DemandEstimator` (used by the paid audit in round 4)
+  is a placeholder. In phase 7 the demand formula moves into Operations (`RouteDemand`, below), and
+  the **audit moves into the operations context** too: `POST /api/network/audits` is replaced by an
+  Operations audit that uses the same formula as settlement. Network keeps serving old audit
+  snapshots read-only until the frontend has switched; the network audit endpoints are removed in
+  a later step (record the deprecation in ADR 0017 and an ADR 0015 amendment).
+- **Audits and simulations cost money.** The reference game charges for audits and price
+  simulations (research can later lower those costs), so ours are **paid** through the wallet saga
+  too: see "Paid audit and simulation" below.
+- **Market size** now comes from World's `annualPassengers` (added in round 4 by World `V3`), so no
+  new stored column is needed.
 
 Phase 6a gave players aircraft that fly a number of weekly rotations on a route, but no flight
 earns anything yet. Phase 7 makes flying pay: passengers want to travel on each route in each
@@ -35,27 +59,29 @@ No fetch failed. The help pages give no demand formula and no refresh rate, so b
   drain. It depends on the two airports' market sizes, the distance and the price. It is derived
   and never ticks.
 - **Fares** per route and class. They start at a **reference fare** (the revenue-maximising price,
-  our version of "ideal") and the player can change them, with a cooldown. A free **simulation**
-  endpoint replaces the paid audit.
+  our version of "ideal") and the player can change them, with a cooldown. A **price simulation**
+  and an **audit** that reveals the ideal price are both **paid** through the wallet (reason
+  `route.simulation`, our fee), as in the reference game; research that lowers the fee is later.
 - **Supply** = seats × weekly rotations of every aircraft assigned to the route (from Fleet).
 - **Oversupply penalty:** passengers are shared across all seats offered, and costs are paid per
   seat flown. An oversupplied route therefore runs half-empty aircraft whose costs exceed their
   revenue. The penalty comes from the formulas and needs no special rule (details below).
 - **Daily settlement:** once per game day, revenue minus running costs for that day is booked and
   the net amount moves money in the wallet in **one** request. This is the Home "daily profit".
-- **Deferred:** cargo, airline stars and service levels, staff and wages, hubs, loans, taxes,
-  alliances, marketing campaigns, paid audits, slot-by-slot timetables (6b), competition between
-  players on the same airport pair, seasonal demand.
+- **Deferred:** cargo, airline stars and service levels, staff and wages, loans, taxes,
+  alliances, marketing campaigns, research that lowers audit and simulation fees, slot-by-slot
+  timetables (6b), competition between players on the same airport pair, seasonal demand.
 
 ## Bounded contexts and ownership
 
 | Concept | Owner | Why |
 |---|---|---|
-| **Market size** of an airport (1..10) | **World**, a new stored reference column | Like the runway, it is a fact about an airport. It cannot be derived from anything World has today. |
+| **Market size** of an airport (1..10) | **World**, derived from `annualPassengers` (round 4) | Like the runway category, it is a pure function of stored airport data, so nothing new is stored. |
 | Route lifecycle (open, close, cost) | **Network** (unchanged) | – |
 | Aircraft, cabin, assignment, rotations | **Fleet** (unchanged, one additive event field set) | – |
 | **Route market** (demand per class, fares, cooldown) | **Operations**, new aggregate `RouteMarket` | Pricing and demand are about selling seats on a route, not about owning the route or the aircraft. If Network owned prices it would need Fleet's supply, and if Fleet owned revenue it would need Network's fares. A third context reads both through events and keeps both of them simple. |
 | **Daily result** (revenue, costs, profit of one game day) | **Operations**, aggregate `DailyResult` | It is the record of money earned, so it must be stored and must be idempotent. |
+| **Demand estimate, ideal-price audit, price simulation** | **Operations** (moved from Network's round 4 `DemandEstimator`) | One demand formula for audits, simulations and settlement. Two formulas would show the player one number and pay another. |
 | Money | **Wallet** | Only through `wallet.CreditRequested` / `wallet.DebitRequested` (ADR 0006). |
 
 We rejected two options. **Network as owner:** Network would depend on Fleet's events, and the
@@ -69,11 +95,12 @@ per class, each way), **Fare**, **Reference fare**, **Offered seats**, **Load fa
 
 ## Upstream changes (all additive, v1 stays)
 
-1. **World:** migration `V3` adds `market_size SMALLINT NOT NULL DEFAULT 5 CHECK (1..10)` and then
-   sets our own value per seeded airport (large hubs 8–10, regional airports 2–4). A value object
-   `MarketSize` goes in `world.domain.model`. `AirportResponse` gains `marketSize` (int). This is an
-   ADR 0005 amendment.
-2. **Network:** `network.RouteOpened` gains `fromMarketSize` and `toMarketSize` (int). Network
+1. **World:** no migration (`V3` is taken by round 4's countries and yearly passengers). A pure
+   rule `MarketSizeRule` in `world.domain.model` derives `MarketSize` 1..10 from `annualPassengers`
+   (thresholds in config, like `TrafficStarsRule`). `AirportResponse` gains `marketSize` (int).
+   This is an ADR 0014 amendment.
+2. **Network:** `network.RouteOpened` gains `fromMarketSize` and `toMarketSize` (int), next to the
+   round 4 `hubId`. Network
    already loads both airports through its world ACL inside the player's request, so it snapshots
    these two values the same way it snapshots coordinates. **Why not let Operations ask World?**
    ADR 0011 found that a Kafka listener or a job has no player token to forward, and settlement
@@ -106,7 +133,7 @@ The section 12 checklist applies.
 
 ### Pure functions (domain services, no state)
 
-All numbers are ours and tunable in ADR 0014. Money is whole CASH (`long`) and never `double`.
+All numbers are ours and tunable in ADR 0017. Money is whole CASH (`long`) and never `double`.
 Use `BigDecimal` or integer arithmetic with explicit rounding (round half down in the player's
 favour for costs, and down for revenue).
 
@@ -147,7 +174,7 @@ favour for costs, and down for revenue).
 
 | Field | Notes |
 |---|---|
-| `routeId`, `playerId` | from `RouteOpened` |
+| `routeId`, `playerId`, `hubId` | from `RouteOpened` (`hubId` null for routes opened before round 4) |
 | `distanceKm`, `fromSize`, `toSize` | snapshot from `RouteOpened` |
 | `fares` | `Fares(economy, business, first)` value object, starting at the reference fares |
 | `faresChangedAt` | game instant; the cooldown is **one game day** (`operations.fare_change_cooldown`) |
@@ -227,8 +254,18 @@ deterministic id. Add the consumer rows for `operations-service` on all four top
   arriving late is ignored, as with `event_at` today), and uses the inbox by `eventId`.
 - **Contract:** additive `"operations": { "gameDay": "2066-09-12", "revenue": 0, "costs": 0,
   "profit": 0, "unpaid": false }` on `GET /api/home/me`, `null` until the first result. Record it as
-  an amendment to section 6 in ADR 0014 (or a home-view ADR).
+  an amendment to section 6 in ADR 0017 (or a home-view ADR).
 - Wallet balances already reach Home through wallet events. Nothing else changes.
+
+## Paid audit and simulation
+
+- Same saga as Network's audits: `PENDING_PAYMENT` → `COMPLETED` or `CANCELLED`, a payment
+  timeout and a late-debit refund (`wallet.CreditRequested`, reason `simulation.refund`).
+  Aggregate `MarketStudy` (kind `AUDIT` or `SIMULATION`).
+- Fee (our default, in config): a simulation costs `5,000`; an audit costs `10,000 × trafficStars`
+  of the destination, as in round 4, so the price does not change for the player when the audit
+  moves. Research that lowers the fee is later.
+- The result is a snapshot computed with the same `RouteDemand` and fare functions as settlement.
 
 ## HTTP API (operations-service)
 
@@ -237,7 +274,8 @@ deterministic id. Add the consumer rows for `operations-service` on all four top
 | `GET` | `/api/operations/routes` | the player's open markets: fares, reference fares, demand at current fares, offered seats and load factor per class, estimated daily profit |
 | `GET` | `/api/operations/routes/{routeId}` | the same for one route, plus each assigned aircraft's share of the estimate |
 | `PUT` | `/api/operations/routes/{routeId}/fares` `{economy, business, first}` | `200` with the new market view. Errors: `operations.fare_out_of_range`, `operations.fare_change_cooldown`, `operations.route_market_not_found` (404), `operations.route_closed` |
-| `POST` | `/api/operations/routes/{routeId}/simulate` `{economy, business, first}` | the market view for those fares, without changing state (free; our replacement for audits) |
+| `POST` | `/api/operations/routes/{routeId}/simulations` `{economy, business, first}` | `202` `{ simulationId, status, cost }`; paid (wallet reason `route.simulation`); then `GET /api/operations/simulations/{id}` gives the market view for those fares. State is not changed |
+| `POST` | `/api/operations/audits` `{from, to}` | `202`; paid (reason `route.simulation`); the result adds the ideal price per class, demand at it and the expected turnover, with the game day it was taken (it ages). Replaces `POST /api/network/audits` |
 | `GET` | `/api/operations/results?days=7` | the last daily results, newest first, with lines per route |
 
 `playerId` comes only from the JWT. Another player's route answers `404`.
@@ -258,8 +296,7 @@ with an "unpaid" warning) next to the currency bar.
 - **Application with fakes:** route opened → market; aircraft assigned and unassigned → segments;
   a day with a reassign mid-day; credit, debit, debit rejected → carried loss; catch-up limit.
 - **Integration:** settlement saga against a fake wallet, replicas from network and fleet events,
-  home-view `home_operations` projection, and the World `V3` migration with the `marketSize`
-  response field.
+  home-view `home_operations` projection, and World's derived `marketSize` response field.
 - **Smoke:** open LHR → CDG, buy a KS-40, assign maximum rotations, wait one game day (24 real
   minutes at speed 60): a `flight.revenue` credit appears and Home shows a positive profit. Assign a
   second and third KS-40 so the route is oversupplied: the estimated daily profit drops and a later
@@ -274,8 +311,8 @@ block.
 
 | Agent | Branch | Owns | Depends on |
 |---|---|---|---|
-| **1: operations-service** | `feat/operations-service` | ADR 0014 and the whole new service: domain formulas, `RouteMarket`, `DailyResult`, replicas, settlement job and wallet saga, API, compose, gateway, CI. Builds its replicas against the frozen event fields, with tests that use hand-written envelopes | frozen contracts only |
-| **2: upstream + home-view** | `feat/operations-upstream` | World `V3` `market_size` + `AirportResponse.marketSize` (ADR 0005 amendment), Network `RouteOpened` market sizes (ADR 0008 amendment), Fleet `AircraftAssigned` supply fields (ADR 0011 amendment), home-view `home_operations` + Home `operations` block | frozen contracts only |
+| **1: operations-service** | `feat/operations-service` | ADR 0017 and the whole new service: domain formulas, `RouteMarket`, `DailyResult`, replicas, settlement job and wallet saga, API, compose, gateway, CI. Builds its replicas against the frozen event fields, with tests that use hand-written envelopes | frozen contracts only |
+| **2: upstream + home-view** | `feat/operations-upstream` | World `MarketSizeRule` + `AirportResponse.marketSize` (ADR 0014 amendment), Network audit endpoints deprecated (ADR 0015 amendment), Network `RouteOpened` market sizes (ADR 0008 amendment), Fleet `AircraftAssigned` supply fields (ADR 0011 amendment), home-view `home_operations` + Home `operations` block | frozen contracts only |
 | **3: frontend** | `feat/operations-ui` | `features/operations` slice, `/operations` route, simulation-driven fare form, results table, Home profit chip | frozen HTTP contract; mock API in Vitest |
 
 Agent 2 touches three services, but only with small additive changes. They can be split into
@@ -286,7 +323,7 @@ contract field by field.
 
 ## Out of scope for phase 7
 
-Cargo, staff and wages, hubs and the Airline aggregate, loans (they would replace `carriedLoss`),
-taxes, alliances, paid audits, marketing campaigns, airline stars and service levels,
+Cargo, staff and wages, the Airline aggregate, loans (they would replace `carriedLoss`),
+taxes, alliances, research that lowers audit and simulation fees, marketing campaigns, airline stars and service levels,
 competition between players, seasonal or event-driven demand, slot-by-slot timetables (6b) and
 leasing rent.

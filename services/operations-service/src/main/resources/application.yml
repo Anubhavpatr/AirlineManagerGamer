@@ -1,0 +1,108 @@
+spring:
+  datasource:
+    hikari:
+      # ADR 0019: every connection gets these limits, so a stuck lock holder or a transaction left
+      # open is cut off instead of piling up waiting connections. A lock timeout surfaces as 503 for
+      # requests and as a retry for Kafka listeners.
+      connection-init-sql: "SELECT set_config('lock_timeout', '5s', false), set_config('statement_timeout', '30s', false), set_config('idle_in_transaction_session_timeout', '30s', false)"
+  application:
+    name: operations-service
+  main:
+    banner-mode: off
+  jmx:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.default_schema: operations
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Own schema per service (ARCHITECTURE.md section 9). The JDBC URL also sets
+    # currentSchema=operations so native queries (inbox, advisory locks, claims) hit this schema.
+    schemas: operations
+    default-schema: operations
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: operations-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 2147483647
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 25000 # below outbox.relay.lease-duration (30s), ADR 0018
+        request.timeout.ms: 10000
+
+server:
+  port: 8088
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
+    issuer: airline-manager-auth
+  # Operations context (ADR 0017, round 7 brief section B). Every number is ours; whole CASH units.
+  operations:
+    demand:
+      # Base weekly demand each way, economy = per-size-product × fromSize × toSize × f(distance).
+      per-size-product: 60
+      business-percent: 12
+      first-percent: 3
+      # f(d) = 1.0 up to flat-until-km, then linear down to floor-factor at floor-at-km, floor beyond.
+      flat-until-km: 1500
+      floor-at-km: 8000
+      floor-factor: 0.6
+    fares:
+      # Reference fare: economy = base + per-km × km (rounded); business and first are multiples of it.
+      base: 40
+      per-km: 0.09
+      business-multiplier: 2.6
+      first-multiplier: 4.5
+    costs:
+      # Per aircraft and game day: flight-hour × cabin units × flight hours + departure-fee per leg;
+      # per route: handling per passenger carried (both legs).
+      flight-hour-per-cabin-unit: 30
+      departure-fee: 250
+      handling-per-passenger: 6
+    # Game time between two fare changes of a route.
+    fare-change-cooldown: P1D
+    # Settlement job: how often it looks for complete game days, and how many days it catches up.
+    settlement-interval: PT30S
+    settlement-catch-up-days: 7
+    studies:
+      simulation-fee: 5000
+      audit-fee-per-star: 10000
+      # A study still waiting for the wallet's answer after this long (real time) is cancelled.
+      payment-timeout: 10m
+    study-timeout-interval: PT15S
+    world-url: ${WORLD_SERVICE_URL:http://localhost:8085}
+    world-timeout: PT5S
+
+outbox:
+  relay:
+    retention: 7d
+    poll-interval: 500ms
+    batch-size: 100
+    send-timeout: 10s
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN

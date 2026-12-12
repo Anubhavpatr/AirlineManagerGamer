@@ -33,6 +33,7 @@ val serviceModules = listOf(
     project(":services:world-service"),
     project(":services:network-service"),
     project(":services:fleet-service"),
+    project(":services:operations-service"),
 )
 
 configure(libraryModules + serviceModules) {

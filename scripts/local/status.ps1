@@ -22,7 +22,8 @@ $targets = @(
     [pscustomobject]@{ Name = 'world-service';     Port = 8085; Log = 'world-service.log' },
     [pscustomobject]@{ Name = 'network-service';   Port = 8086; Log = 'network-service.log' },
     [pscustomobject]@{ Name = 'fleet-service';     Port = 8087; Log = 'fleet-service.log' },
-    [pscustomobject]@{ Name = 'operations-service'; Port = 8088; Log = 'operations-service.log' }
+    [pscustomobject]@{ Name = 'operations-service'; Port = 8088; Log = 'operations-service.log' },
+    [pscustomobject]@{ Name = 'banking-service';   Port = 8091; Log = 'banking-service.log' }
 )
 
 function Test-TcpPort([int] $Port, [int] $TimeoutMs = 1000) {

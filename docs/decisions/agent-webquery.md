@@ -244,3 +244,16 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
 - **`invalidate()` is `resetQueries`** on both quote prefixes, not `invalidateQueries`: a price
   that moved (after a hub purchase or a route turning ACTIVE) shows "loading" again rather than
   the old number while it re-reads, as the old hook did.
+
+## 18. Airport browser and search
+
+- **Chosen:** `useAirportBrowser` keeps its shape: one `useQuery` per step (`worldKeys.continents()`,
+  `.countries(c)`, `.airports(country)`), the deeper two `enabled` only on their step,
+  `staleTime` Infinity (reference data). The old per-page `Map` caches are gone: the cache is now
+  app-wide, so the hub page and the route flow share it. `retry()` refetches only the queries in
+  error, as before (a loaded step is not reloaded).
+- **`useAirportSearch`** (only the retired free-text form uses it, but it still reads server state):
+  the text is debounced into state, then `useQuery(worldKeys.search(text))`, enabled only while
+  the debounced text equals the current text; an answer to an older text is cached but never
+  shown, and while typing the last shown results stay (as before).
+- **New test** `useAirportBrowser.test.ts` (cache across steps, retry only what failed).

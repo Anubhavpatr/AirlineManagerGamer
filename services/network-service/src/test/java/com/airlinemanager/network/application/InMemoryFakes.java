@@ -152,7 +152,8 @@ public final class InMemoryFakes {
             return Route.restore(r.id(), r.playerId(), r.hubId().orElse(null), r.origin(), r.destination(),
                     r.distanceKm(), r.openingCost(), r.grossCost(), r.discountPercent(), r.debitRequestId(), r.status(),
                     r.cancelReason().orElse(null), r.refundRequestId().orElse(null), r.requestedAt(),
-                    r.openedAt().orElse(null), r.cancelledAt().orElse(null), r.closedAt().orElse(null));
+                    r.openedAt().orElse(null), r.cancelledAt().orElse(null), r.closedAt().orElse(null),
+                    r.marketSizes());
         }
     }
 

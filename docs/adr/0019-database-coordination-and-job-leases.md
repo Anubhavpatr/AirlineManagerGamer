@@ -132,7 +132,7 @@ a unique index with `ON CONFLICT` where that is enough); queue/claim → `SKIP L
 | wallet | `WalletPersistenceAdapter.lockForOpening` | one wallet per player | advisory xact lock `wallet.open`; PK backstop | first insert |
 | wallet | `WalletSpringDataRepository.findByIdForUpdate` | balance under concurrent debit/credit; request-log replay | `PESSIMISTIC_WRITE`, before the request-log lookup | existing row |
 | world | `GameWorldPersistenceAdapter.lockForStart` | the game world starts once | advisory xact lock `world.start` | first insert |
-| home-view | `Home{Dashboard,Route,Hub,Fleet}PersistenceAdapter.lockForProjection`, `GameClockPersistenceAdapter.lockForProjection` | projection rows (may not exist yet) | advisory xact lock per player / route / hub / `main` (`home.*`) | the row may be absent; one key covers both cases |
+| home-view | `Home{Dashboard,Route,Hub,Fleet,Operations}PersistenceAdapter.lockForProjection`, `GameClockPersistenceAdapter.lockForProjection` | projection rows (may not exist yet) | advisory xact lock per player / route / hub / `main` (`home.*`) | the row may be absent; one key covers both cases |
 | fleet | `GameClockPersistenceAdapter.lockForProjection` | fleet's game clock cache | advisory xact lock `fleet.game_clock:main` | as above |
 | fleet | `AircraftPersistenceAdapter.lockRegistrations` | registration unique per player | advisory xact lock `fleet.registration`; unique index backstop | first insert |
 | fleet | `AircraftSpringDataRepository.findByIdForUpdate` (`findByRequestIdForUpdate`) | every aircraft change | `PESSIMISTIC_WRITE`; `ux_money_request_pending` backstop | existing row |

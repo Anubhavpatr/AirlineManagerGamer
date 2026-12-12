@@ -37,6 +37,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -114,6 +115,31 @@ class AuditControllerTest {
         mvc.perform(get("/api/network/audits").with(player()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    /** ADR 0015 amendment / ADR 0023: deprecated in favour of /api/operations/audits, still working. */
+    @Test
+    void everyAnswerIsMarkedDeprecatedAndStillWorks() throws Exception {
+        given(requestAudit.request(any())).willReturn(PENDING);
+        given(getAudits.listAudits(PLAYER_ID, null, null)).willReturn(List.of(PENDING));
+        given(getAudits.getAudit(PLAYER_ID, AUDIT_ID)).willReturn(PENDING);
+        String link = "</api/operations/audits>; rel=\"successor-version\"";
+
+        mvc.perform(post("/api/network/audits").with(player()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"from\":\"DXB\",\"to\":\"LHR\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string("Deprecation", "true"))
+                .andExpect(header().string("Link", link));
+        mvc.perform(get("/api/network/audits").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Deprecation", "true"))
+                .andExpect(header().string("Link", link));
+        mvc.perform(get("/api/network/audits/" + AUDIT_ID).with(player()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Deprecation", "true"));
+        mvc.perform(get("/api/network/audits/nope").with(player()))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Deprecation", "true"));
     }
 
     @Test

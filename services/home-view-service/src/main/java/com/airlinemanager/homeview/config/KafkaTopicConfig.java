@@ -2,6 +2,7 @@ package com.airlinemanager.homeview.config;
 
 import com.airlinemanager.homeview.adapter.in.messaging.FleetEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.NetworkEvents;
+import com.airlinemanager.homeview.adapter.in.messaging.OperationsEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.SourceEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.WorldEvents;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -51,6 +52,12 @@ class KafkaTopicConfig {
     @Bean
     NewTopic hubEventsDeadLetterTopic() {
         return dlt(NetworkEvents.HUB_TOPIC);
+    }
+
+    /** ADR 0023. The source topic itself is declared by operations-service, its producer. */
+    @Bean
+    NewTopic operationsResultEventsDeadLetterTopic() {
+        return dlt(OperationsEvents.RESULT_TOPIC);
     }
 
     private NewTopic dlt(String source) {

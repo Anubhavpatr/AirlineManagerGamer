@@ -1,13 +1,15 @@
 package com.airlinemanager.homeview.config;
 
 import com.airlinemanager.homeview.application.port.in.GetGameTimeQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeHubsQuery;
-import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeOperationsQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.application.port.in.ProjectFleetUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectGameWorldUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectHubUseCase;
+import com.airlinemanager.homeview.application.port.in.ProjectOperationsUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectPlayerUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectRouteUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectWalletUseCase;
@@ -15,16 +17,19 @@ import com.airlinemanager.homeview.application.port.out.GameClockRepository;
 import com.airlinemanager.homeview.application.port.out.HomeDashboardRepository;
 import com.airlinemanager.homeview.application.port.out.HomeFleetRepository;
 import com.airlinemanager.homeview.application.port.out.HomeHubRepository;
+import com.airlinemanager.homeview.application.port.out.HomeOperationsRepository;
 import com.airlinemanager.homeview.application.port.out.HomeRouteRepository;
 import com.airlinemanager.homeview.application.port.out.ProcessedEvents;
 import com.airlinemanager.homeview.application.service.GetGameTimeService;
 import com.airlinemanager.homeview.application.service.GetHomeDashboardService;
 import com.airlinemanager.homeview.application.service.GetHomeFleetService;
 import com.airlinemanager.homeview.application.service.GetHomeHubsService;
+import com.airlinemanager.homeview.application.service.GetHomeOperationsService;
 import com.airlinemanager.homeview.application.service.GetHomeRoutesService;
 import com.airlinemanager.homeview.application.service.ProjectFleetService;
 import com.airlinemanager.homeview.application.service.ProjectGameWorldService;
 import com.airlinemanager.homeview.application.service.ProjectHubService;
+import com.airlinemanager.homeview.application.service.ProjectOperationsService;
 import com.airlinemanager.homeview.application.service.ProjectPlayerService;
 import com.airlinemanager.homeview.application.service.ProjectRouteService;
 import com.airlinemanager.homeview.application.service.ProjectWalletService;
@@ -97,5 +102,16 @@ class UseCaseConfig {
     @Bean
     GetHomeHubsQuery getHomeHubsQuery(HomeHubRepository hubs) {
         return new GetHomeHubsService(hubs);
+    }
+
+    @Bean
+    ProjectOperationsUseCase projectOperationsUseCase(HomeOperationsRepository operations,
+                                                      ProcessedEvents processedEvents) {
+        return new ProjectOperationsService(operations, processedEvents);
+    }
+
+    @Bean
+    GetHomeOperationsQuery getHomeOperationsQuery(HomeOperationsRepository operations) {
+        return new GetHomeOperationsService(operations);
     }
 }

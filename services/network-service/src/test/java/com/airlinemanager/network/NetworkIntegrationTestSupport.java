@@ -309,6 +309,14 @@ abstract class NetworkIntegrationTestSupport {
     // --- fakes -------------------------------------------------------------------------------------
 
     /** A world-service AirportResponse with the round 4 market fields. */
+    /** An airport as world-service answers since round 7, with {@code marketSize} (ADR 0023). */
+    static String airport(String iata, String name, String country, double lat, double lon, int runwayCategory,
+                          long passengers, int stars, long tax, int marketSize) {
+        String json = airport(iata, name, country, lat, lon, runwayCategory, passengers, stars, tax);
+        return json.substring(0, json.length() - 1) + ",\"marketSize\":" + marketSize + "}";
+    }
+
+    /** An airport as world-service answered before round 7: no {@code marketSize}. */
     static String airport(String iata, String name, String country, double lat, double lon, int runwayCategory,
                           long passengers, int stars, long tax) {
         return """
@@ -318,14 +326,20 @@ abstract class NetworkIntegrationTestSupport {
                 passengers, stars, tax);
     }
 
-    /** world-service: five airports (SHJ is 17 km from DXB); requires a bearer token like the real one. */
+    /**
+     * world-service: seven airports (SHJ is 17 km from DXB; NRT and ICN without a market size, as before
+     * round 7); requires a bearer token like the real one.
+     */
     static HttpServer startWorld() {
         Map<String, String> airports = Map.of(
-                "DXB", airport("DXB", "Dubai", "AE", 25.2528, 55.3644, 10, 87_000_000, 5, 4_850),
-                "LHR", airport("LHR", "Heathrow", "GB", 51.47, -0.4543, 10, 80_000_000, 5, 4_500),
-                "JFK", airport("JFK", "JFK", "US", 40.6413, -73.7781, 9, 62_000_000, 5, 3_600),
-                "CDG", airport("CDG", "Paris", "FR", 49.0097, 2.5479, 10, 67_000_000, 5, 3_850),
-                "SHJ", airport("SHJ", "Sharjah", "AE", 25.3286, 55.5172, 8, 15_000_000, 3, 1_250));
+                "DXB", airport("DXB", "Dubai", "AE", 25.2528, 55.3644, 10, 87_000_000, 5, 4_850, 10),
+                "LHR", airport("LHR", "Heathrow", "GB", 51.47, -0.4543, 10, 80_000_000, 5, 4_500, 10),
+                "JFK", airport("JFK", "JFK", "US", 40.6413, -73.7781, 9, 62_000_000, 5, 3_600, 10),
+                "CDG", airport("CDG", "Paris", "FR", 49.0097, 2.5479, 10, 67_000_000, 5, 3_850, 10),
+                "SHJ", airport("SHJ", "Sharjah", "AE", 25.3286, 55.5172, 8, 15_000_000, 3, 1_250, 6),
+                // As an older World answers them: no marketSize (ADR 0023, optional in the ACL).
+                "NRT", airport("NRT", "Narita", "JP", 35.772, 140.3929, 10, 33_000_000, 4, 2_150),
+                "ICN", airport("ICN", "Incheon", "KR", 37.4602, 126.4407, 10, 56_000_000, 4, 3_300));
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             server.createContext("/api/world/airports/", exchange -> {

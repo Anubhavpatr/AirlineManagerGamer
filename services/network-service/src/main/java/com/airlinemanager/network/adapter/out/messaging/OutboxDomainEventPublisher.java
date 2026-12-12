@@ -15,6 +15,7 @@ import com.airlinemanager.network.domain.event.RouteOpeningRequested;
 import com.airlinemanager.network.domain.event.RoutePaymentRequested;
 import com.airlinemanager.network.domain.event.RouteRefundRequested;
 import com.airlinemanager.network.domain.model.HubId;
+import com.airlinemanager.network.domain.model.MarketSize;
 import com.airlinemanager.network.domain.model.Money;
 import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.outbox.OutboxMessage;
@@ -73,7 +74,9 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
                             e.origin().iata().code(), e.destination().iata().code(),
                             e.origin().location().latitude(), e.origin().location().longitude(),
                             e.destination().location().latitude(), e.destination().location().longitude(),
-                            e.distanceKm(), text(e.hubId())));
+                            e.distanceKm(), text(e.hubId()),
+                            e.marketSizes().fromSize().map(MarketSize::value).orElse(null),
+                            e.marketSizes().toSize().map(MarketSize::value).orElse(null)));
             case RouteOpeningCancelled e -> routeEvent(e, e.playerId(), ROUTE_OPENING_CANCELLED,
                     new RouteOpeningCancelledPayloadV1(e.routeId().toString(), e.playerId().toString(),
                             e.reason().code()));

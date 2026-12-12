@@ -8,6 +8,7 @@ import com.airlinemanager.fleet.application.port.in.GetModelsQuery;
 import com.airlinemanager.fleet.application.port.in.GetSaleQuoteQuery;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.RequestCheckUseCase;
+import com.airlinemanager.fleet.application.port.in.ScheduleAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.SaleQuoteView;
 import com.airlinemanager.fleet.application.port.in.SaleView;
 import com.airlinemanager.fleet.application.port.in.SellAircraftCommand;
@@ -71,6 +72,8 @@ class AircraftSaleControllerTest {
     @MockBean AssignAircraftUseCase assign;
     @MockBean UnassignAircraftUseCase unassign;
     @MockBean RequestCheckUseCase checks;
+    /** FleetController's week endpoint (round 6, ADR 0021): not used here, but the controller needs it. */
+    @MockBean ScheduleAircraftUseCase schedule;
 
     static RequestPostProcessor player() {
         return jwt().jwt(j -> j.subject(PLAYER));

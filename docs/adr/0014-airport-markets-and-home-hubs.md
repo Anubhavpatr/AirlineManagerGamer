@@ -139,3 +139,10 @@ Clients ignore unknown fields, so this is not a new version.
   are the same today; the integrator should compare them field by field when merging.
 - If `network.HubOpened` changes shape it needs a new `eventVersion` (section 7); this consumer sends
   unknown versions to its DLT.
+
+## Amendment (round 7, [ADR 0023](0023-operations-upstream-and-home.md))
+
+- World derives a fourth market figure: `marketSize` 1..10 by `MarketSizeRule` (nine thresholds in
+  `app.world.market.market-size-from`; defaults 1 M, 2.5 M, 5 M, 8 M, 14 M, 20 M, 29 M, 41 M, 57 M
+  yearly passengers). `AirportResponse` gains `marketSize` (additive). Never stored, no migration.
+  Operations sizes route demand with it.

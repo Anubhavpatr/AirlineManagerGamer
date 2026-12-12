@@ -6,6 +6,7 @@ import com.airlinemanager.network.domain.model.AirportProfile;
 import com.airlinemanager.network.domain.model.AirportRef;
 import com.airlinemanager.network.domain.model.Coordinates;
 import com.airlinemanager.network.domain.model.Iata;
+import com.airlinemanager.network.domain.model.MarketSize;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +50,7 @@ class WorldAirportCatalogueTest {
                         {"iata":"DXB","name":"Dubai International Airport","city":"Dubai","countryCode":"AE",
                          "countryName":"United Arab Emirates","continent":"AS",
                          "latitude":25.2528,"longitude":55.3644,"runwayMeters":4447,"runwayCategory":10,
-                         "annualPassengers":87000000,"trafficStars":5,"taxPerFlight":4850,"somethingNew":true}"""; }
+                         "annualPassengers":87000000,"trafficStars":5,"taxPerFlight":4850,"marketSize":10,"somethingNew":true}"""; }
                 case "OLD" -> { status = 200; body = """
                         {"iata":"OLD","name":"Before round 4","city":"Somewhere","countryCode":"AE",
                          "latitude":25.0,"longitude":55.0,"runwayMeters":3000,"runwayCategory":8}"""; }
@@ -61,6 +62,10 @@ class WorldAirportCatalogueTest {
                         {"iata":"STR","name":"Too many stars","city":"Somewhere","countryCode":"AE",
                          "latitude":25.0,"longitude":55.0,"runwayCategory":4,
                          "annualPassengers":1,"trafficStars":6,"taxPerFlight":500}"""; }
+                case "SIZ" -> { status = 200; body = """
+                        {"iata":"SIZ","name":"Size out of range","city":"Somewhere","countryCode":"AE",
+                         "latitude":25.0,"longitude":55.0,"runwayCategory":4,
+                         "annualPassengers":1,"trafficStars":1,"taxPerFlight":500,"marketSize":11}"""; }
                 case "BAD" -> { status = 200; body = "{\"iata\":\"BAD\",\"latitude\":123,\"longitude\":0}"; }
                 case "OOP" -> { status = 500; body = "{}"; }
                 default -> { status = 404; body = "{\"code\":\"world.airport_not_found\"}"; }
@@ -92,7 +97,7 @@ class WorldAirportCatalogueTest {
         assertThat(dxb).contains(new AirportProfile(
                 new AirportMarket(new AirportRef(new Iata("DXB"), new Coordinates(25.2528, 55.3644)), 10, 87_000_000,
                         5, 4_850),
-                "Dubai International Airport", "Dubai", "AE", "United Arab Emirates", "AS"));
+                "Dubai International Airport", "Dubai", "AE", "United Arab Emirates", "AS", new MarketSize(10)));
         assertThat(requests).containsExactly("/api/world/airports/DXB Bearer caller-token");
     }
 
@@ -103,6 +108,14 @@ class WorldAirportCatalogueTest {
         assertThat(min.countryName()).isNull();
         assertThat(min.continent()).isNull();
         assertThat(min.market().annualPassengers()).isZero();
+    }
+
+    /** ADR 0023: an older World sends no market size; the route still opens, with an unknown size. */
+    @Test
+    void marketSizeIsOptionalButMustBeOneToTenWhenSent() {
+        assertThat(catalogue.findByIata(new Iata("MIN")).orElseThrow().marketSize()).isNull();
+        assertThat(catalogue.findByIata(new Iata("DXB")).orElseThrow().marketSize()).isEqualTo(new MarketSize(10));
+        assertThatThrownBy(() -> catalogue.findByIata(new Iata("SIZ"))).isInstanceOf(AirportsUnavailableException.class);
     }
 
     @Test
@@ -145,7 +158,7 @@ class WorldAirportCatalogueTest {
     @Test
     void anAirportWithAnotherCodeIsRejected() {
         assertThatThrownBy(() -> WorldAirportCatalogue.toAirportProfile(new Iata("LHR"),
-                new WorldAirportV1("DXB", "Dubai", "Dubai", "AE", null, null, 25.0, 55.0, 10, 1L, 1, 500L)))
+                new WorldAirportV1("DXB", "Dubai", "Dubai", "AE", null, null, 25.0, 55.0, 10, 1L, 1, 500L, null)))
                 .isInstanceOf(AirportsUnavailableException.class);
     }
 

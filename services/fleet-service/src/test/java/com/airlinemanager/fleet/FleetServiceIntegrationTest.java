@@ -297,6 +297,14 @@ class FleetServiceIntegrationTest {
                 "fleet.AircraftOrdered", "fleet.AircraftDeliveryScheduled", "fleet.AircraftDelivered",
                 "fleet.AircraftAssigned", "fleet.MaintenanceCheckCompleted", "fleet.AircraftUnassigned");
         assertThat(events.get(3).at("/payload/weeklyRotations").asInt()).isEqualTo(49);
+        // ADR 0023, additive in v1: cabin, cruise speed, round trip and distance for Operations.
+        JsonNode assignedPayload = events.get(3).get("payload");
+        assertThat(assignedPayload.get("economy").asInt()).isEqualTo(30);
+        assertThat(assignedPayload.get("business").asInt()).isEqualTo(6);
+        assertThat(assignedPayload.get("first").asInt()).isZero();
+        assertThat(assignedPayload.get("cruiseKmh").asInt()).isEqualTo(520);
+        assertThat(assignedPayload.get("roundTripMinutes").asLong()).isEqualTo(200);
+        assertThat(assignedPayload.get("distanceKm").asLong()).isEqualTo(344);
         assertThat(events.get(4).at("/payload/check").asText()).isEqualTo("A");
         assertThat(events.get(5).at("/payload/reason").asText()).isEqualTo("route_closed");
         assertThat(events.get(5).at("/payload/routeId").asText()).isEqualTo(route);

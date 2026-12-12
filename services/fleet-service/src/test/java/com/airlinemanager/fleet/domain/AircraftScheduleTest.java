@@ -55,6 +55,11 @@ class AircraftScheduleTest {
             assertThat(e.routeId()).isEqualTo(route.id());
             assertThat(e.weeklyRotations()).isEqualTo(3);
             assertThat(e.departures()).containsExactly(0, 1440, 9000);
+            // ADR 0023: everything Operations needs to fly it.
+            assertThat(e.cabin()).isEqualTo(aircraft.cabin());
+            assertThat(e.cruiseKmh()).isEqualTo(SMALL.cruiseKmh());
+            assertThat(e.roundTripMinutes()).isEqualTo(RT);
+            assertThat(e.distanceKm()).isEqualTo(350);
         });
     }
 
@@ -91,6 +96,11 @@ class AircraftScheduleTest {
         AircraftAssigned assigned = (AircraftAssigned) events.get(1);
         assertThat(assigned.weeklyRotations()).isEqualTo(2);
         assertThat(assigned.departures()).containsExactly(60, 1500);
+        // The re-published Assigned carries the full round 7 fields again (ADR 0023).
+        assertThat(assigned.cabin()).isEqualTo(aircraft.cabin());
+        assertThat(assigned.cruiseKmh()).isEqualTo(SMALL.cruiseKmh());
+        assertThat(assigned.roundTripMinutes()).isEqualTo(RT);
+        assertThat(assigned.distanceKm()).isEqualTo(350);
         assertThat(assigned.occurredAt().truncatedTo(ChronoUnit.MICROS))
                 .isAfter(events.get(0).occurredAt().truncatedTo(ChronoUnit.MICROS));
 

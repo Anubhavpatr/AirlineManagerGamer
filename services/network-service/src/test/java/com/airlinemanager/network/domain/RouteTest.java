@@ -22,7 +22,9 @@ import com.airlinemanager.network.domain.model.PaymentOutcome;
 import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.RequestId;
 import com.airlinemanager.network.domain.model.Route;
+import com.airlinemanager.network.domain.model.MarketSize;
 import com.airlinemanager.network.domain.model.RouteId;
+import com.airlinemanager.network.domain.model.RouteMarketSizes;
 import com.airlinemanager.network.domain.model.RouteStatus;
 import org.junit.jupiter.api.Test;
 
@@ -31,12 +33,15 @@ import java.time.Instant;
 import java.util.List;
 
 import static com.airlinemanager.network.domain.Fixtures.DXB;
+import static com.airlinemanager.network.domain.Fixtures.DXB_PROFILE;
 import static com.airlinemanager.network.domain.Fixtures.LHR;
+import static com.airlinemanager.network.domain.Fixtures.LHR_PROFILE;
 import static com.airlinemanager.network.domain.Fixtures.ROUTE_PRICING;
 import static com.airlinemanager.network.domain.Fixtures.SHJ;
 import static com.airlinemanager.network.domain.Fixtures.T0;
 import static com.airlinemanager.network.domain.Fixtures.pendingRoute;
 import static com.airlinemanager.network.domain.Fixtures.player;
+import static com.airlinemanager.network.domain.Fixtures.withSize;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -56,7 +61,7 @@ class RouteTest {
         RouteId id = RouteId.newId();
         HubId hub = HubId.newId();
 
-        Route route = Route.request(id, player, hub, DXB, LHR, ROUTE_PRICING, 0, debit, T0);
+        Route route = Route.request(id, player, hub, DXB, LHR, ROUTE_PRICING, 0, debit, T0, null);
 
         assertThat(route.status()).isEqualTo(RouteStatus.PENDING_PAYMENT);
         long km = DXB.location().distanceKmTo(LHR.location());
@@ -96,14 +101,14 @@ class RouteTest {
         AirportRef otherDxb = new AirportRef(new Iata("DXB"), new Coordinates(25, 55));
 
         assertThatThrownBy(() -> Route.request(RouteId.newId(), player, HubId.newId(), DXB, otherDxb, ROUTE_PRICING,
-                0, debit, T0))
+                0, debit, T0, null))
                 .isInstanceOf(SameAirportException.class)
                 .hasFieldOrPropertyWithValue("code", "network.same_airport");
     }
 
     @Test
     void theDiscountShrinksWithTheRoutesOpenedAtTheHub() {
-        Route third = Route.request(RouteId.newId(), player, HubId.newId(), DXB, LHR, ROUTE_PRICING, 2, debit, T0);
+        Route third = Route.request(RouteId.newId(), player, HubId.newId(), DXB, LHR, ROUTE_PRICING, 2, debit, T0, null);
 
         assertThat(third.discountPercent()).isEqualTo(51);
         assertThat(third.openingCost().amount()).isEqualTo(599_700 - 599_700 * 51 / 100);
@@ -111,10 +116,10 @@ class RouteTest {
 
     @Test
     void aRouteNeedsAHubAndTheMinimumDistance() {
-        assertThatThrownBy(() -> Route.request(RouteId.newId(), player, null, DXB, LHR, ROUTE_PRICING, 0, debit, T0))
+        assertThatThrownBy(() -> Route.request(RouteId.newId(), player, null, DXB, LHR, ROUTE_PRICING, 0, debit, T0, null))
                 .isInstanceOf(InvariantViolationException.class);
         assertThatThrownBy(() -> Route.request(RouteId.newId(), player, HubId.newId(), DXB, SHJ, ROUTE_PRICING, 0,
-                debit, T0))
+                debit, T0, null))
                 .isInstanceOf(TooCloseException.class)
                 .hasFieldOrPropertyWithValue("code", "network.too_close");
     }
@@ -122,7 +127,7 @@ class RouteTest {
     @Test
     void openedCarriesTheHub() {
         HubId hub = HubId.newId();
-        Route route = Route.request(RouteId.newId(), player, hub, DXB, LHR, ROUTE_PRICING, 0, debit, T0);
+        Route route = Route.request(RouteId.newId(), player, hub, DXB, LHR, ROUTE_PRICING, 0, debit, T0, null);
         route.pullDomainEvents();
 
         route.confirmPayment(debit, later);
@@ -316,25 +321,71 @@ class RouteTest {
         assertThatThrownBy(() -> closed.close(later)).isInstanceOf(RouteNotActiveException.class);
     }
 
+    @Test
+    void openedCarriesTheMarketSizesStoredAtTheRequest() {
+        RouteMarketSizes sizes = new RouteMarketSizes(new MarketSize(10), new MarketSize(7));
+        Route route = Route.request(RouteId.newId(), player, HubId.newId(), DXB, LHR, ROUTE_PRICING, 0, debit, T0,
+                sizes);
+        route.pullDomainEvents();
+        assertThat(route.marketSizes()).isEqualTo(sizes);
+
+        route.confirmPayment(debit, later);
+
+        RouteOpened opened = (RouteOpened) route.pullDomainEvents().get(0);
+        assertThat(opened.marketSizes().fromSize()).contains(new MarketSize(10));
+        assertThat(opened.marketSizes().toSize()).contains(new MarketSize(7));
+    }
+
+    @Test
+    void aRouteWithoutSizesOpensWithUnknownSizes() {
+        // Requested before round 7 (restored) or against a World that sent no size.
+        Route old = Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(597_900),
+                Money.cash(597_900), 0, debit, RouteStatus.PENDING_PAYMENT, null, null, T0, null, null, null, null);
+        assertThat(old.marketSizes()).isEqualTo(RouteMarketSizes.UNKNOWN);
+
+        old.confirmPayment(debit, later);
+
+        RouteOpened opened = (RouteOpened) old.pullDomainEvents().get(0);
+        assertThat(opened.marketSizes().fromSize()).isEmpty();
+        assertThat(opened.marketSizes().toSize()).isEmpty();
+        Route half = Route.request(RouteId.newId(), player, HubId.newId(), DXB, LHR, ROUTE_PRICING, 0, debit, T0,
+                new RouteMarketSizes(null, new MarketSize(3)));
+        assertThat(half.marketSizes().fromSize()).isEmpty();
+        assertThat(half.marketSizes().toSize()).contains(new MarketSize(3));
+    }
+
+    @Test
+    void marketSizesAreOneToTen() {
+        assertThat(MarketSize.ofNullable(null)).isNull();
+        assertThat(MarketSize.ofNullable(1)).isEqualTo(new MarketSize(1));
+        assertThat(new MarketSize(10).value()).isEqualTo(10);
+        assertThatThrownBy(() -> new MarketSize(0)).isInstanceOf(InvariantViolationException.class)
+                .hasFieldOrPropertyWithValue("code", "network.invalid_market_size");
+        assertThatThrownBy(() -> new MarketSize(11)).isInstanceOf(InvariantViolationException.class);
+        assertThat(RouteMarketSizes.of(withSize(DXB_PROFILE, 10), LHR_PROFILE))
+                .isEqualTo(new RouteMarketSizes(new MarketSize(10), null));
+        assertThat(RouteMarketSizes.of(null, null)).isEqualTo(RouteMarketSizes.UNKNOWN);
+    }
+
     // --- restore -------------------------------------------------------------------------------
 
     @Test
     void restoreRecordsNoEventsAndChecksConsistency() {
         // A route from before hubs: no hub, gross = cost, no discount.
         Route route = Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(597_900),
-                Money.cash(597_900), 0, debit, RouteStatus.ACTIVE, null, null, T0, later, null, null);
+                Money.cash(597_900), 0, debit, RouteStatus.ACTIVE, null, null, T0, later, null, null, null);
         assertThat(route.pullDomainEvents()).isEmpty();
         assertThat(route.status()).isEqualTo(RouteStatus.ACTIVE);
         assertThat(route.hubId()).isEmpty();
 
         assertThatThrownBy(() -> Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(1),
-                Money.cash(1), 0, debit, RouteStatus.CANCELLED, null, null, T0, null, later, null))
+                Money.cash(1), 0, debit, RouteStatus.CANCELLED, null, null, T0, null, later, null, null))
                 .isInstanceOf(InvariantViolationException.class);
         assertThatThrownBy(() -> Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(1),
-                Money.cash(1), 0, debit, RouteStatus.ACTIVE, null, RequestId.newId(), T0, later, null, null))
+                Money.cash(1), 0, debit, RouteStatus.ACTIVE, null, RequestId.newId(), T0, later, null, null, null))
                 .isInstanceOf(InvariantViolationException.class);
         assertThatThrownBy(() -> Route.restore(RouteId.newId(), player, null, DXB, LHR, 5_479, Money.cash(2),
-                Money.cash(1), 0, debit, RouteStatus.ACTIVE, null, null, T0, later, null, null))
+                Money.cash(1), 0, debit, RouteStatus.ACTIVE, null, null, T0, later, null, null, null))
                 .isInstanceOf(InvariantViolationException.class); // cost above gross
     }
 

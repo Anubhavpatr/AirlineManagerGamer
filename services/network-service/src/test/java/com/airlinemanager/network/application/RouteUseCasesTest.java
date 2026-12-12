@@ -42,6 +42,8 @@ import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.RequestId;
 import com.airlinemanager.network.domain.model.Route;
 import com.airlinemanager.network.domain.model.RouteId;
+import com.airlinemanager.network.domain.model.MarketSize;
+import com.airlinemanager.network.domain.model.RouteMarketSizes;
 import com.airlinemanager.network.domain.model.RouteStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +57,7 @@ import static com.airlinemanager.network.domain.Fixtures.JFK_PROFILE;
 import static com.airlinemanager.network.domain.Fixtures.LHR_PROFILE;
 import static com.airlinemanager.network.domain.Fixtures.ROUTE_PRICING;
 import static com.airlinemanager.network.domain.Fixtures.T0;
+import static com.airlinemanager.network.domain.Fixtures.withSize;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -141,6 +144,36 @@ class RouteUseCasesTest {
         assertThat(requested.requestId()).isEqualTo(payment.requestId()).isEqualTo(debitRequestOf(view));
         assertThat(payment.amount().amount()).isEqualTo(view.cost());
         assertThat(payment.playerId()).isEqualTo(player);
+    }
+
+    /** ADR 0023: both airports' sizes are looked up before the transaction, stored, and published on opening. */
+    @Test
+    void theMarketSizesFromWorldAreStoredAndPublishedWhenTheRouteOpens() {
+        airports.with(withSize(DXB_PROFILE, 10), withSize(LHR_PROFILE, 9));
+
+        RouteView view = open("DXB", "LHR");
+
+        assertThat(airports.lookups).containsExactly(new Iata("LHR"), new Iata("DXB"));
+        assertThat(routes.get(view.routeId()).marketSizes())
+                .isEqualTo(new RouteMarketSizes(new MarketSize(10), new MarketSize(9)));
+        debited(view);
+        RouteOpened opened = events.ofType(RouteOpened.class).get(0);
+        assertThat(opened.marketSizes().fromSize()).contains(new MarketSize(10));
+        assertThat(opened.marketSizes().toSize()).contains(new MarketSize(9));
+    }
+
+    @Test
+    void aWorldWithoutSizesOrAnOriginItNoLongerKnowsGivesUnknownSizes() {
+        // DXB_PROFILE / LHR_PROFILE carry no size, as from a World before round 7.
+        RouteView view = open("DXB", "LHR");
+        debited(view);
+        assertThat(events.ofType(RouteOpened.class).get(0).marketSizes()).isEqualTo(RouteMarketSizes.UNKNOWN);
+
+        airports.airports.remove(new Iata("DXB"));
+        airports.with(withSize(JFK_PROFILE, 10));
+        RouteView toJfk = open("DXB", "JFK");
+        assertThat(routes.get(toJfk.routeId()).marketSizes())
+                .isEqualTo(new RouteMarketSizes(null, new MarketSize(10)));
     }
 
     @Test

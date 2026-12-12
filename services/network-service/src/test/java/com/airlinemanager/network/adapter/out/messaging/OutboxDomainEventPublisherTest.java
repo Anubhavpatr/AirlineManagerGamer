@@ -16,10 +16,12 @@ import com.airlinemanager.network.domain.event.RouteRefundRequested;
 import com.airlinemanager.network.domain.model.AuditId;
 import com.airlinemanager.network.domain.model.CancelReason;
 import com.airlinemanager.network.domain.model.HubId;
+import com.airlinemanager.network.domain.model.MarketSize;
 import com.airlinemanager.network.domain.model.Money;
 import com.airlinemanager.network.domain.model.PlayerId;
 import com.airlinemanager.network.domain.model.RequestId;
 import com.airlinemanager.network.domain.model.RouteId;
+import com.airlinemanager.network.domain.model.RouteMarketSizes;
 import com.airlinemanager.outbox.OutboxMessage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -84,12 +86,15 @@ class OutboxDomainEventPublisherTest {
 
     @Test
     void routeOpened() {
-        OutboxMessage m = map(new RouteOpened(eventId, at, routeId, playerId, hubId, DXB, LHR, 5_479));
+        OutboxMessage m = map(new RouteOpened(eventId, at, routeId, playerId, hubId, DXB, LHR, 5_479,
+                new RouteMarketSizes(new MarketSize(10), new MarketSize(9))));
 
         assertRouteEvent(m, "network.RouteOpened");
         JsonNode p = payload(m);
-        assertThat(p.size()).isEqualTo(10);
+        assertThat(p.size()).isEqualTo(12);
         assertThat(p.get("hubId").asText()).isEqualTo(hubId.toString());
+        assertThat(p.get("fromMarketSize").asInt()).isEqualTo(10); // ADR 0023, additive
+        assertThat(p.get("toMarketSize").asInt()).isEqualTo(9);
         assertThat(p.get("from").asText()).isEqualTo("DXB");
         assertThat(p.get("to").asText()).isEqualTo("LHR");
         assertThat(p.get("fromLat").asDouble()).isEqualTo(25.2528);
@@ -103,10 +108,44 @@ class OutboxDomainEventPublisherTest {
 
     @Test
     void routeOpenedOfARouteFromBeforeHubsHasANullHubId() {
-        JsonNode p = payload(map(new RouteOpened(eventId, at, routeId, playerId, null, DXB, LHR, 5_479)));
+        JsonNode p = payload(map(new RouteOpened(eventId, at, routeId, playerId, null, DXB, LHR, 5_479,
+                RouteMarketSizes.UNKNOWN)));
 
         assertThat(p.has("hubId")).isTrue();
         assertThat(p.get("hubId").isNull()).isTrue();
+    }
+
+    /** ADR 0023: a route from before round 7 publishes no sizes; the v1 shape of round 6 is unchanged. */
+    @Test
+    void routeOpenedWithoutMarketSizesLeavesTheFieldsOut() {
+        JsonNode p = payload(map(new RouteOpened(eventId, at, routeId, playerId, hubId, DXB, LHR, 5_479,
+                new RouteMarketSizes(null, new MarketSize(4)))));
+        assertThat(p.size()).isEqualTo(11);
+        assertThat(p.has("fromMarketSize")).isFalse();
+        assertThat(p.get("toMarketSize").asInt()).isEqualTo(4);
+
+        JsonNode old = payload(map(new RouteOpened(eventId, at, routeId, playerId, hubId, DXB, LHR, 5_479, null)));
+        assertThat(old.size()).isEqualTo(10);
+        assertThat(old.has("fromMarketSize")).isFalse();
+        assertThat(old.has("toMarketSize")).isFalse();
+    }
+
+    /** The payload contract: a v1 reader accepts the JSON with and without the additive sizes. */
+    @Test
+    void routeOpenedPayloadReadsWithAndWithoutMarketSizes() throws Exception {
+        String round6 = "{\"routeId\":\"r\",\"playerId\":\"p\",\"from\":\"DXB\",\"to\":\"LHR\",\"fromLat\":25.2,"
+                + "\"fromLon\":55.3,\"toLat\":51.4,\"toLon\":-0.4,\"distanceKm\":5479,\"hubId\":null}";
+        RouteOpenedPayloadV1 before = mapper.readValue(round6, RouteOpenedPayloadV1.class);
+        assertThat(before.fromMarketSize()).isNull();
+        assertThat(before.toMarketSize()).isNull();
+        assertThat(before.distanceKm()).isEqualTo(5_479);
+
+        String round7 = round6.replace("}", ",\"fromMarketSize\":10,\"toMarketSize\":9}");
+        RouteOpenedPayloadV1 after = mapper.readValue(round7, RouteOpenedPayloadV1.class);
+        assertThat(after.fromMarketSize()).isEqualTo(10);
+        assertThat(after.toMarketSize()).isEqualTo(9);
+        // Round trip: what we write is what a reader gets back.
+        assertThat(mapper.readValue(mapper.writeValueAsString(after), RouteOpenedPayloadV1.class)).isEqualTo(after);
     }
 
     @Test

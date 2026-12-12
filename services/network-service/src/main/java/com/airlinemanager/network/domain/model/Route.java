@@ -49,6 +49,7 @@ public final class Route extends AggregateRoot<RouteId> {
     private final Money openingCost;
     private final Money grossCost;
     private final int discountPercent;
+    private final RouteMarketSizes marketSizes;
     private final RequestId debitRequestId;
     private final Instant requestedAt;
     private RouteStatus status;
@@ -59,7 +60,8 @@ public final class Route extends AggregateRoot<RouteId> {
     private Instant closedAt;
 
     private Route(RouteId id, PlayerId playerId, HubId hubId, AirportRef origin, AirportRef destination,
-                  long distanceKm, Money openingCost, Money grossCost, int discountPercent, RequestId debitRequestId, RouteStatus status, CancelReason cancelReason,
+                  long distanceKm, Money openingCost, Money grossCost, int discountPercent,
+                  RouteMarketSizes marketSizes, RequestId debitRequestId, RouteStatus status, CancelReason cancelReason,
                   RequestId refundRequestId, Instant requestedAt, Instant openedAt, Instant cancelledAt,
                   Instant closedAt) {
         this.id = Preconditions.requireNonNull(id, INVALID, "id is required");
@@ -78,6 +80,7 @@ public final class Route extends AggregateRoot<RouteId> {
                 "The cost must not exceed the gross cost");
         Preconditions.require(discountPercent >= 0 && discountPercent <= 100, INVALID, "Discount must be 0..100");
         this.discountPercent = discountPercent;
+        this.marketSizes = marketSizes == null ? RouteMarketSizes.UNKNOWN : marketSizes;
         this.debitRequestId = Preconditions.requireNonNull(debitRequestId, INVALID, "debitRequestId is required");
         this.status = Preconditions.requireNonNull(status, INVALID, "status is required");
         this.requestedAt = Preconditions.requireNonNull(requestedAt, INVALID, "requestedAt is required");
@@ -96,13 +99,15 @@ public final class Route extends AggregateRoot<RouteId> {
      * Requests a new route from hub {@code hubId} (at {@code origin}), waiting for payment, and records
      * {@link RouteOpeningRequested} and {@link RoutePaymentRequested} (the debit request sent to the
      * wallet). The cost is the quote for the {@code routesOpenedAtHub + 1}-th route of the hub.
+     * {@code marketSizes} are the two airports' sizes as World gave them (ADR 0023); kept for
+     * {@link RouteOpened}, each may be {@code null}.
      *
      * @throws SameAirportException if origin and destination are the same airport
      * @throws com.airlinemanager.network.domain.exception.TooCloseException under the minimum distance
      */
     public static Route request(RouteId id, PlayerId playerId, HubId hubId, AirportRef origin,
                                 AirportRef destination, RoutePricing pricing, int routesOpenedAtHub,
-                                RequestId debitRequestId, Instant now) {
+                                RequestId debitRequestId, Instant now, RouteMarketSizes marketSizes) {
         Preconditions.requireNonNull(hubId, INVALID, "A new route starts at a hub");
         Preconditions.requireNonNull(origin, INVALID, "origin is required");
         Preconditions.requireNonNull(destination, INVALID, "destination is required");
@@ -113,7 +118,7 @@ public final class Route extends AggregateRoot<RouteId> {
         RouteQuote quote = pricing.quote(distanceKm, routesOpenedAtHub);
         Money cost = quote.price();
         Route route = new Route(id, playerId, hubId, origin, destination, distanceKm, cost, quote.grossPrice(),
-                quote.discountPercent(), debitRequestId, RouteStatus.PENDING_PAYMENT, null, null, now, null, null,
+                quote.discountPercent(), marketSizes, debitRequestId, RouteStatus.PENDING_PAYMENT, null, null, now, null, null,
                 null);
         route.registerEvent(new RouteOpeningRequested(UUID.randomUUID(), now, id, playerId, hubId, origin.iata(),
                 destination.iata(), cost, quote.grossPrice(), quote.discountPercent(), debitRequestId));
@@ -121,14 +126,17 @@ public final class Route extends AggregateRoot<RouteId> {
         return route;
     }
 
-    /** Rehydrates from persistence. Records no events. {@code hubId} is {@code null} for routes from before hubs. */
+    /**
+     * Rehydrates from persistence. Records no events. {@code hubId} is {@code null} for routes from
+     * before hubs; {@code marketSizes} are unknown for routes from before round 7.
+     */
     public static Route restore(RouteId id, PlayerId playerId, HubId hubId, AirportRef origin, AirportRef destination,
                                 long distanceKm, Money openingCost, Money grossCost, int discountPercent,
                                 RequestId debitRequestId, RouteStatus status, CancelReason cancelReason,
                                 RequestId refundRequestId, Instant requestedAt, Instant openedAt,
-                                Instant cancelledAt, Instant closedAt) {
+                                Instant cancelledAt, Instant closedAt, RouteMarketSizes marketSizes) {
         return new Route(id, playerId, hubId, origin, destination, distanceKm, openingCost, grossCost,
-                discountPercent, debitRequestId, status, cancelReason, refundRequestId, requestedAt, openedAt,
+                discountPercent, marketSizes, debitRequestId, status, cancelReason, refundRequestId, requestedAt, openedAt,
                 cancelledAt, closedAt);
     }
 
@@ -159,7 +167,7 @@ public final class Route extends AggregateRoot<RouteId> {
                 status = RouteStatus.ACTIVE;
                 openedAt = now;
                 registerEvent(new RouteOpened(UUID.randomUUID(), now, id, playerId, hubId, origin, destination,
-                        distanceKm));
+                        distanceKm, marketSizes));
                 yield PaymentOutcome.OPENED;
             }
             case CANCELLED -> {
@@ -258,6 +266,8 @@ public final class Route extends AggregateRoot<RouteId> {
     public Money openingCost() { return openingCost; }
     public Money grossCost() { return grossCost; }
     public int discountPercent() { return discountPercent; }
+    /** The airports' market sizes when the route was requested (ADR 0023); unknown parts are {@code null}. */
+    public RouteMarketSizes marketSizes() { return marketSizes; }
     public RequestId debitRequestId() { return debitRequestId; }
     public RouteStatus status() { return status; }
     public Optional<CancelReason> cancelReason() { return Optional.ofNullable(cancelReason); }

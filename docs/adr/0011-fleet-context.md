@@ -283,3 +283,11 @@ Own schema `fleet` (`spring.flyway.schemas=fleet`, JDBC `currentSchema=fleet`), 
 - `aircraft_money_request` grows by one row per purchase and check; fine for 6a.
 - Out of scope for 6a: leasing, selling (6b), slot-by-slot calendar (6b), delivery delay, cargo,
   demand, revenue, hubs, R&D discounts.
+
+## Amendment (round 7, [ADR 0023](0023-operations-upstream-and-home.md))
+
+- `fleet.AircraftAssigned` v1 gains `economy`, `business`, `first`, `cruiseKmh`, `roundTripMinutes`
+  and `distanceKm` (additive), so Operations can fly an assignment without calling Fleet. The cabin
+  cannot change while assigned, and a schedule change still re-publishes `AircraftUnassigned` then
+  `AircraftAssigned` (ADR 0021), so the last `AircraftAssigned` always describes the current week.
+  No migration.

@@ -14,6 +14,7 @@ import com.airlinemanager.fleet.domain.exception.OutOfRangeException;
 import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
 import com.airlinemanager.fleet.domain.exception.RouteNotActiveException;
 import com.airlinemanager.fleet.domain.exception.RunwayTooShortException;
+import com.airlinemanager.fleet.domain.exception.SaleValueChangedException;
 import com.airlinemanager.fleet.domain.exception.WeeklyHoursExceededException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -52,6 +53,7 @@ class ApiExceptionHandler {
             Map.entry(PaymentPendingException.class, HttpStatus.CONFLICT),
             Map.entry(CheckNotNeededException.class, HttpStatus.CONFLICT),
             Map.entry(AircraftAssignedException.class, HttpStatus.CONFLICT),
+            Map.entry(SaleValueChangedException.class, HttpStatus.CONFLICT),
             Map.entry(AirportsUnavailableException.class, HttpStatus.SERVICE_UNAVAILABLE));
 
     @ExceptionHandler(DomainException.class)

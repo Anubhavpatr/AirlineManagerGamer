@@ -1,5 +1,6 @@
 package com.airlinemanager.fleet;
 
+import com.airlinemanager.fleet.adapter.in.scheduling.DeliveryJob;
 import com.airlinemanager.fleet.adapter.in.scheduling.PaymentTimeoutJob;
 import com.airlinemanager.fleet.adapter.in.scheduling.WornOutAircraftJob;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -77,7 +78,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * fleet-service against real Postgres and Kafka: a fake wallet answers debit requests on
  * {@code wallet.wallet.events.v1}, a JDK stub plays world-service (with the additive
  * {@code runwayCategory}), and the test publishes network route events and the World clock itself.
- * The jobs are run by hand with a test clock (their schedules are switched off).
+ * The jobs are run by hand with a test clock (their schedules are switched off). Delivery takes one
+ * second here (ADR 0020); {@link #awaitStatus} runs the delivery job while it waits for {@code IN_SERVICE}.
  */
 @Tag("integration")
 @Testcontainers
@@ -86,7 +88,10 @@ import static org.assertj.core.api.Assertions.assertThat;
         "app.kafka.consumer.backoff-initial=100ms",
         "app.kafka.consumer.backoff-max=200ms",
         "outbox.relay.poll-interval=100ms",
-        "app.fleet.scheduling.enabled=false"
+        "app.fleet.scheduling.enabled=false",
+        "app.fleet.delivery.light=PT1S",
+        "app.fleet.delivery.medium=PT1S",
+        "app.fleet.delivery.heavy=PT1S"
 })
 class FleetServiceIntegrationTest {
 
@@ -149,6 +154,7 @@ class FleetServiceIntegrationTest {
     @Autowired TransactionTemplate tx;
     @Autowired PaymentTimeoutJob timeoutJob;
     @Autowired WornOutAircraftJob wornOutJob;
+    @Autowired DeliveryJob deliveryJob;
     @Autowired com.airlinemanager.fleet.application.port.in.ExpireOverduePaymentUseCase expireOverduePayment;
     @Autowired com.airlinemanager.fleet.application.port.in.ReplicateRoutesUseCase replicateRoutes;
     @Autowired OffsetClock clock;
@@ -205,16 +211,18 @@ class FleetServiceIntegrationTest {
         assertThat(debit.at("/payload/amount").asLong()).isEqualTo(1_200_000);
         assertThat(debit.at("/payload/currency").asText()).isEqualTo("CASH");
 
-        List<JsonNode> events = fleetEvents(player, 2);
+        List<JsonNode> events = fleetEvents(player, 3);
         assertThat(events).extracting(e -> e.get("eventType").asText())
-                .containsExactly("fleet.AircraftOrdered", "fleet.AircraftDelivered");
+                .containsExactly("fleet.AircraftOrdered", "fleet.AircraftDeliveryScheduled", "fleet.AircraftDelivered");
         assertThat(events).allSatisfy(e -> {
             assertThat(e.get("eventVersion").asInt()).isEqualTo(1);
             assertThat(e.get("aggregateId").asText()).isEqualTo(player);
             assertThat(e.at("/payload/aircraftId").asText()).isEqualTo(aircraftId);
         });
         assertThat(events.get(0).at("/payload/requestId").asText()).isEqualTo(debit.at("/payload/requestId").asText());
-        JsonNode delivered = events.get(1).get("payload");
+        assertThat(events.get(1).at("/payload/registration").asText()).isEqualTo(aircraft.get("registration").asText());
+        assertThat(events.get(1).at("/payload/deliveryDueAt").asText()).isNotBlank();
+        JsonNode delivered = events.get(2).get("payload");
         assertThat(delivered.get("modelName").asText()).isEqualTo("Kestrel 40");
         assertThat(delivered.get("registration").asText()).isEqualTo(aircraft.get("registration").asText());
         assertThat(delivered.get("economy").asInt()).isEqualTo(30);
@@ -284,14 +292,14 @@ class FleetServiceIntegrationTest {
                 .isEqualTo("fleet.route_not_active");
         routeClosed(player, route); // a redelivery changes nothing
 
-        List<JsonNode> events = fleetEvents(player, 5);
+        List<JsonNode> events = fleetEvents(player, 6);
         assertThat(events).extracting(e -> e.get("eventType").asText()).containsExactly(
-                "fleet.AircraftOrdered", "fleet.AircraftDelivered", "fleet.AircraftAssigned",
-                "fleet.MaintenanceCheckCompleted", "fleet.AircraftUnassigned");
-        assertThat(events.get(2).at("/payload/weeklyRotations").asInt()).isEqualTo(49);
-        assertThat(events.get(3).at("/payload/check").asText()).isEqualTo("A");
-        assertThat(events.get(4).at("/payload/reason").asText()).isEqualTo("route_closed");
-        assertThat(events.get(4).at("/payload/routeId").asText()).isEqualTo(route);
+                "fleet.AircraftOrdered", "fleet.AircraftDeliveryScheduled", "fleet.AircraftDelivered",
+                "fleet.AircraftAssigned", "fleet.MaintenanceCheckCompleted", "fleet.AircraftUnassigned");
+        assertThat(events.get(3).at("/payload/weeklyRotations").asInt()).isEqualTo(49);
+        assertThat(events.get(4).at("/payload/check").asText()).isEqualTo("A");
+        assertThat(events.get(5).at("/payload/reason").asText()).isEqualTo("route_closed");
+        assertThat(events.get(5).at("/payload/routeId").asText()).isEqualTo(route);
         assertThat(WALLET.commands(player)).extracting(c -> c.at("/payload/reason").asText())
                 .containsExactly("aircraft.purchase", "aircraft.check_a");
     }
@@ -531,6 +539,9 @@ class FleetServiceIntegrationTest {
     JsonNode awaitStatus(String player, String aircraftId, String status) throws InterruptedException {
         JsonNode[] last = new JsonNode[1];
         await("aircraft " + aircraftId + " to become " + status, () -> {
+            if ("IN_SERVICE".equals(status)) {
+                deliveryJob.run(); // scheduling is off; delivery takes one second here
+            }
             last[0] = aircraft(player, aircraftId);
             return status.equals(last[0].get("status").asText());
         });
@@ -738,8 +749,13 @@ class FleetServiceIntegrationTest {
             JsonNode p = command.get("payload");
             String player = p.get("playerId").asText();
             commands.computeIfAbsent(player, k -> new CopyOnWriteArrayList<>()).add(command);
+            if ("wallet.CreditRequested".equals(command.get("eventType").asText())) {
+                // Credits (refunds, sales) cannot fail; fleet does not wait for an answer.
+                cash.put(player, cash(player) + p.get("amount").asLong());
+                return;
+            }
             if (!"wallet.DebitRequested".equals(command.get("eventType").asText()) || silent.contains(player)) {
-                return; // credits (refunds) are only recorded
+                return;
             }
             long amount = p.get("amount").asLong();
             String requestId = p.get("requestId").asText();

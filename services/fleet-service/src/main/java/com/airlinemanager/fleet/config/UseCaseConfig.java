@@ -3,12 +3,15 @@ package com.airlinemanager.fleet.config;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.fleet.application.port.in.CacheGameClockUseCase;
 import com.airlinemanager.fleet.application.port.in.ConfigureCabinUseCase;
+import com.airlinemanager.fleet.application.port.in.DeliverAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.GetFleetQuery;
 import com.airlinemanager.fleet.application.port.in.GetModelsQuery;
+import com.airlinemanager.fleet.application.port.in.GetSaleQuoteQuery;
 import com.airlinemanager.fleet.application.port.in.HandleWalletAnswerUseCase;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.ReplicateRoutesUseCase;
 import com.airlinemanager.fleet.application.port.in.RequestCheckUseCase;
+import com.airlinemanager.fleet.application.port.in.SellAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.UnassignAircraftFromClosedRouteUseCase;
 import com.airlinemanager.fleet.application.port.in.UnassignAircraftUseCase;
 import com.airlinemanager.fleet.application.port.out.AircraftModelCatalogue;
@@ -22,8 +25,10 @@ import com.airlinemanager.fleet.application.service.AssignAircraftService;
 import com.airlinemanager.fleet.application.service.CacheGameClockService;
 import com.airlinemanager.fleet.application.service.ClosedRouteUnassigner;
 import com.airlinemanager.fleet.application.service.ConfigureCabinService;
+import com.airlinemanager.fleet.application.service.DeliveryService;
 import com.airlinemanager.fleet.application.service.GetFleetService;
 import com.airlinemanager.fleet.application.service.GetModelsService;
+import com.airlinemanager.fleet.application.service.GetSaleQuoteService;
 import com.airlinemanager.fleet.application.service.HandleWalletAnswerService;
 import com.airlinemanager.fleet.application.service.OrderAircraftService;
 import com.airlinemanager.fleet.application.service.PaymentTimeoutService;
@@ -31,6 +36,7 @@ import com.airlinemanager.fleet.application.service.ReplicateRoutesService;
 import com.airlinemanager.fleet.application.service.RequestCheckService;
 import com.airlinemanager.fleet.application.service.RouteCategoryStore;
 import com.airlinemanager.fleet.application.service.RouteResolver;
+import com.airlinemanager.fleet.application.service.SellAircraftService;
 import com.airlinemanager.fleet.application.service.UnassignAircraftFromClosedRouteService;
 import com.airlinemanager.fleet.application.service.UnassignAircraftService;
 import com.airlinemanager.fleet.application.service.WornOutService;
@@ -121,8 +127,28 @@ class UseCaseConfig {
 
     @Bean
     HandleWalletAnswerUseCase handleWalletAnswerUseCase(AircraftRepository aircraft, ProcessedEvents processedEvents,
-                                                        DomainEventPublisher publisher, Clock clock) {
-        return new HandleWalletAnswerService(aircraft, processedEvents, publisher, clock);
+                                                        DomainEventPublisher publisher, Clock clock,
+                                                        FleetProperties properties) {
+        return new HandleWalletAnswerService(aircraft, processedEvents, publisher, clock,
+                properties.delivery().toDeliveryTimes());
+    }
+
+    /** The {@code fleet.delivery} job's work (ADR 0020). */
+    @Bean
+    DeliverAircraftUseCase deliverAircraftUseCase(AircraftRepository aircraft, DomainEventPublisher publisher,
+                                                  Clock clock) {
+        return new DeliveryService(aircraft, publisher, clock);
+    }
+
+    @Bean
+    GetSaleQuoteQuery getSaleQuoteQuery(AircraftRepository aircraft, GameClockRepository clocks, Clock clock) {
+        return new GetSaleQuoteService(aircraft, clocks, clock);
+    }
+
+    @Bean
+    SellAircraftUseCase sellAircraftUseCase(AircraftRepository aircraft, GameClockRepository clocks,
+                                            DomainEventPublisher publisher, Clock clock) {
+        return new SellAircraftService(aircraft, clocks, publisher, clock);
     }
 
     @Bean

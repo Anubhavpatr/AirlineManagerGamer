@@ -27,6 +27,10 @@ class HomeFleetJpaEntity implements Persistable<UUID> {
     @Column(name = "unassigned_count", nullable = false)
     private int unassignedCount;
 
+    /** ADR 0020. */
+    @Column(name = "on_order", nullable = false)
+    private int onOrder;
+
     @Column(name = "event_at", nullable = false)
     private Instant eventAt;
 
@@ -43,9 +47,10 @@ class HomeFleetJpaEntity implements Persistable<UUID> {
         return e;
     }
 
-    void apply(int aircraftCount, int unassignedCount, Instant eventAt) {
+    void apply(int aircraftCount, int unassignedCount, int onOrder, Instant eventAt) {
         this.aircraftCount = aircraftCount;
         this.unassignedCount = unassignedCount;
+        this.onOrder = onOrder;
         this.eventAt = eventAt;
     }
 
@@ -63,5 +68,6 @@ class HomeFleetJpaEntity implements Persistable<UUID> {
 
     int getAircraftCount() { return aircraftCount; }
     int getUnassignedCount() { return unassignedCount; }
+    int getOnOrder() { return onOrder; }
     Instant getEventAt() { return eventAt; }
 }

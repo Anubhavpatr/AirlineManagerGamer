@@ -65,6 +65,14 @@ app:
     payment-timeout-check-interval: PT30S
     # How often worn-out aircraft are taken off their routes (ADR 0011).
     worn-out-check-interval: PT1M
+    # A paid aircraft travels to the player in real time, also in a fast game world (ADR 0020), by
+    # model category: light 1-4, medium 5-7, heavy 8-10. The delivery job checks every
+    # delivery-check-interval (ISO-8601).
+    delivery:
+      light: 10m
+      medium: 30m
+      heavy: 60m
+    delivery-check-interval: PT15S
     world-url: ${WORLD_SERVICE_URL:http://localhost:8085}
     world-timeout: PT5S
 

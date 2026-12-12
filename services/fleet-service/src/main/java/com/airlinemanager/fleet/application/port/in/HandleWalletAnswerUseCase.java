@@ -9,7 +9,8 @@ public interface HandleWalletAnswerUseCase {
     Outcome handle(WalletAnswerCommand command);
 
     enum Outcome {
-        DELIVERED,
+        /** Purchase paid: the aircraft is in delivery (ADR 0020). */
+        DELIVERY_SCHEDULED,
         ORDER_CANCELLED,
         CHECK_COMPLETED,
         CHECK_REJECTED,

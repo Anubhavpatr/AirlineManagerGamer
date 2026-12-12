@@ -6,6 +6,7 @@ import com.airlinemanager.fleet.application.port.out.AircraftRepository;
 import com.airlinemanager.fleet.application.port.out.GameClockRepository;
 import com.airlinemanager.fleet.domain.exception.AircraftNotFoundException;
 import com.airlinemanager.fleet.domain.model.AircraftId;
+import com.airlinemanager.fleet.domain.model.AircraftStatus;
 import com.airlinemanager.fleet.domain.model.GameClock;
 import com.airlinemanager.fleet.domain.model.PlayerId;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +32,9 @@ public class GetFleetService implements GetFleetQuery {
     public List<AircraftView> listAircraft(PlayerId playerId) {
         GameClock gameClock = clocks.current();
         Instant now = clock.instant();
-        return aircraft.findByPlayer(playerId).stream().map(a -> AircraftView.of(a, gameClock, now)).toList();
+        return aircraft.findByPlayer(playerId).stream()
+                .filter(a -> a.status() != AircraftStatus.SOLD) // kept for history, not listed (ADR 0020)
+                .map(a -> AircraftView.of(a, gameClock, now)).toList();
     }
 
     @Override

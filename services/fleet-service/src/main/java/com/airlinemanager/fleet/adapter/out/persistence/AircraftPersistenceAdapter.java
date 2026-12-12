@@ -1,6 +1,7 @@
 package com.airlinemanager.fleet.adapter.out.persistence;
 
 import com.airlinemanager.fleet.application.port.out.AircraftRepository;
+import com.airlinemanager.fleet.domain.exception.AircraftNotInServiceException;
 import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
 import com.airlinemanager.fleet.domain.model.Aircraft;
 import com.airlinemanager.fleet.domain.model.AircraftId;
@@ -37,6 +38,7 @@ class AircraftPersistenceAdapter implements AircraftRepository {
 
     static final String REGISTRATION_LOCK_NAMESPACE = "fleet.registration";
     static final String PENDING_REQUEST_INDEX = "ux_money_request_pending";
+    static final String SALE_REQUEST_INDEX = "ux_money_request_sale";
 
     private final AircraftSpringDataRepository repository;
     private final EntityManager entityManager;
@@ -74,6 +76,12 @@ class AircraftPersistenceAdapter implements AircraftRepository {
     @Override
     public List<Aircraft> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
         return repository.findOverdueForUpdateSkipLocked(cutoff, limit).stream()
+                .map(AircraftPersistenceAdapter::toDomain).toList();
+    }
+
+    @Override
+    public List<Aircraft> findDeliveryDueForUpdateSkipLocked(Instant now, int limit) {
+        return repository.findDeliveryDueForUpdateSkipLocked(now, limit).stream()
                 .map(AircraftPersistenceAdapter::toDomain).toList();
     }
 
@@ -126,13 +134,18 @@ class AircraftPersistenceAdapter implements AircraftRepository {
                 assignment.map(Assignment::weeklyRotations).orElse(null),
                 assignment.map(a -> a.roundTrip().minutes()).orElse(null),
                 wear.bankedFlownMinutes(), wear.segmentStartedAt(), wear.ageStartedAt(), wear.lastCheckAt(),
-                aircraft.deliveredAt().orElse(null));
+                aircraft.deliveredAt().orElse(null), aircraft.deliveryDueAt().orElse(null),
+                aircraft.soldAt().orElse(null));
         syncRequests(entity, aircraft.requests());
         try {
             return toDomain(repository.saveAndFlush(entity));
         } catch (DataIntegrityViolationException e) {
             if (mentions(e, PENDING_REQUEST_INDEX)) {
                 throw new PaymentPendingException("Aircraft " + aircraft.registration() + " already waits for a payment");
+            }
+            if (mentions(e, SALE_REQUEST_INDEX)) {
+                // Unreachable under the row lock; the index is the backstop (ADR 0020).
+                throw new AircraftNotInServiceException("Aircraft " + aircraft.registration() + " is already sold");
             }
             throw e;
         }
@@ -191,7 +204,9 @@ class AircraftPersistenceAdapter implements AircraftRepository {
                 requests,
                 e.getCancelReason() == null ? null : new CancelReason(e.getCancelReason()),
                 e.getOrderedAt(),
-                e.getDeliveredAt());
+                e.getDeliveredAt(),
+                e.getDeliveryDueAt(),
+                e.getSoldAt());
     }
 
     private static MoneyRequest toDomain(MoneyRequestJpaEntity r) {

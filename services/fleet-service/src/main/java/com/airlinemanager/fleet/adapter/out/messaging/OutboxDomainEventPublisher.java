@@ -4,10 +4,13 @@ import com.airlinemanager.domaincore.DomainEvent;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.fleet.domain.event.AircraftAssigned;
 import com.airlinemanager.fleet.domain.event.AircraftDelivered;
+import com.airlinemanager.fleet.domain.event.AircraftDeliveryScheduled;
 import com.airlinemanager.fleet.domain.event.AircraftOrderCancelled;
 import com.airlinemanager.fleet.domain.event.AircraftOrdered;
 import com.airlinemanager.fleet.domain.event.AircraftPaymentRequested;
 import com.airlinemanager.fleet.domain.event.AircraftRefundRequested;
+import com.airlinemanager.fleet.domain.event.AircraftSaleCreditRequested;
+import com.airlinemanager.fleet.domain.event.AircraftSold;
 import com.airlinemanager.fleet.domain.event.AircraftUnassigned;
 import com.airlinemanager.fleet.domain.event.CabinConfigured;
 import com.airlinemanager.fleet.domain.event.MaintenanceCheckCompleted;
@@ -37,6 +40,8 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
     static final String WALLET_AGGREGATE = "Wallet";
     static final String AIRCRAFT_ORDERED = "fleet.AircraftOrdered";
     static final String AIRCRAFT_DELIVERED = "fleet.AircraftDelivered";
+    static final String AIRCRAFT_DELIVERY_SCHEDULED = "fleet.AircraftDeliveryScheduled";
+    static final String AIRCRAFT_SOLD = "fleet.AircraftSold";
     static final String AIRCRAFT_ORDER_CANCELLED = "fleet.AircraftOrderCancelled";
     static final String AIRCRAFT_ASSIGNED = "fleet.AircraftAssigned";
     static final String AIRCRAFT_UNASSIGNED = "fleet.AircraftUnassigned";
@@ -70,6 +75,16 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
                     new AircraftDeliveredPayloadV1(e.aircraftId().toString(), e.playerId().toString(),
                             e.modelId().code(), e.modelName(), e.registration().value(), e.cabin().economy(),
                             e.cabin().business(), e.cabin().first()));
+            case AircraftDeliveryScheduled e -> fleetEvent(e, e.playerId(), AIRCRAFT_DELIVERY_SCHEDULED,
+                    new AircraftDeliveryScheduledPayloadV1(e.aircraftId().toString(), e.playerId().toString(),
+                            e.modelId().code(), e.registration().value(), e.deliveryDueAt().toString()));
+            case AircraftSold e -> fleetEvent(e, e.playerId(), AIRCRAFT_SOLD,
+                    new AircraftSoldPayloadV1(e.aircraftId().toString(), e.playerId().toString(),
+                            e.modelId().code(), e.registration().value(), e.value().amount(),
+                            e.requestId().toString()));
+            case AircraftSaleCreditRequested e -> walletCommand(e, e.playerId(), CREDIT_REQUESTED,
+                    moneyRequest(e.requestId().toString(), e.playerId(), e.amount(),
+                            RequestPurpose.SALE.walletReason()));
             case AircraftOrderCancelled e -> fleetEvent(e, e.playerId(), AIRCRAFT_ORDER_CANCELLED,
                     new AircraftOrderCancelledPayloadV1(e.aircraftId().toString(), e.playerId().toString(),
                             e.reason().code()));

@@ -1,5 +1,6 @@
 package com.airlinemanager.fleet.config;
 
+import com.airlinemanager.fleet.adapter.in.scheduling.DeliveryJob;
 import com.airlinemanager.fleet.adapter.in.scheduling.PaymentTimeoutJob;
 import com.airlinemanager.fleet.adapter.in.scheduling.WornOutAircraftJob;
 import com.airlinemanager.joblease.JobSchedules;
@@ -14,7 +15,7 @@ import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Runs the payment timeout and worn-out jobs with a fixed delay and a random initial delay between
+ * Runs the payment timeout, worn-out and delivery jobs with a fixed delay and a random initial delay between
  * one and two intervals, so replicas started together drift apart (ADR 0019). Each job takes its
  * lease itself. Off with {@code app.fleet.scheduling.enabled=false}.
  */
@@ -25,16 +26,20 @@ class SchedulingConfig implements SchedulingConfigurer {
 
     private final PaymentTimeoutJob paymentTimeoutJob;
     private final WornOutAircraftJob wornOutAircraftJob;
+    private final DeliveryJob deliveryJob;
 
-    SchedulingConfig(PaymentTimeoutJob paymentTimeoutJob, WornOutAircraftJob wornOutAircraftJob) {
+    SchedulingConfig(PaymentTimeoutJob paymentTimeoutJob, WornOutAircraftJob wornOutAircraftJob,
+                     DeliveryJob deliveryJob) {
         this.paymentTimeoutJob = paymentTimeoutJob;
         this.wornOutAircraftJob = wornOutAircraftJob;
+        this.deliveryJob = deliveryJob;
     }
 
     @Override
     public void configureTasks(ScheduledTaskRegistrar registrar) {
         registrar.addFixedDelayTask(jittered(paymentTimeoutJob, paymentTimeoutJob.interval()));
         registrar.addFixedDelayTask(jittered(wornOutAircraftJob, wornOutAircraftJob.interval()));
+        registrar.addFixedDelayTask(jittered(deliveryJob, deliveryJob.interval()));
     }
 
     private static FixedDelayTask jittered(Runnable job, Duration interval) {

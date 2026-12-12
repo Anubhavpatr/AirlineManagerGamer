@@ -129,13 +129,14 @@ class HomeControllerTest {
     void fleetShowsTheJwtPlayersCounters() throws Exception {
         given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
                 new PlayerSection("pilot1", null, 1), T, null, null, T));
-        given(getFleet.getFleet(ID)).willReturn(Optional.of(HomeFleet.restore(ID, 3, 1, T)));
+        given(getFleet.getFleet(ID)).willReturn(Optional.of(HomeFleet.restore(ID, 3, 1, 2, T)));
 
         mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fleet.aircraft").value(3))
                 .andExpect(jsonPath("$.fleet.unassigned").value(1))
-                .andExpect(jsonPath("$.fleet.length()").value(2))
+                .andExpect(jsonPath("$.fleet.onOrder").value(2)) // additive, ADR 0020
+                .andExpect(jsonPath("$.fleet.length()").value(3))
                 .andExpect(jsonPath("$.player.displayName").value("pilot1"))
                 .andExpect(jsonPath("$.routes").isArray());
     }

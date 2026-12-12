@@ -41,10 +41,18 @@ public interface AircraftRepository {
      */
     List<Aircraft> findOverdueForUpdateSkipLocked(Instant cutoff, int limit);
 
+    /**
+     * Claims up to {@code limit} aircraft {@code IN_DELIVERY} whose delivery is due at {@code now},
+     * earliest due first, with {@code FOR UPDATE SKIP LOCKED}: aircraft locked by another transaction
+     * are skipped, so concurrent runs take disjoint rows. Call inside the transaction that changes them
+     * (ADR 0019, ADR 0020).
+     */
+    List<Aircraft> findDeliveryDueForUpdateSkipLocked(Instant now, int limit);
+
     /** The aircraft that made the money request {@code requestId} (any purpose), locked with {@code PESSIMISTIC_WRITE}. */
     Optional<Aircraft> findByRequestIdForUpdate(RequestId requestId);
 
-    /** Every aircraft of the player, newest first. */
+    /** Every aircraft of the player (every status, sold ones too), newest first. */
     List<Aircraft> findByPlayer(PlayerId playerId);
 
     /** Ids of aircraft with a money request still pending that was made at or before {@code cutoff}, oldest first. */

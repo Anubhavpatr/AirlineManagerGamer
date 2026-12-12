@@ -9,6 +9,7 @@ import com.airlinemanager.fleet.application.InMemoryFakes.InMemoryRouteReplica;
 import com.airlinemanager.fleet.application.InMemoryFakes.MutableClock;
 import com.airlinemanager.fleet.application.InMemoryFakes.RecordingEventPublisher;
 import com.airlinemanager.fleet.application.port.in.AircraftView;
+import com.airlinemanager.fleet.application.port.in.DeliveryBatch;
 import com.airlinemanager.fleet.application.port.in.AssignAircraftCommand;
 import com.airlinemanager.fleet.application.port.in.CacheGameClockUseCase;
 import com.airlinemanager.fleet.application.port.in.GameWorldStartedFact;
@@ -27,6 +28,7 @@ import com.airlinemanager.fleet.application.service.ClosedRouteUnassigner;
 import com.airlinemanager.fleet.application.service.ConfigureCabinService;
 import com.airlinemanager.fleet.application.service.GetFleetService;
 import com.airlinemanager.fleet.application.service.GetModelsService;
+import com.airlinemanager.fleet.application.service.DeliveryService;
 import com.airlinemanager.fleet.application.service.HandleWalletAnswerService;
 import com.airlinemanager.fleet.application.service.OrderAircraftService;
 import com.airlinemanager.fleet.application.service.PaymentTimeoutService;
@@ -77,6 +79,7 @@ import java.util.Random;
 import java.util.UUID;
 
 import static com.airlinemanager.fleet.domain.Fixtures.CLOCK;
+import static com.airlinemanager.fleet.domain.Fixtures.INSTANT_DELIVERY;
 import static com.airlinemanager.fleet.domain.Fixtures.LONG;
 import static com.airlinemanager.fleet.domain.Fixtures.OTHER_PLAYER;
 import static com.airlinemanager.fleet.domain.Fixtures.PLAYER;
@@ -103,7 +106,10 @@ class FleetUseCasesTest {
     final OrderAircraftService order = new OrderAircraftService(catalogue, aircraft, events, new Random(1), clock);
     final GetFleetService fleet = new GetFleetService(aircraft, clocks, clock);
     final GetModelsService models = new GetModelsService(catalogue, resolver);
-    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock);
+    /** Zero delivery time here: the delivery job (DeliveryService) is what moves the aircraft into service. */
+    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock,
+            INSTANT_DELIVERY);
+    final DeliveryService delivery = new DeliveryService(aircraft, events, clock);
     final PaymentTimeoutService timeout = new PaymentTimeoutService(aircraft, events, clock, TIMEOUT);
     final AssignAircraftService assign = new AssignAircraftService(aircraft, resolver,
             new AircraftAssigner(aircraft, replica, clocks, events, clock));
@@ -129,6 +135,7 @@ class FleetUseCasesTest {
     AircraftId deliveredSmall() {
         AircraftId id = orderSmall().aircraftId();
         wallet.handle(WalletAnswerCommand.debited(UUID.randomUUID(), purchaseRequest(id), PLAYER));
+        delivery.deliverDueBatch(25);
         events.published.clear();
         return id;
     }
@@ -176,17 +183,22 @@ class FleetUseCasesTest {
     }
 
     @Test
-    void debitDeliversAndDuplicatesChangeNothing() {
+    void debitSchedulesTheDeliveryAndDuplicatesChangeNothing() {
         AircraftId id = orderSmall().aircraftId();
         UUID eventId = UUID.randomUUID();
         WalletAnswerCommand debited = WalletAnswerCommand.debited(eventId, purchaseRequest(id), PLAYER);
 
-        assertThat(wallet.handle(debited)).isEqualTo(Outcome.DELIVERED);
+        assertThat(wallet.handle(debited)).isEqualTo(Outcome.DELIVERY_SCHEDULED);
         assertThat(wallet.handle(debited)).isEqualTo(Outcome.DUPLICATE_EVENT);
         assertThat(wallet.handle(WalletAnswerCommand.debited(UUID.randomUUID(), purchaseRequest(id), PLAYER)))
                 .isEqualTo(Outcome.NO_CHANGE);
+        assertThat(fleet.getAircraft(PLAYER, id).status()).isEqualTo(AircraftStatus.IN_DELIVERY);
+        assertThat(events.types()).containsExactly("AircraftOrdered", "AircraftPaymentRequested",
+                "AircraftDeliveryScheduled");
 
+        assertThat(delivery.deliverDueBatch(25)).isEqualTo(new DeliveryBatch(1, 1));
         assertThat(fleet.getAircraft(PLAYER, id).status()).isEqualTo(AircraftStatus.IN_SERVICE);
+        assertThat(fleet.getAircraft(PLAYER, id).deliveryDueAt()).isNull();
         assertThat(fleet.getAircraft(PLAYER, id).deliveredAt()).isEqualTo(T0);
         assertThat(events.ofType(AircraftDelivered.class)).hasSize(1);
         assertThat(aircraft.locks).contains("request:" + purchaseRequest(id));

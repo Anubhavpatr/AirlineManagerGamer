@@ -4,6 +4,7 @@ import com.airlinemanager.domaincore.DomainEvent;
 import com.airlinemanager.domaincore.InvariantViolationException;
 import com.airlinemanager.fleet.domain.event.AircraftAssigned;
 import com.airlinemanager.fleet.domain.event.AircraftDelivered;
+import com.airlinemanager.fleet.domain.event.AircraftDeliveryScheduled;
 import com.airlinemanager.fleet.domain.event.AircraftOrderCancelled;
 import com.airlinemanager.fleet.domain.event.AircraftOrdered;
 import com.airlinemanager.fleet.domain.event.AircraftPaymentRequested;
@@ -26,6 +27,7 @@ import com.airlinemanager.fleet.domain.exception.WeeklyHoursExceededException;
 import com.airlinemanager.fleet.domain.model.Aircraft;
 import com.airlinemanager.fleet.domain.model.AircraftId;
 import com.airlinemanager.fleet.domain.model.AircraftStatus;
+import com.airlinemanager.fleet.domain.model.DeliveryTimes;
 import com.airlinemanager.fleet.domain.model.CabinLayout;
 import com.airlinemanager.fleet.domain.model.CancelReason;
 import com.airlinemanager.fleet.domain.model.CheckType;
@@ -122,19 +124,22 @@ class AircraftTest {
     class PurchaseSaga {
 
         @Test
-        void debitDeliversOnce() {
+        void debitSchedulesTheDeliveryOnce() {
             RequestId purchase = RequestId.newId();
             Aircraft aircraft = ordered(SMALL, purchase);
 
-            assertThat(aircraft.confirmPayment(purchase, T0.plusSeconds(1))).isEqualTo(PaymentOutcome.DELIVERED);
-            assertThat(aircraft.status()).isEqualTo(AircraftStatus.IN_SERVICE);
-            assertThat(aircraft.deliveredAt()).contains(T0.plusSeconds(1));
-            AircraftDelivered delivered = (AircraftDelivered) aircraft.pullDomainEvents().get(0);
-            assertThat(delivered.registration()).isEqualTo(new Registration("AM-7Q3K"));
-            assertThat(delivered.modelName()).isEqualTo("Kestrel 40");
-            assertThat(delivered.cabin()).isEqualTo(new CabinLayout(30, 6, 0));
+            assertThat(aircraft.confirmPayment(purchase, DeliveryTimes.DEFAULT, T0.plusSeconds(1)))
+                    .isEqualTo(PaymentOutcome.DELIVERY_SCHEDULED);
+            assertThat(aircraft.status()).isEqualTo(AircraftStatus.IN_DELIVERY);
+            assertThat(aircraft.deliveryDueAt()).contains(T0.plusSeconds(1).plus(Duration.ofMinutes(10)));
+            assertThat(aircraft.deliveredAt()).isEmpty();
+            assertThat(aircraft.purchaseRequest().state()).isEqualTo(RequestState.PAID);
+            AircraftDeliveryScheduled scheduled = (AircraftDeliveryScheduled) aircraft.pullDomainEvents().get(0);
+            assertThat(scheduled.registration()).isEqualTo(new Registration("AM-7Q3K"));
+            assertThat(scheduled.modelId()).isEqualTo(SMALL.id());
+            assertThat(scheduled.deliveryDueAt()).isEqualTo(T0.plusSeconds(1).plus(Duration.ofMinutes(10)));
 
-            assertThat(aircraft.confirmPayment(purchase, T0.plusSeconds(2))).isEqualTo(PaymentOutcome.NO_CHANGE);
+            assertThat(aircraft.confirmPayment(purchase, DeliveryTimes.DEFAULT, T0.plusSeconds(2))).isEqualTo(PaymentOutcome.NO_CHANGE);
             assertThat(aircraft.rejectPayment(purchase, new CancelReason("wallet.insufficient_funds"), T0))
                     .isEqualTo(PaymentOutcome.NO_CHANGE);
             assertThat(aircraft.pullDomainEvents()).isEmpty();
@@ -153,14 +158,14 @@ class AircraftTest {
 
             assertThat(aircraft.rejectPayment(purchase, new CancelReason("wallet.insufficient_funds"), T0))
                     .isEqualTo(PaymentOutcome.NO_CHANGE);
-            assertThat(aircraft.confirmPayment(purchase, T0)).isEqualTo(PaymentOutcome.NO_CHANGE);
+            assertThat(aircraft.confirmPayment(purchase, DeliveryTimes.DEFAULT, T0)).isEqualTo(PaymentOutcome.NO_CHANGE);
             assertThat(aircraft.pullDomainEvents()).isEmpty();
         }
 
         @Test
         void foreignRequestIdIsRejected() {
             Aircraft aircraft = ordered(SMALL, RequestId.newId());
-            assertThatThrownBy(() -> aircraft.confirmPayment(RequestId.newId(), T0))
+            assertThatThrownBy(() -> aircraft.confirmPayment(RequestId.newId(), DeliveryTimes.DEFAULT, T0))
                     .isInstanceOf(InvariantViolationException.class)
                     .hasFieldOrPropertyWithValue("code", Aircraft.REQUEST_MISMATCH);
         }
@@ -179,7 +184,7 @@ class AircraftTest {
             assertThat(cancelled.reason().code()).isEqualTo("fleet.payment_timeout");
             assertThat(aircraft.expireOverduePayment(T0.plus(TIMEOUT.multipliedBy(2)), TIMEOUT)).isFalse();
 
-            assertThat(aircraft.confirmPayment(purchase, T0.plus(TIMEOUT).plusSeconds(5)))
+            assertThat(aircraft.confirmPayment(purchase, DeliveryTimes.DEFAULT, T0.plus(TIMEOUT).plusSeconds(5)))
                     .isEqualTo(PaymentOutcome.REFUND_REQUESTED);
             AircraftRefundRequested refund = (AircraftRefundRequested) aircraft.pullDomainEvents().get(0);
             assertThat(refund.amount()).isEqualTo(Money.cash(1_200_000));
@@ -188,7 +193,7 @@ class AircraftTest {
             assertThat(aircraft.purchaseRequest().refundRequestId()).isEqualTo(refund.refundRequestId());
             assertThat(aircraft.status()).isEqualTo(AircraftStatus.CANCELLED);
 
-            assertThat(aircraft.confirmPayment(purchase, T0.plus(TIMEOUT).plusSeconds(9)))
+            assertThat(aircraft.confirmPayment(purchase, DeliveryTimes.DEFAULT, T0.plus(TIMEOUT).plusSeconds(9)))
                     .isEqualTo(PaymentOutcome.NO_CHANGE);
             assertThat(aircraft.pullDomainEvents()).isEmpty();
         }
@@ -450,14 +455,14 @@ class AircraftTest {
             assertThat(aircraft.wearPercent(CLOCK, day40)).isPositive(); // keeps flying while pending
             aircraft.pullDomainEvents();
 
-            assertThat(aircraft.confirmPayment(check, day40)).isEqualTo(PaymentOutcome.CHECK_COMPLETED);
+            assertThat(aircraft.confirmPayment(check, DeliveryTimes.DEFAULT, day40)).isEqualTo(PaymentOutcome.CHECK_COMPLETED);
 
             assertThat(aircraft.wearPercent(CLOCK, day40)).isZero();
             assertThat(aircraft.ageBand(CLOCK, day40)).isEqualTo(2);
             assertThat(aircraft.assignment()).isPresent();
             assertThat(aircraft.pendingCheck()).isEmpty();
             assertThat(((MaintenanceCheckCompleted) aircraft.pullDomainEvents().get(0)).check()).isEqualTo(CheckType.A);
-            assertThat(aircraft.confirmPayment(check, day40)).isEqualTo(PaymentOutcome.NO_CHANGE);
+            assertThat(aircraft.confirmPayment(check, DeliveryTimes.DEFAULT, day40)).isEqualTo(PaymentOutcome.NO_CHANGE);
             // Flying again after the check.
             assertThat(aircraft.wearPercent(CLOCK, day40.plus(Duration.ofMinutes(168)))).isEqualTo(9898 * 12 / 6000);
         }
@@ -469,7 +474,7 @@ class AircraftTest {
             RequestId check = RequestId.newId();
             aircraft.requestCheck(CheckType.D, Money.cash(120_000), check, CLOCK, day40);
 
-            aircraft.confirmPayment(check, day40);
+            aircraft.confirmPayment(check, DeliveryTimes.DEFAULT, day40);
 
             assertThat(aircraft.wearPercent(CLOCK, day40)).isZero();
             assertThat(aircraft.ageBand(CLOCK, day40)).isEqualTo(1);
@@ -498,11 +503,11 @@ class AircraftTest {
             assertThat(aircraft.pendingCheck()).isEmpty();
             aircraft.pullDomainEvents();
 
-            assertThat(aircraft.confirmPayment(second, now.plus(TIMEOUT))).isEqualTo(PaymentOutcome.REFUND_REQUESTED);
+            assertThat(aircraft.confirmPayment(second, DeliveryTimes.DEFAULT, now.plus(TIMEOUT))).isEqualTo(PaymentOutcome.REFUND_REQUESTED);
             AircraftRefundRequested refund = (AircraftRefundRequested) aircraft.pullDomainEvents().get(0);
             assertThat(refund.amount()).isEqualTo(Money.cash(120_000));
             assertThat(aircraft.wearPercent(CLOCK, now)).isPositive(); // a refunded check did nothing
-            assertThat(aircraft.confirmPayment(second, now.plus(TIMEOUT))).isEqualTo(PaymentOutcome.NO_CHANGE);
+            assertThat(aircraft.confirmPayment(second, DeliveryTimes.DEFAULT, now.plus(TIMEOUT))).isEqualTo(PaymentOutcome.NO_CHANGE);
         }
     }
 }

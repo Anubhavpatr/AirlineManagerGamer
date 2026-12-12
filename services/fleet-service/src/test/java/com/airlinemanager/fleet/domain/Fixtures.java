@@ -5,6 +5,7 @@ import com.airlinemanager.fleet.domain.model.AircraftId;
 import com.airlinemanager.fleet.domain.model.AircraftModel;
 import com.airlinemanager.fleet.domain.model.AircraftModelId;
 import com.airlinemanager.fleet.domain.model.CabinLayout;
+import com.airlinemanager.fleet.domain.model.DeliveryTimes;
 import com.airlinemanager.fleet.domain.model.GameClock;
 import com.airlinemanager.fleet.domain.model.Iata;
 import com.airlinemanager.fleet.domain.model.Money;
@@ -15,6 +16,7 @@ import com.airlinemanager.fleet.domain.model.RequestId;
 import com.airlinemanager.fleet.domain.model.RouteId;
 import com.airlinemanager.fleet.domain.model.RunwayCategory;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -58,13 +60,26 @@ public final class Fixtures {
         return aircraft;
     }
 
-    /** An aircraft delivered at T0, events already pulled. */
+    /** Delivery times of zero: paid and delivered at the same instant. */
+    public static final DeliveryTimes INSTANT_DELIVERY = new DeliveryTimes(Duration.ZERO, Duration.ZERO, Duration.ZERO);
+
+    /** A paid aircraft in delivery until {@code T0 + 10 min} (the default for SMALL), events already pulled. */
+    public static Aircraft inDelivery(AircraftModel model) {
+        RequestId purchase = RequestId.newId();
+        Aircraft aircraft = ordered(model, purchase);
+        aircraft.confirmPayment(purchase, DeliveryTimes.DEFAULT, T0);
+        aircraft.pullDomainEvents();
+        return aircraft;
+    }
+
+    /** An aircraft paid and delivered at T0, events already pulled. */
     public static Aircraft delivered(AircraftModel model) {
         RequestId purchase = RequestId.newId();
         Aircraft aircraft = Aircraft.order(AircraftId.newId(), PLAYER, model,
                 model == SMALL ? new CabinLayout(30, 6, 0) : new CabinLayout(200, 20, 10),
                 new Registration("AM-7Q3K"), purchase, T0);
-        aircraft.confirmPayment(purchase, T0);
+        aircraft.confirmPayment(purchase, INSTANT_DELIVERY, T0);
+        aircraft.deliver(T0);
         aircraft.pullDomainEvents();
         return aircraft;
     }

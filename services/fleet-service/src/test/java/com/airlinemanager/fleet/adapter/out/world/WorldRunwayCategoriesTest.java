@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
@@ -88,5 +89,18 @@ class WorldRunwayCategoriesTest {
         assertThatThrownBy(() -> categories.categoryOf(new Iata("OOP"))).isInstanceOf(AirportsUnavailableException.class);
         world.stop(0);
         assertThatThrownBy(() -> categories.categoryOf(new Iata("LHR"))).isInstanceOf(AirportsUnavailableException.class);
+    }
+
+    @Test
+    void refusesToRunInsideADatabaseTransaction() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThatThrownBy(() -> categories.categoryOf(new Iata("DXB")))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Remote call inside a database transaction");
+            assertThat(requests).isEmpty();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
     }
 }

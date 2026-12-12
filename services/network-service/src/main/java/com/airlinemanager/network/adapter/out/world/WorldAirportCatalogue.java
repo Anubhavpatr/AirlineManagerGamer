@@ -54,6 +54,7 @@ class WorldAirportCatalogue implements AirportCatalogue {
 
     @Override
     public Optional<AirportProfile> findByIata(Iata iata) {
+        NoTransactionGuard.requireNoTransaction(); // before the cache too, so misuse always shows
         AirportProfile cached = cache.get(iata);
         if (cached != null) {
             return Optional.of(cached);

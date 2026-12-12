@@ -32,7 +32,11 @@ export const AircraftModelSchema = z.object({
 });
 export type AircraftModel = z.infer<typeof AircraftModelSchema>;
 
-export const AircraftStatusSchema = z.enum(["PENDING_PAYMENT", "IN_SERVICE", "CANCELLED"]);
+/**
+ * PENDING_PAYMENT → IN_DELIVERY (paid, on its way, round 6) → IN_SERVICE → SOLD (terminal, round 6);
+ * PENDING_PAYMENT → CANCELLED. The list never contains SOLD aircraft.
+ */
+export const AircraftStatusSchema = z.enum(["PENDING_PAYMENT", "IN_DELIVERY", "IN_SERVICE", "CANCELLED", "SOLD"]);
 export type AircraftStatus = z.infer<typeof AircraftStatusSchema>;
 
 export const CheckTypeSchema = z.enum(["A", "D"]);
@@ -72,7 +76,21 @@ export const AircraftSchema = CabinLayoutSchema.extend({
   /** ISO-8601 instant, null until delivered. */
   deliveredAt: z.string().nullable(),
   /** Why the order was cancelled (e.g. a wallet rejection code); null otherwise. */
-  cancelReason: z.string().nullable()
+  cancelReason: z.string().nullable(),
+  /**
+   * Additive (round 6): ISO-8601 instant the aircraft reaches the player while IN_DELIVERY, null
+   * once delivered. Optional so a backend without the field still parses.
+   */
+  deliveryDueAt: z.string().nullable().optional(),
+  /**
+   * Additive (round 6, `GET /aircraft/{id}`): minutes of the week (0..10079, Monday 00:00) at which
+   * a round trip starts. Present while assigned; the list may leave it out.
+   */
+  departures: z.array(z.number().int().min(0).max(10_079)).nullable().optional(),
+  /** Additive (round 6): one round trip on the assigned route, in game minutes. Null when unassigned. */
+  roundTripMinutes: z.number().int().positive().nullable().optional(),
+  /** Additive (round 6): share of the week flown, a fraction 0..1 (rotations × round trip / 10,080). */
+  utilisation: z.number().min(0).nullable().optional()
 });
 export type Aircraft = z.infer<typeof AircraftSchema>;
 
@@ -101,6 +119,32 @@ export const CheckAcceptedSchema = z.object({
 });
 export type CheckAccepted = z.infer<typeof CheckAcceptedSchema>;
 
+/** `GET …/sale-quote` (round 6): what the market pays now; the price guard of the sale compares with it. */
+export const SaleQuoteSchema = z.object({
+  /** Cash paid on sale, never below `partsValue`. */
+  value: z.number(),
+  /** The floor: 10 % of the purchase price. */
+  partsValue: z.number(),
+  ageBand: z.number().int(),
+  /** Wear percent, 0..100. */
+  wear: z.number()
+});
+export type SaleQuote = z.infer<typeof SaleQuoteSchema>;
+
+/** The 202 answer to a sale: the aircraft is SOLD; the credit goes through the wallet. */
+export const SaleAcceptedSchema = z.object({
+  aircraftId: z.string(),
+  value: z.number(),
+  requestId: z.string()
+});
+export type SaleAccepted = z.infer<typeof SaleAcceptedSchema>;
+
+/** Replaces the whole week: every departure is a minute of the week starting a round trip. */
+export interface ScheduleRequest {
+  routeId: string;
+  departures: number[];
+}
+
 /** Stable error codes from fleet-service's ProblemDetail responses. */
 export const FLEET_ERRORS = {
   modelNotFound: "fleet.model_not_found",
@@ -113,7 +157,12 @@ export const FLEET_ERRORS = {
   aircraftNotInService: "fleet.aircraft_not_in_service",
   aircraftWornOut: "fleet.aircraft_worn_out",
   paymentPending: "fleet.payment_pending",
-  checkNotNeeded: "fleet.check_not_needed"
+  checkNotNeeded: "fleet.check_not_needed",
+  // Round 6
+  aircraftAssigned: "fleet.aircraft_assigned",
+  saleValueChanged: "fleet.sale_value_changed",
+  scheduleOverlap: "fleet.schedule_overlap",
+  invalidSchedule: "fleet.invalid_schedule"
 } as const;
 
 export type FleetErrorCode = (typeof FLEET_ERRORS)[keyof typeof FLEET_ERRORS];
@@ -154,4 +203,19 @@ export function unassignAircraft(aircraftId: string): Promise<void> {
 
 export function requestCheck(aircraftId: string, type: CheckType): Promise<CheckAccepted> {
   return httpPost(`${aircraftPath(aircraftId)}/checks`, { type }, CheckAcceptedSchema);
+}
+
+/** What selling the aircraft now would pay. */
+export function getSaleQuote(aircraftId: string): Promise<SaleQuote> {
+  return httpGet(`${aircraftPath(aircraftId)}/sale-quote`, SaleQuoteSchema);
+}
+
+/** Sells for at least `minValue` (the quote shown), else 409 `fleet.sale_value_changed`. */
+export function sellAircraft(aircraftId: string, minValue: number): Promise<SaleAccepted> {
+  return httpPost(`${aircraftPath(aircraftId)}/sale`, { minValue }, SaleAcceptedSchema);
+}
+
+/** Replaces the aircraft's weekly departures on the route (round 6). Answers the updated aircraft. */
+export function setSchedule(aircraftId: string, body: ScheduleRequest): Promise<Aircraft> {
+  return httpPut(`${aircraftPath(aircraftId)}/schedule`, body, AircraftSchema);
 }

@@ -245,6 +245,51 @@ a.icon-button { text-decoration: none; }
 .stepper input { width: 5rem; text-align: center; padding: 0.5rem; border-radius: 8px; border: 1px solid var(--panel-edge); background: #0e2036; color: var(--text); font: inherit; }
 .stepper__button { width: 2.4rem; border-radius: 8px; border: 1px solid var(--panel-edge); background: transparent; color: var(--text); font-size: 1.1rem; }
 
+/* fleet round 6: delivery, sale, weekly calendar (ADR 0022) */
+.aircraft-status--in-delivery { color: var(--accent); }
+.aircraft-status--sold { color: var(--muted); }
+.delivery-countdown { font-variant-numeric: tabular-nums; color: var(--accent); }
+.aircraft-card__utilisation { flex: 1 1 260px; }
+.fleet-dialog__panel--wide { width: min(980px, 100%); }
+.sell-form { display: flex; flex-direction: column; gap: 1rem; }
+.sell-form__facts { gap: 0.6rem 1.75rem; }
+.sell-form__hint { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.sell-form__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
+.utilisation { display: grid; grid-template-columns: minmax(120px, 1fr) auto; align-items: center; gap: 0.75rem; }
+.utilisation__track { position: relative; height: 0.6rem; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--panel-edge); }
+.utilisation__fill { height: 100%; border-radius: inherit; }
+.utilisation__target { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; margin-left: -1px; background: var(--text); }
+.utilisation__text { font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.utilisation--good .utilisation__fill { background: #6fdc9a; }
+.utilisation--good .utilisation__text { color: #6fdc9a; }
+.utilisation--low .utilisation__fill { background: var(--accent); }
+.utilisation--low .utilisation__text { color: var(--accent); }
+.schedule { display: flex; flex-direction: column; gap: 0.8rem; }
+.schedule__hint, .schedule__count { margin: 0; font-size: 0.88rem; color: var(--muted); }
+.schedule__hint strong { color: var(--text); }
+.schedule__week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.25rem; overflow-x: auto; }
+.schedule__day { display: flex; flex-direction: column; gap: 0.2rem; min-width: 3.4rem; }
+.schedule__day-name { text-align: center; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.schedule__column { position: relative; display: grid; grid-template-rows: repeat(24, 0.95rem); border-radius: 8px;
+  border: 1px solid var(--panel-edge); background: rgba(14, 32, 54, 0.6); overflow: hidden; }
+.schedule__cell { position: relative; padding: 0; border: 0; border-top: 1px solid rgba(120, 180, 230, 0.08); background: transparent; color: var(--muted); }
+.schedule__cell:first-child { border-top: 0; }
+.schedule__cell:not(:disabled):hover { background: rgba(255, 207, 90, 0.12); }
+.schedule__cell:focus-visible { outline-offset: -2px; }
+.schedule__hour { position: absolute; left: 0.2rem; top: 0; font-size: 0.6rem; line-height: 1; pointer-events: none; }
+.schedule__block { position: absolute; left: 0.15rem; right: 0.15rem; z-index: 1; padding: 0 0.2rem; border-radius: 5px;
+  border: 1px solid #6fdc9a; background: rgba(111, 220, 154, 0.28); color: var(--text); text-align: left; overflow: hidden; }
+.schedule__block:not(:disabled):hover { background: rgba(255, 107, 107, 0.3); border-color: var(--danger); }
+.schedule__block:focus-visible { z-index: 2; }
+.schedule__block--continued { border-top-left-radius: 0; border-top-right-radius: 0; border-top-style: dashed; }
+.schedule__block--continues { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-style: dashed; }
+.schedule__block--clash { border-color: var(--danger); background: rgba(255, 107, 107, 0.35); }
+.schedule__block-time { display: block; font-size: 0.62rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.schedule__add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
+.schedule__feedback { min-height: 1.2em; margin: 0; font-size: 0.85rem; color: var(--muted); }
+.schedule__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.schedule__spacer { flex: 1 1 auto; }
+
 @media (max-width: 760px) {
   .home__top { grid-template-columns: 1fr; }
   .game-clock { justify-self: start; }
@@ -259,6 +304,8 @@ a.icon-button { text-decoration: none; }
   .cabin__hint { grid-column: 1 / 3; grid-row: 3; }
   .aircraft-card__actions { justify-content: flex-start; }
   .aircraft-card__reasons { text-align: left; }
+  .schedule__actions { justify-content: flex-start; }
+  .schedule__spacer { display: none; }
 }
 
 /* round 4: hubs, airport browser, audits, route quotes (ADR 0016) */

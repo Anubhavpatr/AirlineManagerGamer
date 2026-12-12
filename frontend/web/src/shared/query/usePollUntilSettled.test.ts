@@ -15,7 +15,7 @@ const poll = { intervalMs: 1000, timeoutMs: 5000 };
 /** Lets pending promises and due timers run inside act. */
 const tick = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-function setup(read: (id: string) => Promise<Thing | null>, ids: string[] = ["t-1"]) {
+function setup(read: (id: string) => Promise<Thing | null>, ids: string[] = ["t-1"], tuning = poll) {
   const onRead = vi.fn();
   const hook = renderHookWithClient(
     ({ ids }: { ids: string[] }) =>
@@ -26,7 +26,7 @@ function setup(read: (id: string) => Promise<Thing | null>, ids: string[] = ["t-
         isSettled: (t) => t.status === "DONE",
         seed: (id) => ({ id, status: "PENDING" }),
         onRead,
-        poll
+        poll: tuning
       }),
     { initialProps: { ids } }
   );
@@ -40,6 +40,18 @@ afterEach(() => {
 });
 
 describe("usePollUntilSettled", () => {
+  it("reports 'slow' at the deadline itself, even when no read ends after it", async () => {
+    const read = vi.fn().mockResolvedValue(pending);
+    const { result } = setup(read, ["t-1"], { intervalMs: 1000, timeoutMs: 1500 });
+
+    await tick(1000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(result.current.slow.size).toBe(0);
+    await tick(502); // past 1.5 s, before the next interval: only the deadline timer renders
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(result.current.slow.has("t-1")).toBe(true);
+  });
+
   it("reads one interval after it starts, then every interval, and stops once settled", async () => {
     const read = vi.fn().mockResolvedValueOnce(pending).mockResolvedValue(done);
     const { result, onRead } = setup(read);

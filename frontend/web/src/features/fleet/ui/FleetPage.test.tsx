@@ -21,10 +21,15 @@ function mockCatalogue(fit: Record<string, Record<string, Pick<AircraftModel, "f
   );
 }
 
-function renderPage() {
+/**
+ * Reads every 20 ms by default; a long timeout so a loaded machine never gives up early (the
+ * "gives up" test passes a short one). A test that checks a pending state between two reads slows
+ * the reads down, so a loaded machine cannot finish both before the check.
+ */
+function renderPage(timeoutMs = 10_000, intervalMs = 20) {
   renderWithClient(
     <MemoryRouter>
-      <FleetPage pollOptions={{ intervalMs: 20, timeoutMs: 200 }} />
+      <FleetPage pollOptions={{ intervalMs, timeoutMs }} />
     </MemoryRouter>
   );
 }
@@ -85,7 +90,7 @@ describe("FleetPage: buying", () => {
     const buy = vi.spyOn(fleetApi, "buyAircraft").mockResolvedValue({ aircraftId: "a-9", status: "PENDING_PAYMENT", price: 9_000_000 });
     const delivered = aircraft({ aircraftId: "a-9", modelId: "AM-90", modelName: "Hopper 90", registration: "AM-9ZZZ", economy: 70, business: 10, first: 0, wearPercent: 0 });
     vi.spyOn(fleetApi, "getAircraft").mockResolvedValueOnce({ ...delivered, status: "PENDING_PAYMENT" }).mockResolvedValue(delivered);
-    renderPage();
+    renderPage(10_000, 250);
 
     fireEvent.click(await screen.findByRole("button", { name: "Buy Hopper 90" }));
     const dialog = screen.getByRole("dialog", { name: "Buy Hopper 90" });
@@ -104,7 +109,7 @@ describe("FleetPage: buying", () => {
     expect(within(card).getByText("Awaiting payment")).toBeTruthy();
     expect(within(card).getByText(/Waiting for the payment/)).toBeTruthy();
 
-    await waitFor(() => expect(within(screen.getByTestId("aircraft-a-9")).getByText("In service")).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByTestId("aircraft-a-9")).getByText("In service")).toBeTruthy(), { timeout: 10_000 });
     expect(within(screen.getByTestId("aircraft-a-9")).getByText(/AM-9ZZZ/)).toBeTruthy();
   });
 
@@ -212,7 +217,7 @@ describe("FleetPage: fleet list and actions", () => {
     vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([pending]);
     mockCatalogue();
     vi.spyOn(fleetApi, "getAircraft").mockResolvedValue(pending);
-    renderPage();
+    renderPage(200);
 
     expect(await screen.findByText(/Still processing/, undefined, { timeout: 2000 })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();

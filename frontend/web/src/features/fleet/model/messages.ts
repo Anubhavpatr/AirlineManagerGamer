@@ -16,7 +16,11 @@ export const FLEET_ERROR_MESSAGES: Readonly<Record<FleetErrorCode, string>> = {
   [FLEET_ERRORS.aircraftNotInService]: "Only aircraft in service can do this. The order may still be waiting for payment or was cancelled.",
   [FLEET_ERRORS.aircraftWornOut]: "The aircraft is too worn to fly. Run a Check A or Check D first.",
   [FLEET_ERRORS.paymentPending]: "A payment for this aircraft is still being processed. Try again once it has settled.",
-  [FLEET_ERRORS.checkNotNeeded]: "The aircraft is barely worn, so no check is needed yet."
+  [FLEET_ERRORS.checkNotNeeded]: "The aircraft is barely worn, so no check is needed yet.",
+  [FLEET_ERRORS.aircraftAssigned]: "The aircraft flies a route. Unassign it before selling it.",
+  [FLEET_ERRORS.saleValueChanged]: "The sale value has changed since you looked. Check the new value and confirm again.",
+  [FLEET_ERRORS.scheduleOverlap]: "Two round trips in this week overlap. Move or remove one of them.",
+  [FLEET_ERRORS.invalidSchedule]: "The week needs at least one departure."
 };
 
 const OTHER_MESSAGES: Readonly<Record<string, string>> = {
@@ -39,8 +43,10 @@ export function cancelReasonText(reason: string | null): string {
 
 export const STATUS_LABELS: Readonly<Record<AircraftStatus, string>> = {
   PENDING_PAYMENT: "Awaiting payment",
+  IN_DELIVERY: "In delivery",
   IN_SERVICE: "In service",
-  CANCELLED: "Cancelled"
+  CANCELLED: "Cancelled",
+  SOLD: "Sold"
 };
 
 /** Wear limits from the brief: at 80 % the aircraft cannot fly a route, at 100 % it is grounded. */

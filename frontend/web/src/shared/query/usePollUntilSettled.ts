@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Query, QueryKey, useQueries } from "@tanstack/react-query";
 
 /** How often to read and when to give up. */
@@ -93,6 +93,21 @@ export function usePollUntilSettled<T>({ ids, queryKey, read, isSettled, seed, o
     const result = results[i]!;
     values.set(id, result.data ?? null);
     if (!result.isFetching && timedOut(id) && !settledSinceStart(id, result.data, result.dataUpdatedAt)) slow.add(id);
+  });
+
+  // Re-render once at the next deadline. Without it, a read that ends just before the deadline
+  // renders "not slow yet", the options effect then stops the interval just after it, and nothing
+  // renders again: "still processing" would never show. A one-shot timer, not a poll: nothing is read.
+  useEffect(() => {
+    const at = Date.now();
+    let next = Infinity;
+    for (const id of ids) {
+      const deadline = (starts.current.get(id) ?? at) + timeoutMs;
+      if (deadline > at && deadline < next) next = deadline;
+    }
+    if (next === Infinity) return;
+    const timer = setTimeout(() => rerender((n) => n + 1), next - at + 1);
+    return () => clearTimeout(timer);
   });
 
   const recheck = useCallback((id: string) => {

@@ -6,7 +6,7 @@ import { ageBandText, cancelReasonText, errorMessage, FLEET_ERROR_MESSAGES, haul
 describe("fleet messages", () => {
   it("has a plain sentence for every fleet.* code of the contract", () => {
     const codes = Object.values(FLEET_ERRORS);
-    expect(codes).toHaveLength(11);
+    expect(codes).toHaveLength(15);
     for (const code of codes) {
       const message = errorMessage(new ApiError(409, code, "server detail"));
       expect(message, code).not.toBe("server detail");

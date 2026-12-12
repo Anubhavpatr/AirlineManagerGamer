@@ -4,6 +4,8 @@ import { RouteView } from "../../network/api/networkApi";
 import { Aircraft, AircraftModel, AircraftStatus, CheckType } from "../api/fleetApi";
 import { ageBandText, cancelReasonText, STATUS_LABELS, WEAR_NO_TAKEOFF } from "../model/messages";
 import { routeName } from "./Catalogue";
+import { DeliveryCountdown } from "./DeliveryCountdown";
+import { UtilisationMeter } from "./UtilisationMeter";
 import { WearBar } from "./WearBar";
 
 interface Props {
@@ -24,12 +26,17 @@ interface Props {
   onUnassign: (aircraft: Aircraft) => void;
   onReconfigure: (aircraft: Aircraft) => void;
   onCheck: (aircraft: Aircraft, type: CheckType) => void;
+  onSell: (aircraft: Aircraft) => void;
+  onSchedule: (aircraft: Aircraft) => void;
   onRecheck: (aircraftId: string) => void;
 }
 
 export function AircraftStatusBadge({ status }: { status: AircraftStatus }) {
   return <span className={`route-status aircraft-status--${status.toLowerCase().replace("_", "-")}`}>{STATUS_LABELS[status]}</span>;
 }
+
+/** Why every action of an aircraft on its way is disabled (brief round 6, A). */
+export const IN_DELIVERY_REASON = "On its way to your hub: actions unlock once it is delivered.";
 
 const seats = (a: Aircraft) => `${a.economy} Economy · ${a.business} Business · ${a.first} First`;
 
@@ -60,6 +67,8 @@ function AircraftCard({
   onUnassign,
   onReconfigure,
   onCheck,
+  onSell,
+  onSchedule,
   onRecheck
 }: Omit<Props, "aircraft"> & { aircraft: Aircraft }) {
   const id = useId();
@@ -68,17 +77,35 @@ function AircraftCard({
   const isBusy = busy.has(a.aircraftId);
   const assignedRoute = a.assignment ? routes.get(a.assignment.routeId) : undefined;
   const inService = a.status === "IN_SERVICE";
+  const inDelivery = a.status === "IN_DELIVERY";
+  /** Aircraft that have actions: in service, or on their way (all disabled with a reason). */
+  const hasActions = inService || inDelivery;
 
-  const assignBlock = !routesReady
+  const assignBlock = inDelivery
+    ? IN_DELIVERY_REASON
+    : !routesReady
     ? "Loading your routes…"
     : routes.size === 0
       ? "Open a route on the Network page first."
       : a.wearPercent >= WEAR_NO_TAKEOFF
         ? "Too worn to fly: run a check first."
         : null;
-  const cabinBlock = a.assignment ? "Unassign the aircraft to change its cabin." : !model ? "Loading the catalogue…" : null;
-  const checkBlock = a.pendingCheck ? `Check ${a.pendingCheck} is waiting for payment.` : null;
-  const reasons = [assignBlock, cabinBlock, checkBlock].filter((r, i, all): r is string => r !== null && all.indexOf(r) === i);
+  const cabinBlock = inDelivery
+    ? IN_DELIVERY_REASON
+    : a.assignment
+      ? "Unassign the aircraft to change its cabin."
+      : !model
+        ? "Loading the catalogue…"
+        : null;
+  const checkBlock = inDelivery ? IN_DELIVERY_REASON : a.pendingCheck ? `Check ${a.pendingCheck} is waiting for payment.` : null;
+  const sellBlock = inDelivery
+    ? IN_DELIVERY_REASON
+    : a.assignment
+      ? "Unassign the aircraft before selling it."
+      : a.pendingCheck
+        ? `Check ${a.pendingCheck} is waiting for payment.`
+        : null;
+  const reasons = [assignBlock, cabinBlock, checkBlock, sellBlock].filter((r, i, all): r is string => r !== null && all.indexOf(r) === i);
   const reasonsId = `${id}-reasons`;
   const describedBy = (blocked: string | null) => (blocked ? reasonsId : undefined);
 
@@ -112,7 +139,23 @@ function AircraftCard({
                   : "Unassigned"}
               </dd>
             </div>
+            {a.assignment && a.utilisation != null && (
+              <div className="aircraft-card__utilisation">
+                <dt>Use of the week</dt>
+                <dd>
+                  <UtilisationMeter fraction={a.utilisation} />
+                </dd>
+              </div>
+            )}
           </>
+        )}
+        {inDelivery && (
+          <div>
+            <dt>Delivery</dt>
+            <dd>
+              <DeliveryCountdown aircraft={a} />
+            </dd>
+          </div>
         )}
         {!inService && (
           <div>
@@ -150,9 +193,17 @@ function AircraftCard({
             <span className="spinner" aria-hidden="true" /> Check {a.pendingCheck} requested, waiting for the payment…
           </p>
         ))}
+      {inDelivery && slow.has(a.aircraftId) && (
+        <div className="route-card__note">
+          <p>Still arriving. The delivery is taking longer than usual.</p>
+          <button type="button" className="button button--secondary button--small" onClick={() => onRecheck(a.aircraftId)}>
+            Check again
+          </button>
+        </div>
+      )}
       {a.status === "CANCELLED" && <p className="route-card__note route-card__note--bad">{cancelReasonText(a.cancelReason)}</p>}
 
-      {inService && (
+      {hasActions && (
         <div className="aircraft-card__actions" role="group" aria-label={`Actions for ${name}`}>
           <button
             type="button"
@@ -163,7 +214,12 @@ function AircraftCard({
           >
             {a.assignment ? "Reassign" : "Assign"}
           </button>
-          {a.assignment && (
+          {inService && a.assignment && (
+            <button type="button" className="button button--secondary button--small" disabled={isBusy} onClick={() => onSchedule(a)}>
+              Schedule
+            </button>
+          )}
+          {inService && a.assignment && (
             <button type="button" className="button button--secondary button--small" disabled={isBusy} onClick={() => onUnassign(a)}>
               Unassign
             </button>
@@ -194,9 +250,18 @@ function AircraftCard({
               </button>
             );
           })}
+          <button
+            type="button"
+            className="button button--secondary button--small aircraft-card__sell"
+            disabled={isBusy || sellBlock !== null}
+            aria-describedby={describedBy(sellBlock)}
+            onClick={() => onSell(a)}
+          >
+            Sell
+          </button>
         </div>
       )}
-      {inService && reasons.length > 0 && (
+      {hasActions && reasons.length > 0 && (
         <p id={reasonsId} className="aircraft-card__reasons">
           {reasons.join(" ")}
         </p>

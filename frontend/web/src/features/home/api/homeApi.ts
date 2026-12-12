@@ -41,8 +41,11 @@ const BadgesSchema = z.object({
   stock: z.number().int()
 });
 
-/** Counts behind the Home Fleet button. */
-export const HomeFleetSchema = z.object({ aircraft: z.number().int(), unassigned: z.number().int() });
+/**
+ * Counts behind the Home Fleet button. `onOrder` (round 6, additive): paid aircraft still on their
+ * way; optional so a home-view without the field still parses (treated as 0).
+ */
+export const HomeFleetSchema = z.object({ aircraft: z.number().int(), unassigned: z.number().int(), onOrder: z.number().int().min(0).optional() });
 export type HomeFleet = z.infer<typeof HomeFleetSchema>;
 
 /** A hub as the Home read model knows it. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "../../../shared/api/ApiError";
 import * as networkApi from "../../network/api/networkApi";
@@ -7,6 +7,7 @@ import * as fleetApi from "../api/fleetApi";
 import { AircraftModel } from "../api/fleetApi";
 import { activeRoute, aircraft, model } from "../testing/fixtures";
 import { FleetPage } from "./FleetPage";
+import { renderWithClient } from "../../../shared/testing/render";
 
 const DXB_LHR = activeRoute();
 const DXB_DOH = activeRoute({ routeId: "r-2", from: "DXB", to: "DOH", distanceKm: 380 });
@@ -21,7 +22,7 @@ function mockCatalogue(fit: Record<string, Record<string, Pick<AircraftModel, "f
 }
 
 function renderPage() {
-  render(
+  renderWithClient(
     <MemoryRouter>
       <FleetPage pollOptions={{ intervalMs: 20, timeoutMs: 200 }} />
     </MemoryRouter>

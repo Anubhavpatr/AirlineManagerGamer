@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { ApiError } from "../../../shared/api/ApiError";
+import { useCallback, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { toApiError } from "../../../shared/api/ApiError";
+import { STALE_TIME } from "../../../shared/query/queryClient";
 import { AircraftModel, listModels } from "../api/fleetApi";
 import { errorMessage } from "./messages";
+import { fleetKeys } from "./queryKeys";
 
 export type CatalogueState =
   | { status: "idle" }
@@ -17,35 +20,28 @@ export interface UseCatalogue {
 }
 
 /**
- * The aircraft catalogue, optionally for one route (`?routeId=`), so each model says whether it
- * fits and how many round trips a week it can fly there. An answer for an older route is dropped.
- * With `enabled` false nothing is loaded (state "idle"), e.g. while a dialog is closed.
+ * The aircraft catalogue (`useQuery`, cached per route for `STALE_TIME.catalogue`), optionally for
+ * one route (`?routeId=`), so each model says whether it fits and how many round trips a week it can
+ * fly there. With `enabled` false nothing is loaded (state "idle"), e.g. while a dialog is closed.
+ * `state` keeps its identity while nothing changes (pages run effects on it).
  */
 export function useCatalogue(routeId: string | null, enabled = true): UseCatalogue {
-  const [state, setState] = useState<CatalogueState>({ status: enabled ? "loading" : "idle" });
-  const [generation, setGeneration] = useState(0);
+  const query = useQuery({
+    queryKey: fleetKeys.models(routeId),
+    queryFn: () => listModels(routeId),
+    enabled,
+    staleTime: STALE_TIME.catalogue
+  });
+  const { data, error, isError, isFetching } = query;
 
-  useEffect(() => {
-    if (!enabled) {
-      setState({ status: "idle" });
-      return;
-    }
-    let cancelled = false;
-    setState({ status: "loading" });
-    listModels(routeId)
-      .then((models) => {
-        if (!cancelled) setState({ status: "ready", models });
-      })
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        const error = e instanceof ApiError ? e : new ApiError(0, "client.unexpected", "Could not load the aircraft catalogue.");
-        setState({ status: "error", message: errorMessage(error) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [routeId, enabled, generation]);
+  const state = useMemo<CatalogueState>(() => {
+    if (!enabled) return { status: "idle" };
+    if (data) return { status: "ready", models: data };
+    if (isError && !isFetching) return { status: "error", message: errorMessage(toApiError(error, "Could not load the aircraft catalogue.")) };
+    return { status: "loading" };
+  }, [enabled, data, error, isError, isFetching]);
 
-  const reload = useCallback(() => setGeneration((g) => g + 1), []);
+  const { refetch } = query;
+  const reload = useCallback(() => void refetch(), [refetch]);
   return { state, routeId, reload };
 }

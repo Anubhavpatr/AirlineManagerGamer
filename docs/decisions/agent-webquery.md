@@ -257,3 +257,27 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
   the debounced text equals the current text; an answer to an older text is cached but never
   shown, and while typing the last shown results stay (as before).
 - **New test** `useAirportBrowser.test.ts` (cache across steps, retry only what failed).
+
+## 19. Fleet
+
+- **Chosen:** `useFleet`, `useCatalogue`, `useActiveRoutes` keep their shapes; `FleetPage` and the
+  widgets are unchanged apart from the `PollTuning` import. List: `useQuery(fleetKeys.aircraft.list())`.
+  Aircraft waiting for a payment (`isWaitingForPayment`: PENDING_PAYMENT or a `pendingCheck`, the
+  stop condition) are polled with `usePollUntilSettled` on `fleetKeys.aircraft.detail(id)`, each
+  read written into the list. Commands are mutations: buy (optimistic row from the 202),
+  reconfigure and assign (the server's aircraft), unassign (assignment cleared), check
+  (`pendingCheck` set, which starts polling). The four aircraft commands share
+  `mutationKey: fleetMutations.aircraftCommand`, and `busy` is derived with `useMutationState`.
+  A 409 re-reads the aircraft and a `fleet.aircraft_not_found` drops it, as before (`onError`).
+- **Invalidation after a write:** the aircraft list is marked stale (`refetchType: "none"`, the
+  cache already holds the answer) and `homeKeys.all` is invalidated (fleet counts, wallet), also
+  when a polled aircraft settles.
+- **`useCatalogue`:** `useQuery(fleetKeys.models(routeId))`, `enabled` as before, `staleTime`
+  5 min. **`useActiveRoutes`:** the network feature's `networkKeys.routes.list()` with
+  `select` (ACTIVE only, sorted), so Fleet and Network share one cached route list. Both memoize
+  `state`: `FleetPage` runs an effect on `catalogue.state`, and a new object per render would loop.
+- **`pollAircraft.ts` deleted** with its test; `isWaitingForPayment` moved into `useFleet.ts` and
+  its test into `useFleet.test.ts`.
+- **A test sample was incomplete:** `fleetApi.test.ts` fed `listModels` a model with three fields;
+  the schema rightly rejected it. The sample now uses the full `modelFixture`; the schema was not
+  loosened.

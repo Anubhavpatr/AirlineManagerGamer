@@ -22,6 +22,8 @@ import com.airlinemanager.fleet.domain.model.RequestId;
 import com.airlinemanager.fleet.domain.model.RouteId;
 import com.airlinemanager.fleet.domain.model.UnassignReason;
 import com.airlinemanager.outbox.OutboxMessage;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -74,10 +76,10 @@ class OutboxDomainEventPublisherTest {
                 PLAYER.toString(), "wallet.insufficient_funds"));
 
         OutboxMessage assigned = map(new AircraftAssigned(eventId, T0, aircraft, PLAYER, route, 2,
-                List.of(0, 5000)));
+                List.of(0, 5000), new CabinLayout(30, 6, 0), 520, 202, 350));
         assertFleetEvent(assigned, "fleet.AircraftAssigned");
         assertThat(assigned.payload()).isEqualTo(new AircraftAssignedPayloadV1(aircraft.toString(), PLAYER.toString(),
-                route.toString(), 2, List.of(0, 5000)));
+                route.toString(), 2, List.of(0, 5000), 30, 6, 0, 520, 202L, 350L));
 
         OutboxMessage unassigned = map(new AircraftUnassigned(eventId, T0, aircraft, PLAYER, route,
                 UnassignReason.ROUTE_CLOSED));
@@ -89,6 +91,36 @@ class OutboxDomainEventPublisherTest {
         assertFleetEvent(check, "fleet.MaintenanceCheckCompleted");
         assertThat(check.payload()).isEqualTo(new MaintenanceCheckCompletedPayloadV1(aircraft.toString(),
                 PLAYER.toString(), "D"));
+    }
+
+    /** ADR 0023: the payload contract, read as JSON with and without the round 7 fields. */
+    @Test
+    void aircraftAssignedPayloadWithAndWithoutTheRound7Fields() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode json = mapper.valueToTree(map(new AircraftAssigned(eventId, T0, aircraft, PLAYER, route, 2,
+                List.of(0, 5000), new CabinLayout(30, 6, 1), 520, 202, 350)).payload());
+        assertThat(json.size()).isEqualTo(11);
+        assertThat(json.get("economy").asInt()).isEqualTo(30);
+        assertThat(json.get("business").asInt()).isEqualTo(6);
+        assertThat(json.get("first").asInt()).isEqualTo(1);
+        assertThat(json.get("cruiseKmh").asInt()).isEqualTo(520);
+        assertThat(json.get("roundTripMinutes").asLong()).isEqualTo(202);
+        assertThat(json.get("distanceKm").asLong()).isEqualTo(350);
+        assertThat(json.get("weeklyRotations").asInt()).isEqualTo(2);
+        assertThat(json.get("departures")).hasSize(2);
+
+        String round6 = "{\"aircraftId\":\"a\",\"playerId\":\"p\",\"routeId\":\"r\",\"weeklyRotations\":1,"
+                + "\"departures\":[0]}";
+        AircraftAssignedPayloadV1 old = mapper.readValue(round6, AircraftAssignedPayloadV1.class);
+        assertThat(old.departures()).containsExactly(0);
+        assertThat(old.economy()).isNull();
+        assertThat(old.cruiseKmh()).isNull();
+        assertThat(old.roundTripMinutes()).isNull();
+        assertThat(old.distanceKm()).isNull();
+        AircraftAssignedPayloadV1 current = mapper.treeToValue(json, AircraftAssignedPayloadV1.class);
+        assertThat(current.first()).isEqualTo(1);
+        assertThat(mapper.readValue(mapper.writeValueAsString(current), AircraftAssignedPayloadV1.class))
+                .isEqualTo(current);
     }
 
     @Test

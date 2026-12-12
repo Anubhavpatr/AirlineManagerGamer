@@ -411,7 +411,8 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         }
         assignment = next;
         registerEvent(new AircraftAssigned(UUID.randomUUID(), assignedAt, id, playerId, route.id(),
-                next.weeklyRotations(), next.departures()));
+                next.weeklyRotations(), next.departures(), cabin, model.cruiseKmh(), roundTrip.minutes(),
+                route.distanceKm()));
         return true;
     }
 

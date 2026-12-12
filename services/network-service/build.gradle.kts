@@ -1,6 +1,7 @@
 dependencies {
     implementation(project(":libs:domain-core"))
     implementation(project(":libs:outbox"))
+    implementation(project(":libs:job-lease"))
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

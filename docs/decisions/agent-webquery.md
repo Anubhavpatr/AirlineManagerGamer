@@ -209,3 +209,22 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
 - **New test** `useHubs.test.ts` (there was none): stop condition, timeout + recheck, invalidation
   after both kinds of buy. Test change: two `expect(buy).toHaveBeenCalledWith("LHR")` became
   `await waitFor(...)`.
+
+## 16. Audits
+
+- **Chosen:** `useAudit` keeps its shape. History: `useQuery(networkKeys.audits.list(from, to))`,
+  disabled without a pair; a failed read counts as "no audits" (as before: the panel still offers
+  one). Request: `useMutation`; the pending audit is written to the front of the pair's list, the
+  list marked stale, `homeKeys.all` invalidated (the fee leaves the wallet). The newest audit is
+  polled (`networkKeys.audits.detail(id)`) while PENDING_PAYMENT; an audit accepted as already
+  settled is read once for its result (the old "round -1" read). Each read is written into the
+  pair's list, so `current`, `latestResult` and `lastCost` are derived from one list.
+  A pair change resets the mutation (error, spinner) and, the list key being different, stops
+  polling.
+- **Shared hook change:** seeds get `initialDataUpdatedAt: 0`, so a settled seed never counts as a
+  read made since polling started; it is read once. Test: "reads a settled seed once".
+- **`pollRoute.ts` / `pollUntil.ts` deleted** with their tests: nothing imports them any more; the
+  same cases (first read after one interval, null and failed reads, timeout, abort = unmount) are in
+  `usePollUntilSettled.test.ts`.
+- **New test** `useAudit.test.ts`. Test change: one `expect(request).toHaveBeenCalledWith(...)` in
+  `NewRoutePage.test.tsx` became `await waitFor(...)`.

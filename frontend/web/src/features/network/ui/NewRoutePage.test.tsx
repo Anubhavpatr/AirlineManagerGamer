@@ -97,7 +97,7 @@ describe("NewRoutePage: audit panel", () => {
     expect(request).not.toHaveBeenCalled();
     fireEvent.click(within(confirm).getByRole("button", { name: "Pay for the audit" }));
 
-    expect(request).toHaveBeenCalledWith({ from: "DXB", to: "LHR" });
+    await waitFor(() => expect(request).toHaveBeenCalledWith({ from: "DXB", to: "LHR" }));
     expect((await within(panel).findByText(/Audit requested/)).textContent).toContain("Paying 50,000 cash…");
     expect(within(panel).queryByRole("group", { name: "Audit result" })).toBeNull();
 

@@ -20,7 +20,10 @@ export interface PollSpec<T> {
   read: (id: string) => Promise<T | null>;
   /** The stop condition: true once the wallet (or whatever is awaited) has answered. */
   isSettled: (value: T) => boolean;
-  /** The copy already known, so polling does not read at once. Default null. */
+  /**
+   * The copy already known, so polling does not read at once. Default null. A settled seed still
+   * gets one read (e.g. an audit accepted as COMPLETED, whose result only a read brings).
+   */
   seed?: (id: string) => T | null;
   /** Every successful read, settled or not (e.g. to write it into a list's cache). */
   onRead?: (value: T) => void;
@@ -72,6 +75,8 @@ export function usePollUntilSettled<T>({ ids, queryKey, read, isSettled, seed, o
         return value;
       },
       initialData: seed ? seed(id) : null,
+      // The seed is what we knew before polling, not a read: it never stops the poll by itself.
+      initialDataUpdatedAt: 0,
       staleTime: Infinity,
       retry: false,
       refetchOnMount: false,

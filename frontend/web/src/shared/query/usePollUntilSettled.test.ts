@@ -118,4 +118,16 @@ describe("usePollUntilSettled", () => {
     await tick(2000);
     expect(read).toHaveBeenCalledTimes(3); // the old DONE answer does not stop the new poll
   });
+
+  it("reads a settled seed once (its details come only with a read), then stops", async () => {
+    const read = vi.fn().mockResolvedValue(done);
+    const { result } = renderHookWithClient(() =>
+      usePollUntilSettled<Thing>({ ids: ["t-1"], queryKey: (id) => ["seeded", id], read, isSettled: (t) => t.status === "DONE", seed: () => done, poll })
+    );
+    await tick(1000);
+    expect(read).toHaveBeenCalledOnce();
+    await tick(5000);
+    expect(read).toHaveBeenCalledOnce();
+    expect(result.current.slow.size).toBe(0);
+  });
 });

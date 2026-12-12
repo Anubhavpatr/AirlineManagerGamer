@@ -392,3 +392,51 @@ a.button { display: inline-block; text-decoration: none; text-align: center; }
   .airport-row__action { text-align: left; padding-top: 0.4rem; }
   .market-list { grid-template-columns: 1fr 1fr; }
 }
+
+/* Operations (round 7, ADR 0024): our own three-level palette for offer against demand. */
+:root { --offer-over: #7fb2ff; --offer-healthy: #6fdc9a; --offer-unmet: #ffa24c; --gain: #6fdc9a; }
+.offer-level--over { --level: var(--offer-over); }
+.offer-level--healthy { --level: var(--offer-healthy); }
+.offer-level--unmet { --level: var(--offer-unmet); }
+.offer-level--none { --level: var(--muted); }
+.operations__legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0 0 0.9rem; font-size: 0.8rem; color: var(--muted); }
+.operations__legend span::first-letter { color: var(--level); }
+.offer-chart { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.offer-chart__row > * { padding: 0.3rem 0.6rem 0.3rem 0; vertical-align: middle; }
+.offer-chart__class { width: 5.5rem; text-align: left; font-size: 0.85rem; font-weight: 600; }
+.offer-chart__bars { width: 100%; }
+.offer-chart__bar-line { display: flex; align-items: center; gap: 0.5rem; min-height: 0.9rem; }
+.offer-chart__bar { display: block; height: 0.55rem; min-width: 2px; border-radius: 999px; }
+.offer-chart__bar--demand { background: var(--level); }
+.offer-chart__bar--offer { background: transparent; border: 1px solid var(--level); }
+.offer-chart__figure { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.offer-chart__load { font-size: 0.85rem; white-space: nowrap; }
+.offer-chart__level { font-size: 0.75rem; font-weight: 600; color: var(--level); white-space: nowrap; }
+.profit { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.profit--gain { color: var(--gain); }
+.profit--loss { color: var(--danger); }
+.profit--even { color: var(--muted); }
+.fares-form { display: flex; flex-direction: column; gap: 0.6rem; padding-top: 0.9rem; border-top: 1px solid var(--panel-edge); }
+.fares-form__inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+.study-actions { gap: 0.5rem; flex-wrap: wrap; }
+.results-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.results-table th, .results-table td { padding: 0.4rem 0.8rem 0.4rem 0; text-align: left; border-bottom: 1px solid rgba(120, 180, 230, 0.12); }
+.results-table thead th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.results-table__lines > td { padding: 0.2rem 0 0.8rem 1rem; }
+.result-status { padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+.result-status--settled { color: var(--gain); }
+.result-status--unpaid { color: var(--danger); }
+.result-status--pending, .result-status--pending-payment { color: #9fc4ea; }
+.profit-chip { display: inline-flex; align-items: baseline; gap: 0.4rem; padding: 0.35rem 0.75rem; border-radius: 999px; background: var(--panel);
+  border: 1px solid var(--panel-edge); text-decoration: none; font-variant-numeric: tabular-nums; }
+.profit-chip__caption { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.profit-chip__amount { font-weight: 700; }
+.profit-chip--gain .profit-chip__amount { color: var(--gain); }
+.profit-chip--loss { border-color: rgba(255, 107, 107, 0.5); }
+.profit-chip--loss .profit-chip__amount { color: var(--danger); }
+.profit-chip--even .profit-chip__amount { color: var(--text); }
+.profit-chip__warning { font-size: 0.72rem; font-weight: 600; color: var(--danger); }
+@media (max-width: 760px) {
+  .fares-form__inputs { grid-template-columns: 1fr; }
+  .offer-chart__level { display: none; }
+}

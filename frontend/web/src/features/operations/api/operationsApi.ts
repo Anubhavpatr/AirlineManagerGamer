@@ -1,0 +1,161 @@
+import { z } from "zod";
+import { httpGet, httpPost, httpPut } from "../../../shared/api/httpClient";
+
+/**
+ * Mirrors operations-service's HTTP API (docs/next/round-7-brief.md, section B "HTTP API"; frozen
+ * for round 7). Versioned with the backend: change both together. The player is taken from the JWT
+ * only. Every response is parsed with the schema next to it; the types are inferred from the schemas.
+ * The per-class shape `{ economy, business, first }` is decision 1 of docs/decisions/agent-opsui.md.
+ */
+
+export const SEAT_CLASSES = ["economy", "business", "first"] as const;
+export type SeatClass = (typeof SEAT_CLASSES)[number];
+
+const wholeAmount = z.number().int();
+const nonNegative = z.number().min(0);
+
+/** Fares in whole CASH units per class (one leg). */
+export const FaresSchema = z.object({ economy: wholeAmount.positive(), business: wholeAmount.positive(), first: wholeAmount.positive() });
+export type Fares = z.infer<typeof FaresSchema>;
+
+/** A non-negative figure per class (passengers or seats per day). */
+const PerClassAmountSchema = z.object({ economy: nonNegative, business: nonNegative, first: nonNegative });
+export type PerClassAmount = z.infer<typeof PerClassAmountSchema>;
+
+const fraction = z.number().min(0).max(1);
+/** Load factor per class, a fraction 0..1. */
+const PerClassFractionSchema = z.object({ economy: fraction, business: fraction, first: fraction });
+
+/** One open route's market as the player sees it: fares, demand against offer, estimated profit. */
+export const RouteMarketSchema = z.object({
+  routeId: z.string(),
+  /** IATA code of the origin airport. */
+  from: z.string(),
+  /** IATA code of the destination airport. */
+  to: z.string(),
+  fares: FaresSchema,
+  /** The fares where revenue peaks; the allowed range is ref / 2 .. 2 × ref. */
+  referenceFares: FaresSchema,
+  /** Passengers per day each way at the current fares. */
+  demandPerDay: PerClassAmountSchema,
+  /** Seats per day each way from the weekly calendars of the route's aircraft. */
+  offeredSeatsPerDay: PerClassAmountSchema,
+  loadFactor: PerClassFractionSchema,
+  /** Whole CASH, negative for a loss. */
+  estimatedDailyProfit: wholeAmount,
+  /** ISO game instant from which the fares may change again; null when they may change now. */
+  faresChangeableAt: z.string().nullable()
+});
+export type RouteMarket = z.infer<typeof RouteMarketSchema>;
+
+export const RouteMarketListSchema = z.array(RouteMarketSchema);
+
+/** One aircraft flying the route. */
+export const RouteAircraftSchema = z.object({
+  aircraftId: z.string(),
+  departuresPerWeek: z.number().int().min(0),
+  estimatedDailyProfit: wholeAmount
+});
+export type RouteAircraft = z.infer<typeof RouteAircraftSchema>;
+
+/** `GET /routes/{routeId}`: the market plus the aircraft on it. */
+export const RouteMarketDetailSchema = RouteMarketSchema.extend({ aircraft: z.array(RouteAircraftSchema) });
+export type RouteMarketDetail = z.infer<typeof RouteMarketDetailSchema>;
+
+export const StudyKindSchema = z.enum(["AUDIT", "SIMULATION"]);
+export type StudyKind = z.infer<typeof StudyKindSchema>;
+
+/** PENDING_PAYMENT → COMPLETED | CANCELLED (the round 4 audit saga). */
+export const StudyStatusSchema = z.enum(["PENDING_PAYMENT", "COMPLETED", "CANCELLED"]);
+export type StudyStatus = z.infer<typeof StudyStatusSchema>;
+
+/** The 202 of a simulation or an audit: the fee is requested from the wallet. */
+export const StudyAcceptedSchema = z.object({ studyId: z.string(), status: StudyStatusSchema, cost: wholeAmount.min(0) });
+export type StudyAccepted = z.infer<typeof StudyAcceptedSchema>;
+
+/** What a study found for one class (decision 2): the fare where revenue peaks, demand there, turnover if all is carried. */
+export const StudyClassResultSchema = z.object({ idealFare: nonNegative, demand: nonNegative, turnover: nonNegative });
+export type StudyClassResult = z.infer<typeof StudyClassResultSchema>;
+
+export const StudyResultSchema = z.object({ economy: StudyClassResultSchema, business: StudyClassResultSchema, first: StudyClassResultSchema });
+export type StudyResult = z.infer<typeof StudyResultSchema>;
+
+export const StudySchema = z.object({
+  studyId: z.string(),
+  kind: StudyKindSchema,
+  status: StudyStatusSchema,
+  cost: wholeAmount.min(0),
+  /** ISO date of the game day the study was taken; null while it waits for payment. */
+  gameDay: z.string().nullable(),
+  /** Game days since it was taken (an audit grows less reliable); null while it waits for payment. */
+  ageGameDays: z.number().int().min(0).nullable(),
+  /** Null until COMPLETED. */
+  result: StudyResultSchema.nullable(),
+  /** Additive: why the study was cancelled (e.g. `wallet.insufficient_funds`). */
+  cancelReason: z.string().nullable().optional()
+});
+export type Study = z.infer<typeof StudySchema>;
+
+/**
+ * A day's settlement. The brief's table says PENDING, its aggregate PENDING_PAYMENT: both are
+ * accepted and read as "pending" (decision 9).
+ */
+export const ResultStatusSchema = z.enum(["SETTLED", "UNPAID", "PENDING", "PENDING_PAYMENT"]);
+export type ResultStatus = z.infer<typeof ResultStatusSchema>;
+
+export const ResultLineSchema = z.object({ routeId: z.string(), passengers: z.number().int().min(0), revenue: wholeAmount, costs: wholeAmount });
+export type ResultLine = z.infer<typeof ResultLineSchema>;
+
+export const DailyResultSchema = z.object({
+  /** ISO date of the game day. */
+  gameDay: z.string(),
+  revenue: wholeAmount,
+  costs: wholeAmount,
+  profit: wholeAmount,
+  status: ResultStatusSchema,
+  lines: z.array(ResultLineSchema)
+});
+export type DailyResult = z.infer<typeof DailyResultSchema>;
+
+export const DailyResultListSchema = z.array(DailyResultSchema);
+
+/** Stable error codes of operations-service the client has words for. */
+export const OPERATIONS_ERRORS = {
+  fareOutOfRange: "operations.fare_out_of_range",
+  fareChangeCooldown: "operations.fare_change_cooldown",
+  routeMarketNotFound: "operations.route_market_not_found",
+  routeClosed: "operations.route_closed",
+  studyNotFound: "operations.study_not_found"
+} as const;
+
+export function listRouteMarkets(): Promise<RouteMarket[]> {
+  return httpGet("/operations/routes", RouteMarketListSchema);
+}
+
+export function getRouteMarket(routeId: string): Promise<RouteMarketDetail> {
+  return httpGet(`/operations/routes/${encodeURIComponent(routeId)}`, RouteMarketDetailSchema);
+}
+
+/** `200`: the market with the new fares (they apply from the next game day). */
+export function setFares(routeId: string, fares: Fares): Promise<RouteMarket> {
+  return httpPut(`/operations/routes/${encodeURIComponent(routeId)}/fares`, fares, RouteMarketSchema);
+}
+
+/** A paid simulation of these fares (they are not applied). */
+export function requestSimulation(routeId: string, fares: Fares): Promise<StudyAccepted> {
+  return httpPost(`/operations/routes/${encodeURIComponent(routeId)}/simulations`, fares, StudyAcceptedSchema);
+}
+
+/** A paid audit of a pair (IATA codes). */
+export function requestAudit(pair: { from: string; to: string }): Promise<StudyAccepted> {
+  return httpPost("/operations/audits", pair, StudyAcceptedSchema);
+}
+
+export function getStudy(studyId: string): Promise<Study> {
+  return httpGet(`/operations/studies/${encodeURIComponent(studyId)}`, StudySchema);
+}
+
+/** The last `days` game days, newest first. */
+export function listResults(days: number): Promise<DailyResult[]> {
+  return httpGet(`/operations/results?days=${days}`, DailyResultListSchema);
+}

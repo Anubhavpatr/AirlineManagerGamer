@@ -9,14 +9,14 @@ import com.airlinemanager.homeview.domain.model.Iata;
 import com.airlinemanager.homeview.domain.model.PlayerId;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /** Opened hubs in {@code home_hub} (ADR 0014). */
-@Component
+@Repository
 class HomeHubPersistenceAdapter implements HomeHubRepository {
 
     static final String PROJECTION_LOCK_NAMESPACE = "home.hub";

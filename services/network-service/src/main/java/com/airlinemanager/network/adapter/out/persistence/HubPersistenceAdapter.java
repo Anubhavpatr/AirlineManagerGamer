@@ -18,7 +18,7 @@ import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-@Component
+@Repository
 class HubPersistenceAdapter implements HubRepository {
 
     static final String PLAYER_LOCK_NAMESPACE = "network.hub.player";

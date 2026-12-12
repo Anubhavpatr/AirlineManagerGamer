@@ -13,7 +13,12 @@ import com.airlinemanager.network.domain.exception.RouteNotActiveException;
 import com.airlinemanager.network.domain.exception.RouteNotFoundException;
 import com.airlinemanager.network.domain.exception.SameAirportException;
 import com.airlinemanager.network.domain.exception.TooCloseException;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -26,6 +31,9 @@ import java.util.Map;
 /** Maps domain errors to RFC 9457 ProblemDetail with the stable error code in {@code code}. */
 @RestControllerAdvice
 class ApiExceptionHandler {
+
+    static final String BUSY = "system.busy";
+    static final String RETRY_AFTER_SECONDS = "1";
 
     static final String INVALID_REQUEST = "request.invalid";
 
@@ -66,6 +74,18 @@ class ApiExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail handleUnreadable(HttpMessageNotReadableException e) {
         return problem(HttpStatus.BAD_REQUEST, INVALID_REQUEST, "Malformed request body");
+    }
+
+    /**
+     * The database was busy: a lock wait hit {@code lock_timeout} (SQLSTATE 55P03), a deadlock was
+     * broken (40P01) or a statement hit {@code statement_timeout} (57014). The request itself is fine
+     * and the same request succeeds later, so 503 with {@code Retry-After} (ADR 0019).
+     */
+    @ExceptionHandler({PessimisticLockingFailureException.class, QueryTimeoutException.class})
+    ResponseEntity<ProblemDetail> handleBusy(DataAccessException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
+                .body(problem(HttpStatus.SERVICE_UNAVAILABLE, BUSY, "The data is busy right now; try again shortly"));
     }
 
     private static ProblemDetail problem(HttpStatus status, String code, String detail) {

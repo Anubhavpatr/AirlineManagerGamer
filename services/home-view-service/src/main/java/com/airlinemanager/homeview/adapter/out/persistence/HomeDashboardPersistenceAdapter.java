@@ -7,11 +7,11 @@ import com.airlinemanager.homeview.domain.model.PlayerSection;
 import com.airlinemanager.homeview.domain.model.WalletSection;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-@Component
+@Repository
 class HomeDashboardPersistenceAdapter implements HomeDashboardRepository {
 
     static final String PROJECTION_LOCK_NAMESPACE = "home.dashboard";

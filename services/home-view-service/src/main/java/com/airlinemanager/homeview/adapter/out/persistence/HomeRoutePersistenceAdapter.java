@@ -9,14 +9,14 @@ import com.airlinemanager.homeview.domain.model.RouteId;
 import com.airlinemanager.homeview.domain.model.RouteProjection;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /** Open routes in {@code home_route}, closed ones as tombstones in {@code home_route_closed}. */
-@Component
+@Repository
 class HomeRoutePersistenceAdapter implements HomeRouteRepository {
 
     static final String PROJECTION_LOCK_NAMESPACE = "home.route";

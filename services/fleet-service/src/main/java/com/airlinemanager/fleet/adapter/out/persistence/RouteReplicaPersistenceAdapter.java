@@ -9,11 +9,11 @@ import com.airlinemanager.fleet.domain.model.RouteStatus;
 import com.airlinemanager.fleet.domain.model.RunwayCategory;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-@Component
+@Repository
 class RouteReplicaPersistenceAdapter implements RouteReplica {
 
     static final String REPLICATION_LOCK_NAMESPACE = "fleet.route_replica";

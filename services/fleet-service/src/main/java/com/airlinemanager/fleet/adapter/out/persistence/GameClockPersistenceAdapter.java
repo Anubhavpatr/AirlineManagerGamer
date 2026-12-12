@@ -4,13 +4,13 @@ import com.airlinemanager.fleet.application.port.out.GameClockRepository;
 import com.airlinemanager.fleet.domain.model.GameClock;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.time.Clock;
 import java.util.Optional;
 
 /** The one-row {@code game_clock} cache, as in home-view (ADR 0005). */
-@Component
+@Repository
 class GameClockPersistenceAdapter implements GameClockRepository {
 
     static final String LOCK_NAMESPACE = "fleet.game_clock";

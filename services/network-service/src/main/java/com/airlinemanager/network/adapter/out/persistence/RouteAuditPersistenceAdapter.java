@@ -17,14 +17,14 @@ import com.airlinemanager.network.domain.model.RouteAudit;
 import com.airlinemanager.network.domain.model.RouteQuote;
 import com.airlinemanager.network.domain.model.WeeklyDemand;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-@Component
+@Repository
 class RouteAuditPersistenceAdapter implements RouteAuditRepository {
 
     private final RouteAuditSpringDataRepository repository;

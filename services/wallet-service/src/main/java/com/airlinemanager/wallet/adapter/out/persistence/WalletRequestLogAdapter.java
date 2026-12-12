@@ -11,7 +11,7 @@ import com.airlinemanager.wallet.domain.model.PlayerId;
 import com.airlinemanager.wallet.domain.model.Reason;
 import com.airlinemanager.wallet.domain.model.RequestId;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -22,7 +22,7 @@ import java.util.Optional;
  * {@link WalletRequestLog} on the {@code wallet_request} table, through the {@link EntityManager}:
  * an append-only log, not an aggregate, so it has no Spring Data repository of its own.
  */
-@Component
+@Repository
 class WalletRequestLogAdapter implements WalletRequestLog {
 
     static final String CREDITED = "CREDITED";

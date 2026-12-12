@@ -7,14 +7,14 @@ import com.airlinemanager.wallet.domain.model.Money;
 import com.airlinemanager.wallet.domain.model.PlayerId;
 import com.airlinemanager.wallet.domain.model.Wallet;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-@Component
+@Repository
 class WalletPersistenceAdapter implements WalletRepository {
 
     static final String OPEN_LOCK_NAMESPACE = "wallet.open";

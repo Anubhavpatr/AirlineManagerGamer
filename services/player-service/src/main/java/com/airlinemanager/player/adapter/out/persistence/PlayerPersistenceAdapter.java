@@ -8,11 +8,11 @@ import com.airlinemanager.player.domain.model.Player;
 import com.airlinemanager.player.domain.model.PlayerId;
 import com.airlinemanager.player.domain.model.Rank;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-@Component
+@Repository
 class PlayerPersistenceAdapter implements PlayerRepository {
 
     static final String CREATE_LOCK_NAMESPACE = "player.create";

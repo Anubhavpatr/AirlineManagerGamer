@@ -107,3 +107,30 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
 - **Why the scheduler:** React Query batches observer notifications with `setTimeout(0)`; under fake
   timers that arrives one tick after the read, so `advanceTimersByTimeAsync(5000)` would not yet show
   the state at 5000 ms. Production keeps the default scheduler.
+
+## 9. Where query keys live, and their shape
+
+- **Chosen:** one `model/queryKeys.ts` per feature exporting `<feature>Keys`: `all` (the feature's
+  root, for broad invalidation) and one factory per resource, e.g. `profileKeys.me()`,
+  `homeKeys.dashboard()`, `networkKeys.routes.list()` / `.detail(id)` / `.quote(from, to)`.
+  Arrays only, root first, then resource, then kind (`list`, `detail`, `quote`), then parameters.
+- **Why:** a prefix (`["network", "routes"]`) invalidates everything about routes at once; a key
+  is never typed twice. A feature that must invalidate another's data (profile saved → Home
+  dashboard) imports that feature's `queryKeys`, as fleet already imported the network api.
+
+## 10. Mutation functions are always wrapped
+
+- **Chosen:** `mutationFn: (body) => api(body)`, never `mutationFn: api`.
+- **Why:** React Query v5 calls `mutationFn(variables, context)`; passing the api function directly
+  would hand it a second argument (and tests asserting `toHaveBeenCalledWith(body)` fail).
+
+## 11. Profile
+
+- **Chosen:** `useProfile` keeps its public shape (`state`, `saving`, `saveError`, `save`, `reload`)
+  so `ProfilePage` is unchanged. Read: `useQuery(profileKeys.me())`, `staleTime` 30 s, retry
+  `player.not_found` `attempts - 1` times every `delayMs` (as before), other errors by the client
+  rule. Save: `useMutation`; on success the server's copy is written to `profileKeys.me()` and
+  `homeKeys.all` is invalidated (the dashboard shows the display name). A "Try again" after an
+  error shows "Loading…" while it refetches, as before.
+- **Test change:** the mutation calls the api a microtask after the click, so one
+  `expect(update).toHaveBeenCalledWith(...)` in `ProfilePage.test.tsx` became `await waitFor(...)`.

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "../../../shared/api/ApiError";
+import { renderWithClient } from "../../../shared/testing/render";
 import * as profileApi from "../api/profileApi";
 import { PlayerProfile } from "../api/profileApi";
 import { ProfilePage } from "./ProfilePage";
@@ -14,7 +15,7 @@ afterEach(() => {
 });
 
 function renderPage(onSaved = vi.fn(), onCancel = vi.fn()) {
-  render(
+  renderWithClient(
     <MemoryRouter>
       <ProfilePage onSaved={onSaved} onCancel={onCancel} loadOptions={{ attempts: 1, delayMs: 0 }} />
     </MemoryRouter>
@@ -113,7 +114,7 @@ describe("ProfilePage", () => {
     type(avatarInput(), ""); // remove the avatar
     fireEvent.click(saveButton());
 
-    expect(update).toHaveBeenCalledWith({ displayName: "Sky Captain", avatarUrl: null });
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ displayName: "Sky Captain", avatarUrl: null }));
     expect(await screen.findByRole("button", { name: "Saving…" })).toHaveProperty("disabled", true);
     expect(nameInput().disabled).toBe(true);
 

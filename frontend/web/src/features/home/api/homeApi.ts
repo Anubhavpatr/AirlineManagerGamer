@@ -60,11 +60,13 @@ export type HomeHub = z.infer<typeof HomeHubSchema>;
 /**
  * The latest settled (or unpaid) game day of operations (round 7, ADR 0023/0024). `unpaid` is a flag
  * or the unpaid amount (the brief does not say which, decision 11 of agent-opsui): both parse.
+ * On an unpaid day home-view sends `revenue` and `costs` as null (DailyResultUnpaid carries only the
+ * amount, ADR 0023): they are nullable, or the whole Home response would fail to parse.
  */
 export const HomeOperationsSchema = z.object({
   gameDay: z.string(),
-  revenue: z.number().int(),
-  costs: z.number().int(),
+  revenue: z.number().int().nullable(),
+  costs: z.number().int().nullable(),
   profit: z.number().int(),
   unpaid: z.union([z.boolean(), z.number().int().min(0)])
 });

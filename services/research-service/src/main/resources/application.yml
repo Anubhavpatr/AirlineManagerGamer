@@ -1,0 +1,93 @@
+spring:
+  datasource:
+    hikari:
+      # ADR 0019: every connection gets these limits, so a stuck lock holder or a transaction left
+      # open is cut off instead of piling up waiting connections. A lock timeout surfaces as 503 for
+      # requests and as a retry for Kafka listeners.
+      connection-init-sql: "SELECT set_config('lock_timeout', '5s', false), set_config('statement_timeout', '30s', false), set_config('idle_in_transaction_session_timeout', '30s', false)"
+  application:
+    name: research-service
+  main:
+    banner-mode: off
+  jmx:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.default_schema: research
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Own schema per service (ARCHITECTURE.md section 9). The JDBC URL also sets
+    # currentSchema=research so native queries (inbox, advisory locks, claims) hit this schema.
+    schemas: research
+    default-schema: research
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: research-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 2147483647
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 25000 # below outbox.relay.lease-duration (30s), ADR 0018
+        request.timeout.ms: 10000
+
+server:
+  port: 8090
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
+    issuer: airline-manager-auth
+  # Research context (ADR 0026, round 8 brief section A). Every number is ours; whole R$ / CASH units.
+  research:
+    budget:
+      # Daily R$ budget = base + per-lab-level x labLevel (labLevel 0..4).
+      base: 200000
+      per-lab-level: 100000
+      # Job research.budget: how often it looks, and how many game days it catches up at most.
+      interval: PT30S
+      catch-up-days: 7
+    # Job research.completion (real time).
+    completion-interval: PT15S
+    # Job research.payment-timeout: a research or Lab debit with no wallet answer after
+    # payment-timeout (real time) is cancelled; a late debit is refunded (research.refund).
+    payment-timeout: 2m
+    payment-timeout-interval: PT15S
+    # Every research duration is divided by this (never below 1 s); CI's e2e sets e.g. 60.
+    duration-divisor: ${RESEARCH_DURATION_DIVISOR:1}
+    lab:
+      min-rp: 100000
+      # max = max-rp-per-level x (1 + labLevel)
+      max-rp-per-level: 1000000
+
+outbox:
+  relay:
+    retention: 7d
+    poll-interval: 500ms
+    batch-size: 100
+    send-timeout: 10s
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN

@@ -8,6 +8,17 @@ import com.airlinemanager.fleet.domain.model.AircraftId;
  */
 public interface ExpireOverduePaymentUseCase {
 
+    /** At most this many aircraft per {@link #expireOverdueBatch} transaction (ADR 0019). */
+    int MAX_BATCH = 25;
+
+    /**
+     * One mini transaction: claims up to {@code limit} (at most {@link #MAX_BATCH}) aircraft with an
+     * overdue money request with {@code FOR UPDATE SKIP LOCKED}, so replicas take disjoint rows, and
+     * expires each request the domain still finds overdue. The job calls this until a batch comes
+     * back short.
+     */
+    OverdueBatch expireOverdueBatch(int limit);
+
     /** @return {@code true} if a request expired */
     boolean expireIfOverdue(AircraftId aircraftId);
 }

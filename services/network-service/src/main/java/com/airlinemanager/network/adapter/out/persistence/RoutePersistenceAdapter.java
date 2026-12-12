@@ -19,7 +19,7 @@ import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -29,7 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-@Component
+@Repository
 class RoutePersistenceAdapter implements RouteRepository {
 
     static final String PAIR_LOCK_NAMESPACE = "network.route.pair";
@@ -93,6 +93,11 @@ class RoutePersistenceAdapter implements RouteRepository {
     public List<Route> findByPlayer(PlayerId playerId) {
         return repository.findByPlayerIdOrderByRequestedAtDescRouteIdAsc(playerId.value()).stream()
                 .map(RoutePersistenceAdapter::toDomain).toList();
+    }
+
+    @Override
+    public List<Route> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+        return repository.findOverdueForUpdateSkipLocked(cutoff, limit).stream().map(RoutePersistenceAdapter::toDomain).toList();
     }
 
     @Override

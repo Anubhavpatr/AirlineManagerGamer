@@ -8,6 +8,13 @@ import java.util.Optional;
 /** Fleet's copy of the players' routes, built from network events (ADR 0011). */
 public interface RouteReplica {
 
+    /**
+     * Transaction-scoped advisory lock on the route id, for the first insert of its replica row
+     * (there is no row to lock yet). Take it before {@link #findByIdForUpdate}: lock order is
+     * advisory key, then row (ADR 0019).
+     */
+    void lockForReplication(RouteId id);
+
     /** Plain read, no lock. */
     Optional<OwnedRoute> findById(RouteId id);
 

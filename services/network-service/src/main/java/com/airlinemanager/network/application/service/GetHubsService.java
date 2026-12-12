@@ -14,11 +14,15 @@ import com.airlinemanager.network.domain.model.HubId;
 import com.airlinemanager.network.domain.model.HubPricing;
 import com.airlinemanager.network.domain.model.Iata;
 import com.airlinemanager.network.domain.model.PlayerId;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Reads of a player's hubs and the hub quote. No method is {@code @Transactional}: the quote looks the
+ * airport up in the World context (a {@code @RemoteCall}), and the reads are single-statement queries
+ * that need no transaction of their own (ADR 0019 rule R2).
+ */
 public class GetHubsService implements GetHubsQuery {
 
     private final HubRepository hubs;
@@ -34,7 +38,6 @@ public class GetHubsService implements GetHubsQuery {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<HubView> listHubs(PlayerId playerId) {
         Map<HubId, HubRouteStats> stats = routes.activeRouteStatsByHub(playerId);
         return hubs.findByPlayer(playerId).stream()
@@ -43,7 +46,6 @@ public class GetHubsService implements GetHubsQuery {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public HubView getHub(PlayerId playerId, HubId hubId) {
         return hubs.findById(hubId)
                 .filter(hub -> hub.isOwnedBy(playerId))
@@ -52,7 +54,6 @@ public class GetHubsService implements GetHubsQuery {
                 .orElseThrow(() -> new HubNotFoundException(hubId.toString()));
     }
 
-    /** Not transactional: the World lookup is a remote call. */
     @Override
     public HubQuoteView quote(PlayerId playerId, Iata iata) {
         AirportProfile airport = airports.findByIata(iata).orElseThrow(() -> new AirportNotFoundException(iata));

@@ -3,6 +3,7 @@ package com.airlinemanager.fleet.application.service;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.fleet.application.port.in.ExpireOverduePaymentUseCase;
 import com.airlinemanager.fleet.application.port.in.ListOverduePaymentsQuery;
+import com.airlinemanager.fleet.application.port.in.OverdueBatch;
 import com.airlinemanager.fleet.application.port.out.AircraftRepository;
 import com.airlinemanager.fleet.domain.model.Aircraft;
 import com.airlinemanager.fleet.domain.model.AircraftId;
@@ -10,14 +11,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
  * Expires money requests that never got an answer (e.g. the debit was dead-lettered because the
- * wallet did not exist yet). Overdue aircraft are listed without locks; each is then handled in its
- * own transaction under the row lock, after checking again (ADR 0011).
+ * wallet did not exist yet), ADR 0011.
+ *
+ * <p>The job path is {@link #expireOverdueBatch}: one short transaction per batch of at most 25
+ * aircraft, claimed with {@code FOR UPDATE SKIP LOCKED} so several replicas take disjoint rows, and
+ * each one checked again by the domain ({@code expireOverduePayment}) before it changes (ADR 0019).
+ * Lock order: aircraft rows only, oldest request first.
  */
 public class PaymentTimeoutService implements ListOverduePaymentsQuery, ExpireOverduePaymentUseCase {
 
@@ -44,6 +50,25 @@ public class PaymentTimeoutService implements ListOverduePaymentsQuery, ExpireOv
     @Transactional(readOnly = true)
     public List<AircraftId> overduePayments() {
         return aircraft.findWithPendingRequestAtOrBefore(clock.instant().minus(timeout), BATCH);
+    }
+
+    @Override
+    @Transactional
+    public OverdueBatch expireOverdueBatch(int limit) {
+        if (limit < 1 || limit > MAX_BATCH) {
+            throw new IllegalArgumentException("The batch limit must be 1 to " + MAX_BATCH);
+        }
+        Instant now = clock.instant();
+        List<Aircraft> claimed = aircraft.findOverdueForUpdateSkipLocked(now.minus(timeout), limit);
+        int expired = 0;
+        for (Aircraft plane : claimed) {
+            if (plane.expireOverduePayment(now, timeout)) {
+                aircraft.save(plane);
+                eventPublisher.publish(plane.pullDomainEvents());
+                expired++;
+            }
+        }
+        return new OverdueBatch(claimed.size(), expired);
     }
 
     @Override

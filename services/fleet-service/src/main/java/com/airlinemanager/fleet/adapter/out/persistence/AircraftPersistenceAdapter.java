@@ -25,14 +25,14 @@ import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-@Component
+@Repository
 class AircraftPersistenceAdapter implements AircraftRepository {
 
     static final String REGISTRATION_LOCK_NAMESPACE = "fleet.registration";
@@ -64,6 +64,17 @@ class AircraftPersistenceAdapter implements AircraftRepository {
     @Override
     public Optional<Aircraft> findByIdForUpdate(AircraftId id) {
         return repository.findByIdForUpdate(id.value()).map(AircraftPersistenceAdapter::toDomain);
+    }
+
+    @Override
+    public Optional<Aircraft> findByIdForUpdateSkipLocked(AircraftId id) {
+        return repository.findByIdForUpdateSkipLocked(id.value()).map(AircraftPersistenceAdapter::toDomain);
+    }
+
+    @Override
+    public List<Aircraft> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+        return repository.findOverdueForUpdateSkipLocked(cutoff, limit).stream()
+                .map(AircraftPersistenceAdapter::toDomain).toList();
     }
 
     @Override

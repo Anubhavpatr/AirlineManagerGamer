@@ -1,4 +1,10 @@
 spring:
+  datasource:
+    hikari:
+      # ADR 0019: every connection gets these limits, so a stuck lock holder or a transaction left
+      # open (e.g. waiting on a remote call by mistake) is cut off instead of piling up waiting
+      # connections. A lock timeout surfaces as 503 for requests and as a retry for Kafka listeners.
+      connection-init-sql: "SELECT set_config('lock_timeout', '5s', false), set_config('statement_timeout', '30s', false), set_config('idle_in_transaction_session_timeout', '30s', false)"
   application:
     name: wallet-service
   main:

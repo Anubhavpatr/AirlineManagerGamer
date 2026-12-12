@@ -11,12 +11,12 @@ import com.airlinemanager.auth.domain.model.Username;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.time.Clock;
 import java.util.Optional;
 
-@Component
+@Repository
 class UserAccountPersistenceAdapter implements UserAccountRepository {
 
     static final String USERNAME_LOCK_NAMESPACE = "identity.username";

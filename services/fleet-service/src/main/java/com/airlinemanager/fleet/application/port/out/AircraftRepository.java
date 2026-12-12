@@ -27,6 +27,20 @@ public interface AircraftRepository {
     /** {@code SELECT … FOR UPDATE}: for use cases that change the aircraft (ADR 0001). */
     Optional<Aircraft> findByIdForUpdate(AircraftId id);
 
+    /**
+     * {@code SELECT … FOR UPDATE SKIP LOCKED}: the aircraft locked, or empty if it does not exist or
+     * another transaction holds it (a job then skips it and checks again next run, ADR 0019).
+     */
+    Optional<Aircraft> findByIdForUpdateSkipLocked(AircraftId id);
+
+    /**
+     * Claims up to {@code limit} aircraft whose pending money request was made at or before
+     * {@code cutoff}, oldest request first, with {@code FOR UPDATE SKIP LOCKED}: aircraft locked by
+     * another transaction are skipped, so concurrent runs take disjoint rows. Call inside the
+     * transaction that changes them (ADR 0019).
+     */
+    List<Aircraft> findOverdueForUpdateSkipLocked(Instant cutoff, int limit);
+
     /** The aircraft that made the money request {@code requestId} (any purpose), locked with {@code PESSIMISTIC_WRITE}. */
     Optional<Aircraft> findByRequestIdForUpdate(RequestId requestId);
 

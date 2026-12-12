@@ -1,0 +1,180 @@
+# ADR 0019: Database-level coordination, job leases, no remote call in a transaction
+
+- Status: accepted
+- Date: 2026-12-12
+- Amends: [ADR 0001](0001-pessimistic-locking.md) (withdraws the "relay's Kafka send" exception)
+- Related: [ADR 0018](0018-transactional-outbox-relay.md) (outbox relay with mini transactions, retry and dead state)
+- Contract: [multi-instance hardening brief](../next/multi-instance-hardening-brief.md)
+
+## Context
+
+Every service may run as several replicas. Before this round the `@Scheduled` jobs
+(`PaymentTimeoutJob` in network and fleet, `WornOutAircraftJob` in fleet) ran on every replica and
+listed rows without claiming them; nothing stopped a future change from calling another service
+inside a transaction (ADR 0001 even named an exception); and no connection had a `lock_timeout`, so
+a stuck lock holder could pile up waiting connections. One read-modify-write (fleet's route replica
+first insert) was not protected by a lock.
+
+## Decision
+
+### Rules (for all current and future code)
+
+- **R1. Coordination lives in the database only.** Allowed: `SELECT … FOR UPDATE` (JPA
+  `PESSIMISTIC_WRITE`) for an existing row; `pg_advisory_xact_lock` for a row that does not exist yet
+  (uniqueness, first insert) with a fixed lock order; `FOR UPDATE SKIP LOCKED` for claiming work
+  rows; unique indexes plus `INSERT … ON CONFLICT`; conditional `UPDATE … WHERE` (compare and set).
+  Not allowed in service code: `synchronized` for business coordination,
+  `java.util.concurrent.locks`, in-memory maps or queues as shared state, `@Version`, session-level
+  advisory locks (`pg_advisory_lock`), a scheduled job without a lease.
+- **R2. No network call inside a database transaction.** The only network peer inside a transaction
+  is PostgreSQL: no HTTP (RestClient/WebClient/RestTemplate), no `KafkaTemplate`, nothing remote.
+  Remote calls first, outside; then a short transaction. Work that must follow a commit is a
+  callback that opens its own mini transaction.
+- **R3. Every retry is bounded and spread out**: attempt counter, exponential backoff with jitter, a
+  maximum, then a terminal state a human can see (outbox `DEAD`, ADR 0018; Kafka DLT, below).
+- **R4. Each mini transaction does one thing** (claim / apply a result / cancel one batch), takes
+  locks in the documented order, and is short.
+
+### Job leases (`libs/job-lease`)
+
+Table per service that has jobs (network `V6__create_job_lease.sql`, fleet `V4__create_job_lease.sql`):
+
+```sql
+CREATE TABLE job_lease (
+    name         VARCHAR(100) PRIMARY KEY,
+    locked_until TIMESTAMPTZ  NOT NULL,
+    locked_by    VARCHAR(100) NOT NULL
+);
+```
+
+- `JobLeases.tryAcquire(name, duration)`: its own `REQUIRES_NEW` mini transaction, one statement:
+  `INSERT INTO job_lease (name, locked_until, locked_by) VALUES (:name, :until, :me) ON CONFLICT (name)
+  DO UPDATE SET locked_until = :until, locked_by = :me WHERE job_lease.locked_until < :now RETURNING 1`.
+  True when this process got the lease. `:me` is a per-process id `<spring.application.name>:<uuid>`.
+- `JobLeases.release(name)`: mini transaction `UPDATE job_lease SET locked_until = :now WHERE name =
+  :name AND locked_by = :me`.
+- Leases use the system clock, not the service's `Clock` bean (a test clock moved for game logic
+  must not strand a lease in the future). Clock skew between replicas can at worst let two replicas
+  scan at once, which row-level `SKIP LOCKED` makes harmless.
+- Lease duration = `min(2 × interval, 5 min)` (`JobSchedules.leaseDuration`). Jobs are registered
+  by each service's `SchedulingConfig` as fixed-delay tasks with an initial delay of
+  `interval + random(0 … interval)` (`JobSchedules.jitteredInitialDelay`), so replicas started
+  together drift apart. `app.<ctx>.scheduling.enabled=false` switches them off (tests run them by
+  hand).
+
+A job is: `if (!leases.tryAcquire(name, lease)) return;` → work in mini transactions that claim
+with `FOR UPDATE SKIP LOCKED` → `release` in `finally` (a failed release is logged; the lease then
+expires). The lease only stops every replica from scanning at once; **correctness comes from the
+row claims**, so an expired lease mid-run is harmless.
+
+| job | lease name | interval (default) | claim |
+|---|---|---|---|
+| network `PaymentTimeoutJob` | `network.payment-timeout` | 30 s | per kind (route, hub, audit) `findOverdueForUpdateSkipLocked(cutoff, 25)` inside `PaymentTimeoutService.cancelOverdueBatch`; the domain re-checks (`cancelIfPaymentOverdue`); repeat while a batch is full, at most 40 batches per kind and run |
+| fleet `PaymentTimeoutJob` | `fleet.payment-timeout` | 30 s | `findOverdueForUpdateSkipLocked(cutoff, 25)` (`FOR UPDATE OF a SKIP LOCKED` on `aircraft` joined to its pending request) inside `PaymentTimeoutService.expireOverdueBatch`; domain re-check `expireOverduePayment`; at most 40 batches per run |
+| fleet `WornOutAircraftJob` | `fleet.worn-out` | 1 min | pages assigned ids (plain read), then one transaction per aircraft with `findByIdForUpdateSkipLocked`; held elsewhere = skipped until next run; domain re-check `unassignIfWornOut` |
+
+### Database settings
+
+Every service connection (`spring.datasource.hikari.connection-init-sql` in each `application.yml`):
+`lock_timeout = 5s`, `statement_timeout = 30s`, `idle_in_transaction_session_timeout = 30s`. A
+transaction that waits on something remote by mistake is killed instead of holding locks.
+
+- HTTP: `PessimisticLockingFailureException` (lock timeout 55P03, deadlock 40P01) and
+  `QueryTimeoutException` (57014) → **503** `system.busy` with `Retry-After: 1`. Persistence adapters
+  are `@Repository`, so native-query failures are translated too.
+- Kafka listeners: the `DefaultErrorHandler` retries everything except the poison list
+  (deserialization, JSON, `UnprocessableEventException`, `InvariantViolationException`), so lock and
+  statement timeouts are retried: 5 attempts, exponential backoff 1 s → 30 s, then
+  `<topic>.<group>.dlt` (`KafkaConsumerConfigTest` in every consuming service).
+- Flyway uses the same pool: a migration statement is limited to 30 s too. A long migration sets
+  `SET LOCAL statement_timeout` itself.
+
+### Enforcement
+
+1. `@RemoteCall` (`libs/domain-core`, `com.airlinemanager.domaincore.RemoteCall`, runtime retention,
+   type or method) on every outbound port that leaves the process: `AirportCatalogue` (network),
+   `RunwayCategories` (fleet).
+2. `NoRemoteCallInTransactionRulesTest` (ArchUnit) in every service with a database: classes in
+   `..application.service..` with a `@Transactional` method must not depend on a `@RemoteCall` type
+   (or an implementation of one) or on `KafkaTemplate`, `KafkaOperations`, `RestClient`,
+   `RestTemplate`, `WebClient`; classes that use those clients carry no `@Transactional`;
+   `@KafkaListener` classes depend on no remote type; no `java.util.concurrent.locks`, no
+   `@Version`, no `synchronized` methods; scheduled jobs depend on `JobLeases`.
+3. Run-time guard: `WorldAirportCatalogue` and `WorldRunwayCategories` call
+   `NoTransactionGuard.requireNoTransaction()` first (before the cache):
+   `TransactionSynchronizationManager.isActualTransactionActive()` →
+   `IllegalStateException("Remote call inside a database transaction")`. Catches what ArchUnit cannot
+   see (a non-transactional bean called from a transactional one). Unit test per adapter.
+4. `CoordinationSourceRulesTest` (source scan of `src/main/java`, per service): no
+   `pg_advisory_lock(` / `pg_try_advisory_lock(` (session-level locks) and no `synchronized`.
+   `OutboxRelayScheduler`'s `synchronized` lifecycle methods live in `libs/outbox`, which the
+   services do not scan; they are local thread management and the one allowed exception.
+
+Applying the rule found one violation: `GetHubsService` had `@Transactional(readOnly = true)` reads
+next to the remote hub quote. The reads are single queries without lazy associations, so the
+transactions were dropped.
+
+### Lock inventory
+
+Classification: existing row → row lock; first insert / unique across rows → advisory xact lock (or
+a unique index with `ON CONFLICT` where that is enough); queue/claim → `SKIP LOCKED`.
+
+| service | site | protects | mechanism | why |
+|---|---|---|---|---|
+| auth | `UserAccountPersistenceAdapter.lockForRegistration` | username and email unique on registration | advisory xact lock `identity.username`, then `identity.email` (fixed order); unique indexes as backstop | first insert |
+| player | `PlayerPersistenceAdapter.lockForCreation` | one player per user account | advisory xact lock `player.create`; PK backstop | first insert |
+| player | `PlayerSpringDataRepository.findByIdForUpdate` | profile update | `PESSIMISTIC_WRITE` | existing row |
+| wallet | `WalletPersistenceAdapter.lockForOpening` | one wallet per player | advisory xact lock `wallet.open`; PK backstop | first insert |
+| wallet | `WalletSpringDataRepository.findByIdForUpdate` | balance under concurrent debit/credit; request-log replay | `PESSIMISTIC_WRITE`, before the request-log lookup | existing row |
+| world | `GameWorldPersistenceAdapter.lockForStart` | the game world starts once | advisory xact lock `world.start` | first insert |
+| home-view | `Home{Dashboard,Route,Hub,Fleet}PersistenceAdapter.lockForProjection`, `GameClockPersistenceAdapter.lockForProjection` | projection rows (may not exist yet) | advisory xact lock per player / route / hub / `main` (`home.*`) | the row may be absent; one key covers both cases |
+| fleet | `GameClockPersistenceAdapter.lockForProjection` | fleet's game clock cache | advisory xact lock `fleet.game_clock:main` | as above |
+| fleet | `AircraftPersistenceAdapter.lockRegistrations` | registration unique per player | advisory xact lock `fleet.registration`; unique index backstop | first insert |
+| fleet | `AircraftSpringDataRepository.findByIdForUpdate` (`findByRequestIdForUpdate`) | every aircraft change | `PESSIMISTIC_WRITE`; `ux_money_request_pending` backstop | existing row |
+| fleet | `RouteReplicaSpringDataRepository.findByIdForShare` | an assignment cannot miss a route closure | `FOR SHARE`, after the aircraft row (order: aircraft, then replica) | existing row, read-only use |
+| fleet | `RouteReplicaSpringDataRepository.findByIdForUpdate` | replica open/close/categories | `PESSIMISTIC_WRITE` | existing row |
+| fleet | `RouteReplicaPersistenceAdapter.lockForReplication` (new) | first insert of a replica row (open or tombstone) | advisory xact lock `fleet.route_replica`, then the row lock | first insert; was a check-then-insert without a lock |
+| fleet | `AircraftSpringDataRepository.findOverdueForUpdateSkipLocked`, `findByIdForUpdateSkipLocked` (new) | payment timeout and worn-out claims | `FOR UPDATE [OF a] SKIP LOCKED` | queue/claim |
+| network | `Route/Hub/RouteAuditSpringDataRepository.findByIdForUpdate`, `findByDebitRequestIdForUpdate` | close, wallet answer, single-row timeout | `PESSIMISTIC_WRITE` | existing row |
+| network | `RouteRequester`: hub `findByIdForUpdate`, then `RoutePersistenceAdapter.lockPair` | discount count per hub; one pending/active route per pair | hub row `FOR UPDATE`, then advisory xact lock `network.route.pair` (order: hub row, then pair); `ux_route_open_pair` backstop | existing row as mutex for a count; first insert |
+| network | `HubPersistenceAdapter.lockPlayerHubs` | one hub per airport, free first hub, price by count | advisory xact lock `network.hub.player`; `ux_hub_open_airport`, `ux_hub_free` backstop | first insert |
+| network | `Route/Hub/RouteAuditSpringDataRepository.findOverdueForUpdateSkipLocked` (new) | payment timeout claim | `FOR UPDATE SKIP LOCKED`, ≤ 25 rows | queue/claim |
+| network, fleet | `JobLeases.tryAcquire` (new) | one scanning replica per job | `INSERT … ON CONFLICT DO UPDATE … WHERE locked_until < now` | conditional upsert |
+| all | `ProcessedEventStore.markProcessed` (libs/outbox) | consumer inbox | PK `(consumer, event_id)` | unique index |
+| all | outbox relay claim (libs/outbox, ADR 0018) | outbox rows | `FOR UPDATE SKIP LOCKED` + lease and `lock_token` fencing; replaces the `outbox-relay:<producer>` advisory lock | queue/claim |
+| libs/outbox | `OutboxRelayScheduler` `synchronized` lifecycle | local executor | Java monitor | not coordination; allowed exception |
+
+Unlocked reads that are fine (pure reads, or pre-checks the locked path repeats): `GetFleetService`,
+`GetRoutesService`, `GetHubsService`, `QuoteRouteService`, `AssignAircraftService` first check,
+`RouteResolver` (the store re-reads under `FOR UPDATE`), `LogInService`, the jobs' id listings.
+
+### DLT runbook (Kafka consumers)
+
+A record lands in `<topic>.<consumer-group>.dlt` after 5 failed attempts (or at once if it can never
+succeed). The DLT record keeps the original key, value and headers plus Spring's
+`kafka_dlt-exception-*` headers.
+
+1. Look: `docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server
+   localhost:9092 --topic <topic>.<group>.dlt --from-beginning --formatter-property print.key=true
+   --formatter-property print.headers=true`. Read `kafka_dlt-exception-fqcn` and `-message`.
+2. Decide: a poison record (bad JSON, unknown version, invalid value) is a producer bug: fix the
+   producer, do not replay. A transient cause (database down, lock or statement timeout, missing
+   aggregate that now exists, e.g. a wallet created late) can be replayed.
+3. Replay: re-publish the record unchanged (same key, value and headers) to the original topic, e.g.
+   with `kafka-console-producer.sh --property parse.key=true --property parse.headers=true`. The
+   consumer inbox (`processed_event`) makes a replay of an already applied event a no-op, so
+   replaying is safe.
+4. Payment requests whose debit was dead-lettered are also closed by the payment timeout jobs
+   (cancel or expire after the timeout); a late debit then leads to an automatic refund.
+5. Outbox rows that reached `DEAD` are re-queued with one SQL statement (ADR 0018):
+   `UPDATE outbox_event SET status='PENDING', attempts=0, next_attempt_at=now(), dead_at=NULL WHERE id=…`.
+
+## Consequences
+
+- Any number of replicas can run every service: jobs take disjoint rows, the lease keeps scans
+  from piling up, and no lock is held across network I/O.
+- A request that waits more than 5 s on a lock fails fast with 503 instead of tying up a
+  connection; a listener retries it with backoff.
+- New code is checked at build time (ArchUnit and source scan) and at run time (adapter guard).
+- A future outbound adapter must be marked `@RemoteCall` on its port and call
+  `requireNoTransaction()` first; a future job must take a lease and claim with `SKIP LOCKED`.

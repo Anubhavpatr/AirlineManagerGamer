@@ -18,7 +18,7 @@ import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-@Component
+@Repository
 class HubPersistenceAdapter implements HubRepository {
 
     static final String PLAYER_LOCK_NAMESPACE = "network.hub.player";
@@ -83,6 +83,11 @@ class HubPersistenceAdapter implements HubRepository {
     public List<Hub> findByPlayer(PlayerId playerId) {
         return repository.findByPlayerIdOrderByRequestedAtAscHubIdAsc(playerId.value()).stream()
                 .map(HubPersistenceAdapter::toDomain).toList();
+    }
+
+    @Override
+    public List<Hub> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+        return repository.findOverdueForUpdateSkipLocked(cutoff, limit).stream().map(HubPersistenceAdapter::toDomain).toList();
     }
 
     @Override

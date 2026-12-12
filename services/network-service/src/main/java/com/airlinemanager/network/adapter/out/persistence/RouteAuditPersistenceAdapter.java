@@ -17,14 +17,14 @@ import com.airlinemanager.network.domain.model.RouteAudit;
 import com.airlinemanager.network.domain.model.RouteQuote;
 import com.airlinemanager.network.domain.model.WeeklyDemand;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-@Component
+@Repository
 class RouteAuditPersistenceAdapter implements RouteAuditRepository {
 
     private final RouteAuditSpringDataRepository repository;
@@ -56,6 +56,11 @@ class RouteAuditPersistenceAdapter implements RouteAuditRepository {
                 .filter(e -> from == null || from.code().equals(e.getOrigin().getIata()))
                 .filter(e -> to == null || to.code().equals(e.getDestination().getIata()))
                 .map(RouteAuditPersistenceAdapter::toDomain).toList();
+    }
+
+    @Override
+    public List<RouteAudit> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+        return repository.findOverdueForUpdateSkipLocked(cutoff, limit).stream().map(RouteAuditPersistenceAdapter::toDomain).toList();
     }
 
     @Override

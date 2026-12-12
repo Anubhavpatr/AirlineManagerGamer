@@ -112,6 +112,15 @@ public final class InMemoryFakes {
         }
 
         @Override
+        public List<Route> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+            return routes.values().stream()
+                    .filter(r -> r.status() == RouteStatus.PENDING_PAYMENT && !r.requestedAt().isAfter(cutoff))
+                    .sorted(Comparator.comparing(Route::requestedAt))
+                    .limit(limit).peek(r -> locks.add("skip-locked:" + r.id()))
+                    .map(InMemoryRouteRepository::copy).toList();
+        }
+
+        @Override
         public List<RouteId> findPendingRequestedAtOrBefore(Instant cutoff, int limit) {
             return routes.values().stream()
                     .filter(r -> r.status() == RouteStatus.PENDING_PAYMENT && !r.requestedAt().isAfter(cutoff))
@@ -204,6 +213,14 @@ public final class InMemoryFakes {
         }
 
         @Override
+        public List<Hub> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+            return hubs.values().stream()
+                    .filter(h -> h.status() == HubStatus.PENDING_PAYMENT && !h.requestedAt().isAfter(cutoff))
+                    .sorted(Comparator.comparing(Hub::requestedAt))
+                    .limit(limit).map(InMemoryHubRepository::copy).toList();
+        }
+
+        @Override
         public List<HubId> findPendingRequestedAtOrBefore(Instant cutoff, int limit) {
             return hubs.values().stream()
                     .filter(h -> h.status() == HubStatus.PENDING_PAYMENT && !h.requestedAt().isAfter(cutoff))
@@ -270,6 +287,14 @@ public final class InMemoryFakes {
                     .filter(a -> to == null || a.destination().iata().equals(to))
                     .sorted(Comparator.comparing(RouteAudit::requestedAt).reversed())
                     .map(InMemoryRouteAuditRepository::copy).toList();
+        }
+
+        @Override
+        public List<RouteAudit> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+            return audits.values().stream()
+                    .filter(a -> a.status() == AuditStatus.PENDING_PAYMENT && !a.requestedAt().isAfter(cutoff))
+                    .sorted(Comparator.comparing(RouteAudit::requestedAt))
+                    .limit(limit).map(InMemoryRouteAuditRepository::copy).toList();
         }
 
         @Override

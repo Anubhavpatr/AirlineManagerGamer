@@ -23,7 +23,7 @@ val archunitVersion = "1.3.0"
 // Only configure leaf modules that have a build.gradle.kts, not the intermediate ":services"
 // and ":libs" nodes Gradle creates implicitly from nested include() paths: those have no source
 // and no main class, so applying the Boot plugin to them makes ":services:bootJar" fail.
-val libraryModules = listOf(project(":libs:domain-core"), project(":libs:outbox"))
+val libraryModules = listOf(project(":libs:domain-core"), project(":libs:outbox"), project(":libs:job-lease"))
 val serviceModules = listOf(
     project(":services:gateway-service"),
     project(":services:auth-service"),
@@ -70,8 +70,8 @@ project(":libs:domain-core") {
     apply(plugin = "java-library")
 }
 
-// outbox is a Spring Boot auto-configuration library: Boot BOM for versions, but no Boot plugin.
-project(":libs:outbox") {
+// outbox and job-lease are Spring Boot auto-configuration libraries: Boot BOM for versions, but no Boot plugin.
+configure(listOf(project(":libs:outbox"), project(":libs:job-lease"))) {
     apply(plugin = "java-library")
     apply(plugin = "io.spring.dependency-management")
     the<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension>().apply {

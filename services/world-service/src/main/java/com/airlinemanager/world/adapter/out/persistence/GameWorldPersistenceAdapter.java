@@ -6,11 +6,11 @@ import com.airlinemanager.world.domain.model.GameSpeed;
 import com.airlinemanager.world.domain.model.GameWorld;
 import com.airlinemanager.world.domain.model.GameWorldId;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-@Component
+@Repository
 class GameWorldPersistenceAdapter implements GameWorldRepository {
 
     static final String START_LOCK_NAMESPACE = "world.start";

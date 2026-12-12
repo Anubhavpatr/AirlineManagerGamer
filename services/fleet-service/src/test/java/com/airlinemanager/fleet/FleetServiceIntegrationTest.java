@@ -149,6 +149,8 @@ class FleetServiceIntegrationTest {
     @Autowired TransactionTemplate tx;
     @Autowired PaymentTimeoutJob timeoutJob;
     @Autowired WornOutAircraftJob wornOutJob;
+    @Autowired com.airlinemanager.fleet.application.port.in.ExpireOverduePaymentUseCase expireOverduePayment;
+    @Autowired com.airlinemanager.fleet.application.port.in.ReplicateRoutesUseCase replicateRoutes;
     @Autowired OffsetClock clock;
     static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -350,6 +352,105 @@ class FleetServiceIntegrationTest {
         assertThat(refund.get("requestId").asText()).isNotEqualTo(requestId);
         assertThat(fleetEvents(player, 2).get(1).at("/payload/reason").asText()).isEqualTo("fleet.payment_timeout");
         wornOutJob.run(); // nothing assigned: harmless
+    }
+
+    // --- multi-replica coordination (ADR 0019) ----------------------------------------------------
+
+    @Test
+    void theConnectionHasTheLockAndStatementTimeouts() {
+        String settings = tx.execute(s -> String.valueOf(entityManager.createNativeQuery(
+                "SELECT current_setting('lock_timeout') || ',' || current_setting('statement_timeout') || ','"
+                        + " || current_setting('idle_in_transaction_session_timeout')").getSingleResult()));
+        assertThat(settings).isEqualTo("5s,30s,30s");
+    }
+
+    @Test
+    void theTimeoutClaimSkipsAnAircraftThatAnotherTransactionHolds() throws Exception {
+        String player = UUID.randomUUID().toString();
+        WALLET.silence(player);
+        String held = order(player, "KS-40", 30, 6, 0).getBody().get("aircraftId").asText();
+        String free = order(player, "KS-40", 30, 6, 0).getBody().get("aircraftId").asText();
+        WALLET.awaitCommands(player, 2);
+
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Void> holder = java.util.concurrent.CompletableFuture.runAsync(() ->
+                tx.executeWithoutResult(s -> {
+                    entityManager.createNativeQuery(
+                                    "SELECT 1 FROM fleet.aircraft WHERE aircraft_id = CAST(:id AS uuid) FOR UPDATE")
+                            .setParameter("id", held).getResultList();
+                    locked.countDown();
+                    try {
+                        done.await(20, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        assertThat(locked.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        clock.advance(Duration.ofMinutes(11));
+        try {
+            long started = System.nanoTime();
+            drainTimeouts();
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).as("never waits on the held row")
+                    .isLessThan(Duration.ofSeconds(4));
+            assertThat(aircraft(player, free).get("status").asText()).isEqualTo("CANCELLED");
+            assertThat(aircraft(player, held).get("status").asText()).isEqualTo("PENDING_PAYMENT");
+        } finally {
+            done.countDown();
+            holder.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        drainTimeouts();
+        assertThat(aircraft(player, held).get("status").asText()).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void concurrentTimeoutRunsExpireEachRequestExactlyOnce() throws Exception {
+        String player = UUID.randomUUID().toString();
+        WALLET.silence(player);
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            ids.add(order(player, "KS-40", 30, 6, 0).getBody().get("aircraftId").asText());
+        }
+        WALLET.awaitCommands(player, 3);
+        clock.advance(Duration.ofMinutes(11));
+
+        List<Callable<Integer>> runs = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            runs.add(() -> {
+                timeoutJob.run(); // leased: at most one at a time
+                return expireOverduePayment.expireOverdueBatch(25).expired(); // as if a lease had expired
+            });
+        }
+        inParallel(runs);
+        drainTimeouts();
+
+        ids.forEach(id -> assertThat(aircraft(player, id).get("status").asText()).isEqualTo("CANCELLED"));
+        assertThat(fleetEvents(player, 6)).extracting(e -> e.get("eventType").asText())
+                .filteredOn("fleet.AircraftOrderCancelled"::equals).hasSize(3);
+    }
+
+    @Test
+    void openingAndClosingANewRouteConcurrentlyNeverCollidesOnTheFirstInsert() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            com.airlinemanager.fleet.domain.model.RouteId route =
+                    new com.airlinemanager.fleet.domain.model.RouteId(UUID.randomUUID());
+            com.airlinemanager.fleet.domain.model.PlayerId player =
+                    new com.airlinemanager.fleet.domain.model.PlayerId(UUID.randomUUID());
+            inParallel(List.<Callable<Object>>of(
+                    () -> replicateRoutes.routeOpened(new com.airlinemanager.fleet.application.port.in.RouteOpenedFact(
+                            UUID.randomUUID(), route, player, new com.airlinemanager.fleet.domain.model.Iata("LHR"),
+                            new com.airlinemanager.fleet.domain.model.Iata("CDG"), 344)),
+                    () -> replicateRoutes.routeClosed(new com.airlinemanager.fleet.application.port.in.RouteClosedFact(
+                            UUID.randomUUID(), route, player))));
+            assertThat(count("SELECT count(*) FROM fleet.route_replica WHERE status = 'CLOSED' AND route_id = CAST('"
+                    + route.value() + "' AS uuid)")).isEqualTo(1);
+        }
+    }
+
+    private void drainTimeouts() {
+        while (expireOverduePayment.expireOverdueBatch(25).claimed() == 25) {
+            // next batch
+        }
     }
 
     @Test

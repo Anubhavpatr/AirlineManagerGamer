@@ -9,6 +9,7 @@ import com.airlinemanager.network.application.InMemoryFakes.MutableClock;
 import com.airlinemanager.network.application.InMemoryFakes.RecordingEventPublisher;
 import com.airlinemanager.network.application.port.in.HandleWalletAnswerUseCase.Outcome;
 import com.airlinemanager.network.application.port.in.OpenRouteCommand;
+import com.airlinemanager.network.application.port.in.OverdueBatch;
 import com.airlinemanager.network.application.port.in.OverduePayment;
 import com.airlinemanager.network.application.port.in.RouteView;
 import com.airlinemanager.network.application.port.in.WalletAnswerCommand;
@@ -321,6 +322,34 @@ class RouteUseCasesTest {
             assertThat(refund.refundRequestId()).isNotEqualTo(route.debitRequestId());
             assertThat(refund.amount().amount()).isEqualTo(view.cost());
         });
+    }
+
+    @Test
+    void theJobBatchClaimsOverdueRoutesAndCancelsThemAfterTheDomainCheck() {
+        RouteView overdue = open("DXB", "LHR");
+        RouteView paid = open("LHR", "JFK");
+        debited(paid);
+        clock.advance(Duration.ofMinutes(5));
+        RouteView recent = open("DXB", "JFK");
+        clock.advance(Duration.ofMinutes(5));
+        events.published.clear();
+
+        assertThat(timeout.cancelOverdueBatch(OverduePayment.Kind.ROUTE, 25)).isEqualTo(new OverdueBatch(1, 1));
+        assertThat(routes.locks).contains("skip-locked:" + overdue.routeId());
+
+        assertThat(routes.get(overdue.routeId()).cancelReason()).contains(CancelReason.TIMEOUT);
+        assertThat(routes.get(paid.routeId()).status()).isEqualTo(RouteStatus.ACTIVE);
+        assertThat(routes.get(recent.routeId()).status()).isEqualTo(RouteStatus.PENDING_PAYMENT);
+        assertThat(events.ofType(RouteOpeningCancelled.class)).hasSize(1);
+        assertThat(timeout.cancelOverdueBatch(OverduePayment.Kind.ROUTE, 25)).isEqualTo(new OverdueBatch(0, 0));
+    }
+
+    @Test
+    void theJobBatchIsLimitedTo25Rows() {
+        assertThatThrownBy(() -> timeout.cancelOverdueBatch(OverduePayment.Kind.ROUTE, 26))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> timeout.cancelOverdueBatch(OverduePayment.Kind.ROUTE, 0))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

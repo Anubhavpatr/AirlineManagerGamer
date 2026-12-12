@@ -4,12 +4,12 @@ import com.airlinemanager.world.application.port.out.CountryRepository;
 import com.airlinemanager.world.domain.model.Continent;
 import com.airlinemanager.world.domain.model.Country;
 import com.airlinemanager.world.domain.model.CountryCode;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
 
-@Component
+@Repository
 class CountryPersistenceAdapter implements CountryRepository {
 
     private final CountrySpringDataRepository repository;

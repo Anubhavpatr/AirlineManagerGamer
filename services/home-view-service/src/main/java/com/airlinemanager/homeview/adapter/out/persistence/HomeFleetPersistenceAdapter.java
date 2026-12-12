@@ -5,12 +5,12 @@ import com.airlinemanager.homeview.domain.model.HomeFleet;
 import com.airlinemanager.homeview.domain.model.PlayerId;
 import com.airlinemanager.outbox.AdvisoryLocks;
 import jakarta.persistence.EntityManager;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
 /** Fleet counters in {@code home_fleet}, locked per player with an advisory lock. */
-@Component
+@Repository
 class HomeFleetPersistenceAdapter implements HomeFleetRepository {
 
     static final String PROJECTION_LOCK_NAMESPACE = "home.fleet";

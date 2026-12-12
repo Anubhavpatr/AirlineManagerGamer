@@ -50,6 +50,7 @@ class WorldRunwayCategories implements RunwayCategories {
 
     @Override
     public Optional<RunwayCategory> categoryOf(Iata iata) {
+        NoTransactionGuard.requireNoTransaction(); // before the cache too, so misuse always shows
         RunwayCategory cached = cache.get(iata);
         if (cached != null) {
             return Optional.of(cached);

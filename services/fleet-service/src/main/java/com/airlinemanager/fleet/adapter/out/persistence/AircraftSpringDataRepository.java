@@ -23,6 +23,20 @@ interface AircraftSpringDataRepository extends JpaRepository<AircraftJpaEntity, 
     @Query("SELECT a FROM AircraftJpaEntity a WHERE a.aircraftId = :id")
     Optional<AircraftJpaEntity> findByIdForUpdate(@Param("id") UUID id);
 
+    /** {@code SELECT … FOR UPDATE SKIP LOCKED}: empty if another transaction holds the row (ADR 0019). */
+    @Query(value = "SELECT * FROM aircraft WHERE aircraft_id = :id FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    Optional<AircraftJpaEntity> findByIdForUpdateSkipLocked(@Param("id") UUID id);
+
+    /**
+     * Claim for the payment timeout job: aircraft with a pending money request made at or before
+     * {@code cutoff}, oldest first, {@code FOR UPDATE OF a SKIP LOCKED} (only the aircraft row is
+     * locked; at most one request per aircraft is pending, so no duplicates).
+     */
+    @Query(value = "SELECT a.* FROM aircraft a JOIN aircraft_money_request r ON r.aircraft_id = a.aircraft_id"
+            + " WHERE r.state = 'PENDING' AND r.requested_at <= :cutoff"
+            + " ORDER BY r.requested_at, a.aircraft_id LIMIT :limit FOR UPDATE OF a SKIP LOCKED", nativeQuery = true)
+    List<AircraftJpaEntity> findOverdueForUpdateSkipLocked(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
+
     /** Without a lock, with the money requests fetched: usable outside a transaction. */
     @EntityGraph(attributePaths = "requests")
     @Query("SELECT a FROM AircraftJpaEntity a WHERE a.aircraftId = :id")

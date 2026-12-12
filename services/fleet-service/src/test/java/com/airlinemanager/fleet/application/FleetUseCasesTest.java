@@ -15,6 +15,7 @@ import com.airlinemanager.fleet.application.port.in.GameWorldStartedFact;
 import com.airlinemanager.fleet.application.port.in.HandleWalletAnswerUseCase.Outcome;
 import com.airlinemanager.fleet.application.port.in.ModelView;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftCommand;
+import com.airlinemanager.fleet.application.port.in.OverdueBatch;
 import com.airlinemanager.fleet.application.port.in.ReplicateRoutesUseCase;
 import com.airlinemanager.fleet.application.port.in.RouteClosedFact;
 import com.airlinemanager.fleet.application.port.in.RouteOpenedFact;
@@ -376,6 +377,47 @@ class FleetUseCasesTest {
         assertThat(closedRoute.unassignAll(route)).isZero();
         assertThatThrownBy(() -> assign.assign(new AssignAircraftCommand(PLAYER, first, route, 3)))
                 .isInstanceOf(RouteNotActiveException.class);
+    }
+
+    @Test
+    void replicationTakesTheAdvisoryLockBeforeTheRowLock() {
+        RouteId route = new RouteId(UUID.randomUUID());
+        replica.locks.clear();
+        replicate.routeOpened(new RouteOpenedFact(UUID.randomUUID(), route, PLAYER, new Iata("LHR"), new Iata("CDG"), 350));
+        replicate.routeClosed(new RouteClosedFact(UUID.randomUUID(), route, PLAYER));
+        assertThat(replica.locks).containsExactly("replication:" + route, "update:" + route,
+                "replication:" + route, "update:" + route);
+    }
+
+    @Test
+    void theTimeoutJobBatchClaimsOverdueAircraftAndSkipsHeldOnes() {
+        AircraftId first = orderSmall().aircraftId();
+        AircraftId held = orderSmall().aircraftId();
+        clock.advance(TIMEOUT);
+        aircraft.heldElsewhere.add(held);
+
+        assertThat(timeout.expireOverdueBatch(25)).isEqualTo(new OverdueBatch(1, 1));
+        assertThat(fleet.getAircraft(PLAYER, first).cancelReason()).isEqualTo("fleet.payment_timeout");
+        assertThat(fleet.getAircraft(PLAYER, held).status()).isEqualTo(AircraftStatus.PENDING_PAYMENT);
+
+        aircraft.heldElsewhere.clear();
+        assertThat(timeout.expireOverdueBatch(25)).isEqualTo(new OverdueBatch(1, 1));
+        assertThat(timeout.expireOverdueBatch(25)).isEqualTo(new OverdueBatch(0, 0));
+        assertThatThrownBy(() -> timeout.expireOverdueBatch(26)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void theWornOutCheckSkipsAnAircraftHeldByAnotherTransaction() {
+        AircraftId id = deliveredSmall();
+        assign.assign(new AssignAircraftCommand(PLAYER, id, openRoute("LHR", "CDG", 350), 49));
+        clock.advance(Duration.ofHours(12));
+        aircraft.heldElsewhere.add(id);
+
+        assertThat(wornOut.unassignIfWornOut(id)).isFalse();
+        assertThat(aircraft.locks).contains("skip-locked:" + id);
+
+        aircraft.heldElsewhere.clear();
+        assertThat(wornOut.unassignIfWornOut(id)).isTrue();
     }
 
     @Test

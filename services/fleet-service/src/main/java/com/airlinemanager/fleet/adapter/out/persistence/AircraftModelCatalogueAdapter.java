@@ -5,13 +5,13 @@ import com.airlinemanager.fleet.domain.model.AircraftModel;
 import com.airlinemanager.fleet.domain.model.AircraftModelId;
 import com.airlinemanager.fleet.domain.model.Money;
 import com.airlinemanager.fleet.domain.model.RunwayCategory;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
 
 /** The catalogue from the {@code aircraft_model} table. Small (a dozen rows), so no cache is needed. */
-@Component
+@Repository
 class AircraftModelCatalogueAdapter implements AircraftModelCatalogue {
 
     private final AircraftModelSpringDataRepository repository;

@@ -6,7 +6,7 @@ import com.airlinemanager.world.domain.model.AnnualPassengers;
 import com.airlinemanager.world.domain.model.Coordinates;
 import com.airlinemanager.world.domain.model.CountryCode;
 import com.airlinemanager.world.domain.model.Iata;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,7 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-@Component
+@Repository
 class AirportPersistenceAdapter implements AirportRepository {
 
     private final AirportSpringDataRepository repository;

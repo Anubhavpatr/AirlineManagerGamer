@@ -43,6 +43,14 @@ public interface HubRepository {
     List<HubId> findPendingRequestedAtOrBefore(Instant cutoff, int limit);
 
     /**
+     * Claims up to {@code limit} of the oldest {@code PENDING_PAYMENT} rows requested at or before
+     * {@code cutoff} with {@code FOR UPDATE SKIP LOCKED}: rows locked by another transaction (another
+     * replica's job, a wallet answer) are skipped, so concurrent runs take disjoint rows. Must be called
+     * inside the transaction that changes them (ADR 0019).
+     */
+    List<Hub> findOverdueForUpdateSkipLocked(Instant cutoff, int limit);
+
+    /**
      * Inserts or updates the hub.
      *
      * @throws com.airlinemanager.network.domain.exception.HubAlreadyExistsException if a unique index

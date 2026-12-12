@@ -25,6 +25,20 @@ export interface HomeDashboardV1 {
    * a home-view without the field yet still type-checks at runtime (treated like null).
    */
   fleet?: HomeFleet | null;
+  /**
+   * Additive v1 field (round 4, ADR 0014): the player's open hubs, `[]` until the first
+   * `HubOpened`. Missing means home-view does not know about hubs yet: treat it as "unknown",
+   * not as "no hub".
+   */
+  hubs?: HomeHub[];
+}
+
+/** A hub as the Home read model knows it. */
+export interface HomeHub {
+  hubId: string;
+  iata: string;
+  latitude: number;
+  longitude: number;
 }
 
 /** Counts behind the Home Fleet button. */

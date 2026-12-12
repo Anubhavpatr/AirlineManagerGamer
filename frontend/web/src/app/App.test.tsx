@@ -10,6 +10,8 @@ import * as networkApi from "../features/network/api/networkApi";
 import * as fleetApi from "../features/fleet/api/fleetApi";
 import { RouteView } from "../features/network/api/networkApi";
 import { toRouteExpectation } from "./App";
+import * as worldApi from "../features/network/api/worldApi";
+import { hub } from "../features/network/testing/fixtures";
 
 const dashboard: HomeDashboardV1 = {
   player: { id: "p", displayName: "pilot1", avatarUrl: null, rank: 1 },
@@ -123,6 +125,7 @@ describe("App routing and auth guard", () => {
   it("opens /network on a deep link with a session", async () => {
     saveSession({ token: "jwt", username: "pilot1" });
     vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    vi.spyOn(networkApi, "listHubs").mockResolvedValue([hub()]);
     renderAt("/network");
 
     expect(await screen.findByRole("heading", { name: "Route network" })).toBeTruthy();
@@ -138,6 +141,7 @@ describe("App routing and auth guard", () => {
       .mockResolvedValueOnce(withRoute) // read model not caught up yet
       .mockResolvedValue(dashboard);
     vi.spyOn(networkApi, "listRoutes").mockResolvedValue([activeRoute]);
+    vi.spyOn(networkApi, "listHubs").mockResolvedValue([hub()]);
     vi.spyOn(networkApi, "closeRoute").mockResolvedValue(undefined);
     renderAt("/");
 
@@ -193,5 +197,69 @@ describe("App: /fleet", () => {
 describe("toRouteExpectation", () => {
   it("expects opened routes present and closed ones gone, an opened-then-closed route gone", () => {
     expect(toRouteExpectation({ opened: ["a", "b"], closed: ["b", "c"] })).toEqual({ present: ["a"], absent: ["b", "c"] });
+  });
+});
+
+describe("App: /hubs and /network/new", () => {
+  function mockWorld() {
+    vi.spyOn(worldApi, "listContinents").mockResolvedValue([]);
+  }
+
+  it.each(["/hubs", "/network/new"])("guards %s: login without a session, nothing loaded", (path) => {
+    const hubs = vi.spyOn(networkApi, "listHubs");
+    const continents = vi.spyOn(worldApi, "listContinents");
+    renderAt(path);
+    expect(screen.getByRole("heading", { name: "Airline Manager" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Hubs" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Open a new route" })).toBeNull();
+    expect(hubs).not.toHaveBeenCalled();
+    expect(continents).not.toHaveBeenCalled();
+  });
+
+  it("opens /hubs on a deep link with a session", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    vi.spyOn(networkApi, "listHubs").mockResolvedValue([hub()]);
+    mockWorld();
+    renderAt("/hubs");
+
+    expect(await screen.findByRole("heading", { name: "Hubs", level: 1 })).toBeTruthy();
+    expect(await screen.findByTestId("hub-h-1")).toBeTruthy();
+    expect(screen.getByTestId("path").textContent).toBe("/hubs");
+  });
+
+  it("opens /network/new on a deep link with a session", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    vi.spyOn(networkApi, "listHubs").mockResolvedValue([hub()]);
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    mockWorld();
+    renderAt("/network/new");
+
+    expect(await screen.findByRole("heading", { name: "Open a new route", level: 1 })).toBeTruthy();
+    expect(await screen.findByText(/From your hub/)).toBeTruthy();
+    expect(screen.getByTestId("path").textContent).toBe("/network/new");
+  });
+
+  it("goes Home → first-hub call to action → /hubs", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, hubs: [] });
+    vi.spyOn(networkApi, "listHubs").mockResolvedValue([]);
+    mockWorld();
+    renderAt("/");
+
+    fireEvent.click(await screen.findByRole("link", { name: "Choose your first hub (free)" }));
+    expect(await screen.findByRole("heading", { name: "Choose your first hub (free)" })).toBeTruthy();
+    expect(screen.getByTestId("path").textContent).toBe("/hubs");
+  });
+
+  it("goes Network → Open a new route → /network/new", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    vi.spyOn(networkApi, "listHubs").mockResolvedValue([hub()]);
+    vi.spyOn(networkApi, "listRoutes").mockResolvedValue([]);
+    mockWorld();
+    renderAt("/network");
+
+    fireEvent.click(await screen.findByRole("link", { name: "Open a new route" }));
+    expect(await screen.findByRole("heading", { name: "Open a new route", level: 1 })).toBeTruthy();
+    expect(screen.getByTestId("path").textContent).toBe("/network/new");
   });
 });

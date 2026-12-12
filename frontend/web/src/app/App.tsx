@@ -9,12 +9,14 @@ import { RecentProfile } from "../features/home/model/recentProfile";
 import { RouteExpectation } from "../features/home/model/routeExpectation";
 import { RouteChanges } from "../features/network/model/useNetwork";
 import { NetworkPage } from "../features/network/ui/NetworkPage";
+import { NewRoutePage } from "../features/network/ui/NewRoutePage";
+import { HubsPage } from "../features/network/ui/HubsPage";
 import { ProfilePage } from "../features/profile/ui/ProfilePage";
 import { FleetPage } from "../features/fleet/ui/FleetPage";
 
 /**
  * App shell and auth guard. Without a session every path shows login/register; after logging in
- * the player lands on the path they asked for. With a session: Home, Profile, Network, Fleet, anything else → Home.
+ * the player lands on the path they asked for. With a session: Home, Profile, Network (+ /network/new), Hubs, Fleet, anything else → Home.
  */
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
@@ -44,6 +46,8 @@ export default function App() {
       <Route path={paths.home} element={<HomeRoute onLogout={logout} />} />
       <Route path={paths.profile} element={<ProfileRoute />} />
       <Route path={paths.network} element={<NetworkRoute />} />
+      <Route path={paths.newRoute} element={<NewRoutePage />} />
+      <Route path={paths.hubs} element={<HubsPage />} />
       <Route path={paths.fleet} element={<FleetPage />} />
       <Route path="*" element={<Navigate to={paths.home} replace />} />
     </Routes>

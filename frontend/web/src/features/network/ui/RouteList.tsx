@@ -28,7 +28,7 @@ export function RouteList({ routes, slow, closing, closeErrors, onClose, onReche
   const [confirming, setConfirming] = useState<string | null>(null);
 
   if (routes.length === 0) {
-    return <p className="network__empty">No routes yet. Pick two airports above to open your first one.</p>;
+    return <p className="network__empty">No routes yet. Open your first one from a hub above.</p>;
   }
 
   return (

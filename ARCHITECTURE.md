@@ -285,17 +285,17 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 ```
 src/
 ├── main.tsx             # BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /fleet, * → /), global styles
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, * → /), global styles
 ├── shared/
 │   ├── api/httpClient.ts     # fetch wrapper (GET/POST/PUT/DELETE), attaches JWT, maps ProblemDetail → ApiError
 │   ├── auth/session.ts       # token in sessionStorage
 │   ├── routing/paths.ts      # every client-side path
-│   ├── lib/                  # format, initials
+│   ├── lib/                  # format (grouped and compact numbers), initials
 │   └── ui/                   # generic components (Badge, IconButton, IconLink with optional caption, Counter, RankStars)
 └── features/
     ├── auth/                 # login/register
     ├── home/
-    │   ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract (+ additive `fleet`)
+    │   ├── api/homeApi.ts         # GET /api/home/me, types mirror the v1 contract (+ additive `fleet`, `hubs`)
     │   ├── model/loadWhenReady.ts      # retry while not ready / partial / not yet fresh
     │   ├── model/useHomeDashboard.ts   # retries briefly while home.not_ready / partial
     │   ├── model/recentProfile.ts # optimistic overlay of a just-saved profile
@@ -306,23 +306,37 @@ src/
     │   ├── ui/GameClock.tsx       # ticks locally from gameTime.now × speed
     │   ├── ui/RouteGlobe.tsx      # arcs, airport dots, IATA labels; faces the network
     │   ├── ui/globeGeometry.ts    # pure orthographic projection, great-circle arcs
-    │   └── ui/ActionDock.tsx      # Network and Fleet (live, fleet count caption); hangar, HQ, ... disabled
+    │   ├── ui/FirstHubCallToAction.tsx # "Choose your first hub (free)" when `hubs` is [] (missing = unknown)
+    │   └── ui/ActionDock.tsx      # Network, Hubs and Fleet (live, fleet count caption); hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
     │   ├── model/profileRules.ts  # client copy of DisplayName / AvatarUrl rules
     │   ├── model/useProfile.ts    # load (retry on player.not_found) and save
     │   └── ui/ProfilePage.tsx     # form, avatar preview, read-only rank stars
-    ├── network/                   # ADR 0010
-    │   ├── api/networkApi.ts      # POST/GET/DELETE /api/network/routes, GET /routes/{id}
-    │   ├── api/worldApi.ts        # GET /api/world/airports?q=, /api/world/airports/{iata}
+    ├── network/                   # ADR 0010, hubs / audits / quotes ADR 0016
+    │   ├── api/networkApi.ts      # /api/network/routes (+ /quote), /hubs (+ /quote), /audits
+    │   ├── api/worldApi.ts        # /api/world/airports?q=, /airports/{iata}, /continents, /continents/{c}/countries, /countries/{c}/airports
     │   ├── model/pollRoute.ts     # poll a PENDING_PAYMENT route until ACTIVE / CANCELLED
+    │   ├── model/pollUntil.ts     # the same rule for anything else (audits, hubs)
     │   ├── model/useNetwork.ts    # list, open (202 + polling), close; changes for Home
-    │   ├── model/useAirportSearch.ts   # debounced search-as-you-type
-    │   ├── model/messages.ts      # error codes and cancel reasons in plain words
-    │   ├── ui/NetworkPage.tsx     # owns the hooks; form + route list
-    │   ├── ui/NewRouteForm.tsx    # two airport pickers, validation, server errors
-    │   ├── ui/AirportPicker.tsx   # ARIA combobox
-    │   └── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
+    │   ├── model/useHubs.ts       # list, buy (202; list polled until settled)
+    │   ├── model/useAirportBrowser.ts  # continent → country → airports, cached per page
+    │   ├── model/useQuotes.ts     # one server quote per airport row (hub or route), 4 in flight
+    │   ├── model/market.ts        # row availability (own hub, < 100 km, already flown), sorting
+    │   ├── model/useAudit.ts      # past audits of a pair, request (202 + polling)
+    │   ├── model/useRouteOpening.ts    # open from the route flow (202 + pollRoute)
+    │   ├── model/useRouteList.ts  # routes read once, pairs already flown
+    │   ├── model/useAirportSearch.ts   # debounced search-as-you-type (retired form only)
+    │   ├── model/messages.ts      # every network / world error code and cancel reason in plain words
+    │   ├── ui/NetworkPage.tsx     # route list + close; links to /network/new or "You need a hub first"
+    │   ├── ui/NewRoutePage.tsx    # route flow: hub picker, AirportBrowser, RouteDetailPanel
+    │   ├── ui/HubsPage.tsx        # hub list, first hub / buy another hub
+    │   ├── ui/AirportBrowser.tsx  # shared widget, hub or route mode: breadcrumbs, tiles, airport table
+    │   ├── ui/RouteDetailPanel.tsx, AuditPanel.tsx, OpenRoutePanel.tsx   # facts, paid audit, net vs gross price
+    │   ├── ui/HubList.tsx, BuyHubPanel.tsx, NeedHubNotice.tsx, TrafficStars.tsx
+    │   ├── ui/NewRouteForm.tsx, AirportPicker.tsx   # retired free-text form (ADR 0016), no longer mounted
+    │   ├── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
+    │   └── testing/fixtures.ts    # test data for the network tests only
     └── fleet/                     # ADR 0013
         ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks)
         ├── model/cabinRules.ts    # client copy of the 1:2:3 cabin rule, slider clamping

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureHttpClient } from "../../../shared/api/httpClient";
-import { Airport, getAirport, searchAirports, WORLD_ERRORS } from "./worldApi";
+import { CONTINENTS, EU_COUNTRIES, LHR, MAN } from "../testing/fixtures";
+import { Airport, getAirport, listContinents, listCountries, listCountryAirports, searchAirports, WORLD_ERRORS } from "./worldApi";
 
 const dxb: Airport = {
   iata: "DXB",
@@ -42,5 +43,41 @@ describe("worldApi", () => {
   it("maps an unknown airport to world.airport_not_found", async () => {
     vi.stubGlobal("fetch", respond(404, { detail: "No airport XYZ", code: WORLD_ERRORS.airportNotFound }));
     await expect(getAirport("XYZ")).rejects.toMatchObject({ status: 404, code: "world.airport_not_found" });
+  });
+
+  it("lists continents with their counts", async () => {
+    const fetchMock = respond(200, CONTINENTS);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listContinents()).resolves.toEqual(CONTINENTS);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/world/continents");
+    expect(init.method).toBe("GET");
+    expect(init.headers.Authorization).toBe("Bearer jwt");
+  });
+
+  it("lists the countries of a continent", async () => {
+    const fetchMock = respond(200, EU_COUNTRIES);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(listCountries("EU")).resolves.toEqual(EU_COUNTRIES);
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/world/continents/EU/countries");
+  });
+
+  it("lists a country's airports with the market fields", async () => {
+    const fetchMock = respond(200, [LHR, MAN]);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const airports = await listCountryAirports("GB");
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/world/countries/GB/airports");
+    expect(airports[0]).toMatchObject({ iata: "LHR", countryName: "United Kingdom", continent: "EU", annualPassengers: 79_000_000, trafficStars: 5, taxPerFlight: 4_450 });
+  });
+
+  it("maps unknown continent and country codes to their ProblemDetail codes", async () => {
+    vi.stubGlobal("fetch", respond(404, { detail: "No continent", code: WORLD_ERRORS.continentNotFound }));
+    await expect(listCountries("EU")).rejects.toMatchObject({ status: 404, code: "world.continent_not_found" });
+
+    vi.stubGlobal("fetch", respond(404, { detail: "No country", code: WORLD_ERRORS.countryNotFound }));
+    await expect(listCountryAirports("ZZ")).rejects.toMatchObject({ status: 404, code: "world.country_not_found" });
   });
 });

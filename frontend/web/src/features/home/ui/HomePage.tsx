@@ -3,6 +3,7 @@ import { RouteExpectation } from "../model/routeExpectation";
 import { useHomeDashboard } from "../model/useHomeDashboard";
 import { ActionDock } from "./ActionDock";
 import { CurrencyBar } from "./CurrencyBar";
+import { FirstHubCallToAction } from "./FirstHubCallToAction";
 import { GameClock } from "./GameClock";
 import { PlayerBadge } from "./PlayerBadge";
 import { RouteGlobe } from "./RouteGlobe";
@@ -52,7 +53,10 @@ export function HomePage({ onLogout, recentProfile = null, routeExpectation = nu
           </button>
         </div>
       </header>
-      <RouteGlobe routes={dashboard.routes} />
+      <div className="home__stage">
+        <RouteGlobe routes={dashboard.routes} />
+        <FirstHubCallToAction hubs={dashboard.hubs} />
+      </div>
       <ActionDock badges={dashboard.badges} fleet={dashboard.fleet ?? null} />
     </main>
   );

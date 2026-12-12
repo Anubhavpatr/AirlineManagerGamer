@@ -19,6 +19,7 @@ frontend/web/dist/
 
 # Logs
 *.log
+logs/
 
 # OS
 .DS_Store

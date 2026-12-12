@@ -17,6 +17,7 @@ import com.airlinemanager.fleet.application.port.in.WalletAnswerCommand;
 import com.airlinemanager.fleet.application.service.AircraftAssigner;
 import com.airlinemanager.fleet.application.service.AssignAircraftService;
 import com.airlinemanager.fleet.application.service.GetFleetService;
+import com.airlinemanager.fleet.application.service.DeliveryService;
 import com.airlinemanager.fleet.application.service.HandleWalletAnswerService;
 import com.airlinemanager.fleet.application.service.OrderAircraftService;
 import com.airlinemanager.fleet.application.service.ReplicateRoutesService;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 
+import static com.airlinemanager.fleet.domain.Fixtures.INSTANT_DELIVERY;
 import static com.airlinemanager.fleet.domain.Fixtures.CLOCK;
 import static com.airlinemanager.fleet.domain.Fixtures.LONG;
 import static com.airlinemanager.fleet.domain.Fixtures.OTHER_PLAYER;
@@ -68,7 +70,10 @@ class ScheduleAircraftUseCaseTest {
     final GetFleetService fleet = new GetFleetService(aircraft, clocks, clock);
     final OrderAircraftService order = new OrderAircraftService(new InMemoryModelCatalogue(LONG, SMALL), aircraft,
             events, new Random(1), clock);
-    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock);
+    /** Zero delivery time; the delivery job (DeliveryService) moves the paid aircraft into service (ADR 0020). */
+    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock,
+            INSTANT_DELIVERY);
+    final DeliveryService delivery = new DeliveryService(aircraft, events, clock);
     final ReplicateRoutesService replicate = new ReplicateRoutesService(replica, inbox);
 
     AircraftId deliveredSmall() {
@@ -76,6 +81,7 @@ class ScheduleAircraftUseCaseTest {
                 .aircraftId();
         wallet.handle(WalletAnswerCommand.debited(UUID.randomUUID(),
                 aircraft.get(id).purchaseRequest().requestId(), PLAYER));
+        delivery.deliverDueBatch(25);
         events.published.clear();
         aircraft.locks.clear();
         return id;

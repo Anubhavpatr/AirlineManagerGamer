@@ -14,7 +14,7 @@ public record ResearchCompletedFact(UUID eventId, Instant occurredAt, PlayerId p
                                     List<Effect> effects) {
 
     public ResearchCompletedFact {
-        effects = effects == null ? List.of() : List.copyOf(effects);
+        effects = effects == null ? List.of() : effects.stream().filter(java.util.Objects::nonNull).toList();
     }
 
     /** One effect: {@code ref} and {@code value} may be absent. */

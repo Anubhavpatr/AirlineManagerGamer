@@ -241,3 +241,85 @@ GitHub Actions builds and tests after the human pushes.
 
 See the final message of this session. Follow-ups: none are blocking. The progression brief's ADR
 numbers are corrected.
+
+## Round 6 (phase 6b: delivery delay, selling, weekly calendar; ADR 0020 to 0022)
+
+### Decisions (no questions asked; every (Recommended) option taken)
+
+- **R6-1 Waiting.** All three DONE files (`DONE-delivery.md`, `DONE-calendar.md`,
+  `DONE-calendarui.md`) were already on their branches at the first check, and the three worktrees
+  were clean, so no polling was needed.
+- **R6-2 Merge order** as instructed: `feature/fleet-delivery-sale` (clean), `feature/fleet-calendar`
+  (conflicts in `AircraftView`, `AircraftResponse`, `ApiExceptionHandler`,
+  `AircraftSpringDataRepository`, `UseCaseConfig`, `FleetControllerTest`; resolved by keeping both
+  sides: `deliveryDueAt` before the three calendar fields, both queries with the
+  `{"requests", "departures"}` graph, both exception mappings, all beans),
+  `feature/fleet-calendar-ui` (clean). `Aircraft.java` merged without conflict; read twice: Agent
+  1's status machine, `deliver`, `sell`, `saleValue` and Agent 2's `assignTo`/`reschedule` via
+  `applyAssignment` sit side by side, and `requireInService` blocks `IN_DELIVERY` and `SOLD`.
+  `AircraftSaleControllerTest` (new on Agent 1's side) also needed the calendar arguments in its
+  `AircraftView` constructor; done in the merge commit.
+- **R6-3 Utilisation unit.** Agent 2 returned percent (two decimals), Agent 3 parses a fraction
+  0..1. The brief defines `utilisation = weeklyRotations × roundTripMinutes / 10,080` (a fraction;
+  "shown as a percentage" is the UI's job), so the backend changed (scale 4), not the frontend.
+- **R6-4 Bag duplicates.** The read graphs fetch the `requests` list together with the
+  `departures` set; the join repeats each request once per departure, which would break the
+  one-purchase-request invariant on every read of an assigned aircraft. Smallest fix: the mapper
+  keeps the first row per request id. A cleaner fix (two queries, or `@BatchSize`) is a follow-up.
+- **R6-5 e2e delivery time.** `docker-compose.yml` passes `APP_FLEET_DELIVERY_*` and the check
+  interval from `FLEET_DELIVERY_*` with the production defaults; the CI e2e job appends 8 s and
+  `PT2S` to `.env`. The smoke uses KS-40 when it fits the route, else the cheapest fitting model,
+  and re-quotes up to three times on `fleet.sale_value_changed` (game time moves during the run).
+- **R6-6 Round 7 brief.** `docs/next/round-7-brief.md` reserves ADR 0017 (operations), 0023
+  (upstream + Home) and 0024 (frontend); freezes operations `V1`, network `V7`, home-view `V8`;
+  flights come from the 6b calendar's departures (a departure counts on its day of the week). Help
+  Center pages re-read on 2026-12-12; the agency-workers penalty page failed (HTTP 500), video
+  tutorials were skipped.
+
+### Contract check against `docs/next/round-6-brief.md`
+
+| # | Line | Verdict |
+|---|---|---|
+| a1 | fleet V5, V6, home-view V7 exist with those numbers, no collision | PASS |
+| a2 | no applied migration changed (`git diff 6da9746 HEAD` on V1–V4 / V1–V6 is empty) | PASS |
+| a3 | V6 back-fill computes `2 × (ceil(d × 60 / cruise) + 60)` in integer SQL like `RoundTrip.of`; falls back to the stored round trip | PASS |
+| a4 | V5 keeps existing rows valid (checks rewritten to accept the five states; columns nullable) | PASS |
+| b1 | `PENDING_PAYMENT → IN_DELIVERY → IN_SERVICE → SOLD`; cancel, refund, timeout unchanged | PASS |
+| b2 | `IN_DELIVERY` blocks assign, cabin, check, sale with `fleet.aircraft_not_in_service` | PASS |
+| b3 | `deliveryDueAt = paidAt + duration`; 10/30/60 min for categories 1–4/5–7/8–10; `app.fleet.delivery.light|medium|heavy` | PASS (key names chosen by Agent 1, inside `app.fleet.delivery.*`) |
+| c | `DeliveryJob`: lease `fleet.delivery`, `jitteredInitialDelay`, native `FOR UPDATE SKIP LOCKED` batch ≤ 25, `deliver(now)` re-check, release in `finally`, no `@Scheduled` | PASS |
+| d1 | sale formula: age factors 0.80…0.40, `(1 − wear/200)`, floor at 10 % parts value, own price snapshot | PASS |
+| d2 | compare-and-set under `PESSIMISTIC_WRITE`, 409 `fleet.sale_value_changed`; `202 { aircraftId, value, requestId }` | PASS |
+| d3 | credit through the outbox as `wallet.CreditRequested` reason `aircraft.sale`; SOLD left out of the list; sale vs assignment serialise on the row lock | PASS |
+| e1 | `AircraftDeliveryScheduled` v1 / `AircraftSold` v1 payload records, catalogue, consumer rows | PASS |
+| e2 | context table (section 3) lists the new events | FAIL, then fixed (`8ea2da7`) |
+| e3 | `AircraftDelivered` payload unchanged, fired by `deliver`; `AircraftAssigned` additive `departures`, `weeklyRotations` derived | PASS |
+| f | `WeeklySchedule` (10,080, wrap-around, ≥ 1 departure, utilisation), child table PK, PUT schedule, PUT assignment back to back, GET fields; wear and budget use derived rotations | PASS (utilisation unit: FAIL, then fixed `85f3817`) |
+| f2 | read mapping of requests + departures | FAIL (bag duplicates), then fixed (`7559532`) |
+| g | V7 `on_order`, +1 / −1 floored, sold → −1/−1, inbox, existing lock approach, additive `fleet.onOrder` | PASS |
+| h1 | no new `synchronized`, Java locks, `@Version`, session advisory locks, `KafkaTemplate` or remote call in a transactional class, no bare `@Scheduled` (grep of the round 6 diff) | PASS |
+| h2 | ADR 0019 rows for the delivery claim, sale lock, delivery lease, reschedule; jobs table row | PASS (home-view's new handlers reuse the existing `lockForProjection` site, no new row needed) |
+| h3 | ArchUnit rule classes unchanged and cover the new packages; events through `DomainEventPublisher` only | PASS |
+| i1 | zod schema for each new response; `fleetKeys`; `usePollUntilSettled` for delivery; sell dialog re-quotes; calendar in `schedule.ts`; Home `onOrder`; tests on `shared/testing/render.tsx` | PASS (`useNow`/`useWakeAt` are clocks, not fetch polls) |
+| i2 | field names, nullability, error codes: frontend vs Java records | PASS after the utilisation fix; PUT schedule returns the Aircraft (Agent 3's assumption holds); the list carries the calendar fields |
+| j | ADR 0020, 0021, 0022 once each; 0017 still free | PASS |
+
+### Fix commits
+
+- `7559532` fix: fleet read mapper keeps one row per money request under the requests+departures fetch graph.
+- `8ea2da7` fix: Fleet context table lists `AircraftDeliveryScheduled`, `AircraftSold` and the sale credit.
+- `85f3817` fix: fleet API returns utilisation as a fraction 0..1.
+- e2e and roadmap: smoke extended, compose and CI delivery settings, section 14 updated.
+
+### Not verified locally (carried from the DONE files; nothing was built or run by the integrator)
+
+- Agent 1: `FleetDeliveryAndSaleIntegrationTest` (delivery end to end, two job instances deliver
+  each aircraft once, SKIP LOCKED claim, sale end to end with the 409 guard and the wallet credit,
+  sale vs assignment race, V5 on seeded 6a rows); changed `FleetServiceIntegrationTest` and
+  `HomeViewFleetIntegrationTest` (on order, delivered and sold through Kafka).
+- Agent 2: `ScheduledDepartureMigrationTest` (V6 back-fill against `RoundTrip.of`), the
+  reschedule-vs-assignment serialisation test in `FleetServiceIntegrationTest`.
+- Agent 3: no run against a real backend and no browser check (calendar layout at ≤ 760 px seen
+  only as CSS).
+- Integrator: the merge resolutions and three fixes were never compiled; the extended e2e has never
+  run.

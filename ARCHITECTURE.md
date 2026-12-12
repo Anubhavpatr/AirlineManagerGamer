@@ -383,36 +383,71 @@ CREATE TABLE outbox_event (
     occurred_at     TIMESTAMPTZ  NOT NULL,
     published_at    TIMESTAMPTZ,
     attempts        INT          NOT NULL DEFAULT 0,
-    last_error      TEXT
+    last_error      TEXT,
+    -- relay state, added by every service's V<n>__outbox_relay_state.sql (ADR 0018):
+    status          VARCHAR(10)  NOT NULL DEFAULT 'PENDING',  -- PENDING | PUBLISHED | DEAD
+    next_attempt_at TIMESTAMPTZ  NOT NULL DEFAULT now(),      -- backoff: not claimed before this
+    locked_until    TIMESTAMPTZ,                              -- lease of the replica sending it
+    lock_token      UUID,                                     -- fencing token of that lease
+    dead_at         TIMESTAMPTZ,
+    CONSTRAINT ck_outbox_status CHECK (status IN ('PENDING', 'PUBLISHED', 'DEAD'))
 );
-CREATE INDEX ix_outbox_unpublished ON outbox_event (occurred_at) WHERE published_at IS NULL;
+CREATE INDEX ix_outbox_due ON outbox_event (next_attempt_at, occurred_at, id) WHERE status = 'PENDING';
+CREATE INDEX ix_outbox_aggregate_pending ON outbox_event (aggregate_type, aggregate_id, occurred_at, id) WHERE status = 'PENDING';
+CREATE INDEX ix_outbox_published ON outbox_event (published_at) WHERE status = 'PUBLISHED';
 ```
+
+A new service creates the table in this final shape in its first migration.
 
 The table is mapped by the JPA entity `OutboxEventEntity` in `libs/outbox`. Its auto-configuration
 registers the package for entity scanning, so services need no `@EntityScan`. `OutboxWriter`
 calls `entityManager.persist(...)` with `Propagation.MANDATORY`, so the event joins the same
 persistence context and transaction as the aggregate.
 
-### Relay (polling publisher, in `libs/outbox`, JPA)
-1. Every `outbox.relay.poll-interval` (default 500 ms), open a transaction (`TransactionTemplate`).
-2. Take `pg_try_advisory_xact_lock(<service hash>)` (a native query through the `EntityManager`).
-   If not acquired, another instance is the active relay: return. This keeps
-   **per-aggregate ordering** with multiple replicas.
-3. JPQL `SELECT e FROM OutboxEventEntity e WHERE e.publishedAt IS NULL ORDER BY e.occurredAt, e.id`
-   with `LockModeType.PESSIMISTIC_WRITE` and `setMaxResults(batch)` (Hibernate emits `FOR UPDATE`).
-4. For each entity, in order: `kafkaTemplate.send(topic, aggregateId, envelope).get(timeout)`.
-   On success call `markPublished(now)`; on failure `markFailed(error)` and
-   **stop the batch** (do not skip ahead; that would break ordering). Dirty entities are flushed
-   on commit.
-5. A cleanup job runs a JPQL bulk `DELETE` for rows with `publishedAt` older than
-   `outbox.relay.retention` (default 7 days).
+### Relay (polling publisher, in `libs/outbox`; [ADR 0018](docs/adr/0018-outbox-relay-mini-transactions.md))
+
+Every replica relays; the database keeps them apart. **No transaction is open while Kafka is
+called** (rule: no network call inside a database transaction). Each step below that touches the
+database is its own short mini transaction in `JpaOutboxStore` (native SQL, see section 9).
+One tick, every `poll-interval × random(1.0 … 1.5)` (default 500 ms), on one thread per instance:
+
+1. **Reap**: `PENDING` rows whose lease expired and that used all `max-attempts` → `DEAD`.
+2. **Claim** (one statement, `FOR UPDATE SKIP LOCKED`): due rows (`PENDING`,
+   `next_attempt_at <= now`, no live lease, attempts left) that have **no earlier `PENDING` row of
+   the same aggregate**, oldest first, up to `batch-size` minus sends in flight. Each gets a lease
+   (`locked_until = now + lease-duration`), the tick's `lock_token` and `attempts + 1`. Commit.
+3. **Send** without a transaction: `kafkaTemplate.send(record)` (no `get()`),
+   `orTimeout(send-timeout)`, result handled by a callback on a bounded executor
+   (`callback-threads`), never on the Kafka producer I/O thread.
+4. **Success callback**: `PUBLISHED`, `published_at = now`. **Failure callback**: retry at
+   `now + backoff` or, on the last attempt, `DEAD`; `last_error` is kept. Both are fenced:
+   `WHERE id = :id AND lock_token = :token AND status = 'PENDING'`. Zero rows updated = the lease
+   was lost to another replica: WARN, no change.
+5. A published row wakes the next tick at once (so the aggregate's next event follows quickly).
+6. **Cleanup** every `cleanup-interval`: `PUBLISHED` rows older than `retention` (7 days) are
+   deleted in `SKIP LOCKED` batches. `DEAD` rows are kept for a human.
+
+Backoff after failed attempt `n`: `d = min(backoff-max, backoff-initial × multiplier^(n−1))`, wait
+`d/2 + random(0 … d/2)` (defaults 2 s, ×2, 5 min, 10 attempts). Configuration keys and defaults:
+`OutboxProperties` / ADR 0018; none needs setting in a service. Metrics (Micrometer):
+`outbox.claimed`, `outbox.published`, `outbox.failed`, `outbox.dead`,
+`outbox.pending.oldest.age.seconds`, tagged `producer`.
+
+**Ordering**: per aggregate, events reach Kafka in `(occurred_at, id)` order: a row waiting for its
+backoff holds back its aggregate's later rows (other aggregates keep flowing). A `DEAD` row stops
+holding them back, so consumers may see a gap; the `DEAD` row is visible in `outbox_event`.
+**Re-queue** a `DEAD` row after fixing the cause:
+`UPDATE outbox_event SET status='PENDING', attempts=0, next_attempt_at=now(), dead_at=NULL WHERE id=…`.
 
 At-least-once means duplicates are normal: if a send times out but the broker later accepts it,
-the retry publishes the same `eventId` again. This was observed when testing a Kafka outage.
-Consumers must de-duplicate by `eventId` (inbox below).
+the retry publishes the same `eventId` again, and a replica whose lease expired mid-send can
+publish an event another replica also publishes. Consumers must de-duplicate by `eventId` (inbox
+below).
 
 Producer config: `acks=all`, `enable.idempotence=true`, `max.in.flight.requests.per.connection=5`,
-`retries` high, `delivery.timeout.ms` bounded.
+`retries` high, `delivery.timeout.ms` bounded (below `lease-duration`). The outbox
+auto-configuration applies `acks`, idempotence and bounded timeouts for any key a service has not
+set.
 
 **Upgrade path:** the table shape is compatible with the Debezium Outbox Event Router
 (CDC on the WAL). Switch when throughput or latency needs it; no domain code changes.

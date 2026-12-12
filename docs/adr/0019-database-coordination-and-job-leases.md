@@ -72,6 +72,7 @@ row claims**, so an expired lease mid-run is harmless.
 | network `PaymentTimeoutJob` | `network.payment-timeout` | 30 s | per kind (route, hub, audit) `findOverdueForUpdateSkipLocked(cutoff, 25)` inside `PaymentTimeoutService.cancelOverdueBatch`; the domain re-checks (`cancelIfPaymentOverdue`); repeat while a batch is full, at most 40 batches per kind and run |
 | fleet `PaymentTimeoutJob` | `fleet.payment-timeout` | 30 s | `findOverdueForUpdateSkipLocked(cutoff, 25)` (`FOR UPDATE OF a SKIP LOCKED` on `aircraft` joined to its pending request) inside `PaymentTimeoutService.expireOverdueBatch`; domain re-check `expireOverduePayment`; at most 40 batches per run |
 | fleet `WornOutAircraftJob` | `fleet.worn-out` | 1 min | pages assigned ids (plain read), then one transaction per aircraft with `findByIdForUpdateSkipLocked`; held elsewhere = skipped until next run; domain re-check `unassignIfWornOut` |
+| fleet delivery job (round 6, ADR 0020) | `fleet.delivery` | 15 s (`app.fleet.delivery-check-interval`) | `findDeliveryDueForUpdateSkipLocked(now, 25)` in mini transactions; domain re-check `deliver(now)` (state and due time); lease released in `finally`; registered with `JobSchedules.jitteredInitialDelay` |
 
 ### Database settings
 
@@ -116,6 +117,9 @@ transactions were dropped.
 
 ### Lock inventory
 
+Round 6 rows (ADR 0020, 0021) were written by the calendar agent from the frozen brief, before the
+delivery and sale code was on its branch; the method names of ADR 0020's rows are the brief's.
+
 Classification: existing row → row lock; first insert / unique across rows → advisory xact lock (or
 a unique index with `ON CONFLICT` where that is enough); queue/claim → `SKIP LOCKED`.
 
@@ -135,6 +139,10 @@ a unique index with `ON CONFLICT` where that is enough); queue/claim → `SKIP L
 | fleet | `RouteReplicaSpringDataRepository.findByIdForUpdate` | replica open/close/categories | `PESSIMISTIC_WRITE` | existing row |
 | fleet | `RouteReplicaPersistenceAdapter.lockForReplication` (new) | first insert of a replica row (open or tombstone) | advisory xact lock `fleet.route_replica`, then the row lock | first insert; was a check-then-insert without a lock |
 | fleet | `AircraftSpringDataRepository.findOverdueForUpdateSkipLocked`, `findByIdForUpdateSkipLocked` (new) | payment timeout and worn-out claims | `FOR UPDATE [OF a] SKIP LOCKED` | queue/claim |
+| fleet | `AircraftAssigner.assign` / `reschedule` (round 6, ADR 0021) | an assignment and a reschedule of one aircraft; its `scheduled_departure` rows | the aircraft row `PESSIMISTIC_WRITE` (`findByIdForUpdate`), then the replica `FOR SHARE` (order unchanged: aircraft, then replica); the departure rows are child rows written only under the parent row lock, PK `(aircraft_id, minute_of_week)` backstop | existing row; no new lock |
+| fleet | delivery claim `findDeliveryDueForUpdateSkipLocked(now, 25)` (round 6, ADR 0020) | each `IN_DELIVERY` aircraft is delivered exactly once across replicas | `FOR UPDATE SKIP LOCKED`, at most 25 rows, inside the `fleet.delivery` lease; the domain re-checks state and due time | queue/claim |
+| fleet | sale (`POST …/sale`) under `findByIdForUpdate` (round 6, ADR 0020) | sale against a concurrent assignment, schedule, check or cabin change; the `minValue` price guard | the aircraft row `PESSIMISTIC_WRITE`; the value is recomputed under the lock; `ux_money_request_pending` backstop | existing row |
+| fleet | `JobLeases.tryAcquire("fleet.delivery")` (round 6, ADR 0020) | one replica scans for due deliveries | lease upsert, as the other jobs | conditional upsert |
 | network | `Route/Hub/RouteAuditSpringDataRepository.findByIdForUpdate`, `findByDebitRequestIdForUpdate` | close, wallet answer, single-row timeout | `PESSIMISTIC_WRITE` | existing row |
 | network | `RouteRequester`: hub `findByIdForUpdate`, then `RoutePersistenceAdapter.lockPair` | discount count per hub; one pending/active route per pair | hub row `FOR UPDATE`, then advisory xact lock `network.route.pair` (order: hub row, then pair); `ux_route_open_pair` backstop | existing row as mutex for a count; first insert |
 | network | `HubPersistenceAdapter.lockPlayerHubs` | one hub per airport, free first hub, price by count | advisory xact lock `network.hub.player`; `ux_hub_open_airport`, `ux_hub_free` backstop | first insert |

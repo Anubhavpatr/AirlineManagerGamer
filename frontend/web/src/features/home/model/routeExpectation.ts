@@ -2,7 +2,7 @@ import { HomeDashboardV1 } from "../api/homeApi";
 
 /**
  * Route changes the player made moments ago on another page. The Home read model catches up within
- * about a second, so Home keeps reloading (loadWhenReady) until it shows them, then stops.
+ * about a second, so Home keeps reloading (useHomeDashboard) until it shows them, then stops.
  */
 export interface RouteExpectation {
   /** Route ids that are ACTIVE now and must be on the globe. */

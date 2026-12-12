@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
-import { getHomeDashboard, HomeDashboardV1 } from "../api/homeApi";
-import { loadWhenReady, RetryOptions } from "./loadWhenReady";
+import { useCallback, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { isApiError, toApiError } from "../../../shared/api/ApiError";
+import { retryDelay, useRetryRule } from "../../../shared/query/queryClient";
+import { getHomeDashboard, HomeDashboardV1, NOT_READY } from "../api/homeApi";
+import { homeKeys } from "./queryKeys";
 import { hasRouteExpectation, meetsRouteExpectation, RouteExpectation } from "./routeExpectation";
 
 export type HomeState =
@@ -8,37 +11,68 @@ export type HomeState =
   | { status: "ready"; dashboard: HomeDashboardV1 }
   | { status: "error"; message: string };
 
-const DEFAULT_RETRY: Pick<RetryOptions, "attempts" | "delayMs"> = { attempts: 20, delayMs: 500 };
+export interface ReadTuning {
+  /** Reads before settling for what there is. */
+  attempts: number;
+  /** Pause between two reads while not ready / partial / not yet fresh. */
+  delayMs: number;
+}
+
+export const DEFAULT_RETRY: ReadTuning = { attempts: 20, delayMs: 500 };
 /** Waiting for a just-made route change: the projection lags < 1 s, so poll faster and stop sooner. */
-const EXPECTATION_RETRY: Pick<RetryOptions, "attempts" | "delayMs"> = { attempts: 10, delayMs: 300 };
+export const EXPECTATION_RETRY: ReadTuning = { attempts: 10, delayMs: 300 };
+
+/** Player and wallet have both been projected. */
+export function isComplete(dashboard: HomeDashboardV1): boolean {
+  return dashboard.player !== null && dashboard.wallet !== null;
+}
+
+const isNotReady = (error: unknown) => isApiError(error, NOT_READY);
 
 /**
- * The one data source of the Home page. Widgets get slices of it as props. With a route
- * expectation, it reloads until the dashboard shows those changes (or the attempts run out, then
- * the latest dashboard is shown as is).
+ * The one data source of the Home page; widgets get slices of it as props. The dashboard is built
+ * asynchronously from events, so right after registration it is first `404 home.not_ready`, then
+ * partial (player or wallet null). This reads again every `delayMs` (React Query `retry` for
+ * not-ready, `refetchInterval` for partial) until it is complete, and, with a route expectation,
+ * until it shows those route changes too: the stop condition. After `attempts` reads the latest
+ * dashboard is shown as it is (or the not-ready error, if nothing ever arrived). Any other error
+ * follows the client's retry rule and is shown with a retry button.
  */
 export function useHomeDashboard(routeExpectation: RouteExpectation | null = null): HomeState & { reload: () => void } {
-  const [state, setState] = useState<HomeState>({ status: "loading" });
-  const [generation, setGeneration] = useState(0);
+  const expecting = hasRouteExpectation(routeExpectation);
+  const { attempts, delayMs } = expecting ? EXPECTATION_RETRY : DEFAULT_RETRY;
+  const isFresh = (d: HomeDashboardV1) => isComplete(d) && (!expecting || meetsRouteExpectation(d, routeExpectation));
 
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    const options: RetryOptions = hasRouteExpectation(routeExpectation)
-      ? { ...EXPECTATION_RETRY, isFresh: (d) => meetsRouteExpectation(d, routeExpectation) }
-      : DEFAULT_RETRY;
-    loadWhenReady(getHomeDashboard, options)
-      .then((dashboard) => !cancelled && setState({ status: "ready", dashboard }))
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        const message = e instanceof Error ? e.message : "Could not load your dashboard.";
-        setState({ status: "error", message });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [generation, routeExpectation]);
+  /** Reads since this page (or the last reload) started waiting. */
+  const reads = useRef(0);
+  const exhausted = () => reads.current >= attempts;
 
-  const reload = useCallback(() => setGeneration((g) => g + 1), []);
+  const retry = useRetryRule((_count, error) => (isNotReady(error) ? !exhausted() : undefined));
+  const query = useQuery({
+    queryKey: homeKeys.dashboard(),
+    queryFn: () => {
+      reads.current++;
+      return getHomeDashboard();
+    },
+    retry,
+    retryDelay: (attempt, error) => (isNotReady(error) ? delayMs : retryDelay(attempt)),
+    refetchInterval: (q) => {
+      const data = q.state.data;
+      return data && !isFresh(data) && !exhausted() ? delayMs : false;
+    }
+  });
+
+  const { refetch } = query;
+  const reload = useCallback(() => {
+    reads.current = 0;
+    void refetch();
+  }, [refetch]);
+
+  let state: HomeState;
+  const data = query.data;
+  if (data && (isFresh(data) || (exhausted() && !query.isFetching))) state = { status: "ready", dashboard: data };
+  else if (data || query.isPending || query.isFetching) state = { status: "loading" };
+  else state = { status: "error", message: toApiError(query.error, "Could not load your dashboard.").detail };
+
   return { ...state, reload };
 }

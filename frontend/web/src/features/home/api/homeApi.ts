@@ -1,55 +1,83 @@
-import { request } from "../../../shared/api/httpClient";
+import { z } from "zod";
+import { httpGet } from "../../../shared/api/httpClient";
 
 /**
  * Home screen response contract v1 (ARCHITECTURE.md section 6). Versioned with the backend:
  * change both together. Sections without a source yet are null (airline, gameTime) or empty
  * (routes, badges at 0); player / wallet are null until their first event is projected.
  */
-export interface HomeDashboardV1 {
-  player: { id: string; displayName: string; avatarUrl: string | null; rank: number | null } | null;
-  airline: { name: string; hubIata: string } | null;
-  wallet: { cash: number; credits: number; prestige: number; researchPoints: number } | null;
-  gameTime: { now: string; speed: number } | null;
-  routes: Array<{
-    id: string;
-    from: string;
-    to: string;
-    fromLat: number;
-    fromLon: number;
-    toLat: number;
-    toLon: number;
-  }>;
-  badges: { tasks: number; research: number; lottery: number; stock: number };
+const PlayerSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  avatarUrl: z.string().nullable(),
+  rank: z.number().int().nullable()
+});
+
+const AirlineSchema = z.object({ name: z.string(), hubIata: z.string() });
+
+const WalletSchema = z.object({
+  cash: z.number(),
+  credits: z.number(),
+  prestige: z.number(),
+  researchPoints: z.number()
+});
+
+const GameTimeSchema = z.object({ now: z.string(), speed: z.number() });
+
+const HomeRouteSchema = z.object({
+  id: z.string(),
+  from: z.string(),
+  to: z.string(),
+  fromLat: z.number(),
+  fromLon: z.number(),
+  toLat: z.number(),
+  toLon: z.number()
+});
+
+const BadgesSchema = z.object({
+  tasks: z.number().int(),
+  research: z.number().int(),
+  lottery: z.number().int(),
+  stock: z.number().int()
+});
+
+/** Counts behind the Home Fleet button. */
+export const HomeFleetSchema = z.object({ aircraft: z.number().int(), unassigned: z.number().int() });
+export type HomeFleet = z.infer<typeof HomeFleetSchema>;
+
+/** A hub as the Home read model knows it. */
+export const HomeHubSchema = z.object({
+  hubId: z.string(),
+  iata: z.string(),
+  latitude: z.number(),
+  longitude: z.number()
+});
+export type HomeHub = z.infer<typeof HomeHubSchema>;
+
+export const HomeDashboardV1Schema = z.object({
+  player: PlayerSchema.nullable(),
+  airline: AirlineSchema.nullable(),
+  wallet: WalletSchema.nullable(),
+  gameTime: GameTimeSchema.nullable(),
+  routes: z.array(HomeRouteSchema),
+  badges: BadgesSchema,
   /**
    * Additive v1 field (fleet phase 6a): null until the first fleet event is projected. Optional so
-   * a home-view without the field yet still type-checks at runtime (treated like null).
+   * a home-view without the field yet still parses (treated like null).
    */
-  fleet?: HomeFleet | null;
+  fleet: HomeFleetSchema.nullable().optional(),
   /**
    * Additive v1 field (round 4, ADR 0014): the player's open hubs, `[]` until the first
    * `HubOpened`. Missing means home-view does not know about hubs yet: treat it as "unknown",
    * not as "no hub".
    */
-  hubs?: HomeHub[];
-}
-
-/** A hub as the Home read model knows it. */
-export interface HomeHub {
-  hubId: string;
-  iata: string;
-  latitude: number;
-  longitude: number;
-}
-
-/** Counts behind the Home Fleet button. */
-export interface HomeFleet {
-  aircraft: number;
-  unassigned: number;
-}
+  hubs: z.array(HomeHubSchema).optional()
+});
+export type HomeDashboardV1 = z.infer<typeof HomeDashboardV1Schema>;
 
 /** Error code while nothing has been projected for this player yet. */
 export const NOT_READY = "home.not_ready";
 
 export function getHomeDashboard(): Promise<HomeDashboardV1> {
-  return request<HomeDashboardV1>("GET", "/home/me");
+  return httpGet("/home/me", HomeDashboardV1Schema);
 }

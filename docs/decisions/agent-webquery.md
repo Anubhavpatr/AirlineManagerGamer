@@ -134,3 +134,22 @@ Every hook above is replaced below; the table in `DONE-webquery.md` says what ea
   error shows "Loading…" while it refetches, as before.
 - **Test change:** the mutation calls the api a microtask after the click, so one
   `expect(update).toHaveBeenCalledWith(...)` in `ProfilePage.test.tsx` became `await waitFor(...)`.
+
+## 12. Home dashboard
+
+- **Chosen:** `useHomeDashboard` keeps its shape (`status`, `dashboard` / `message`, `reload`).
+  `useQuery(homeKeys.dashboard())`, `staleTime` 0 (it is a read model fed by events). The
+  `loadWhenReady` loop is gone: `home.not_ready` is retried by the query's `retry` rule (every
+  `delayMs`), a partial dashboard (player or wallet null) or one that does not yet meet the route
+  expectation is re-read through `refetchInterval`, which returns false once the dashboard is
+  complete and fresh (the stop condition) or after `attempts` reads. Same tuning as before:
+  20 × 500 ms, or 10 × 300 ms while waiting for a route change. Until then the page shows
+  "Preparing your airline…", and after the last read the latest dashboard as is, exactly as before.
+- **`loadWhenReady.ts` deleted** (with its test): nothing imports it; its cases moved to
+  `useHomeDashboard.test.ts` (fake timers, including the stop condition).
+- **One behaviour difference, on purpose:** coming back to Home shows the cached dashboard at once
+  while it re-reads in the background, instead of "Preparing your airline…" every time. With a
+  route expectation, or a partial cached dashboard, the page still waits (loading) until fresh.
+- **Who invalidates `homeKeys.all`:** profile save, route open and close, hub purchase, aircraft
+  purchase, assignment and unassignment (everything the dashboard shows). `App`'s "close a route
+  and Home waits until it is gone" test still sees exactly 3 reads.

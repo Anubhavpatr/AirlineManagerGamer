@@ -1,0 +1,109 @@
+# Decisions log: Agent 3 (frontend data layer, branch feature/frontend-react-query)
+
+Choices made under the standing approval ("take the recommended option, log it"). Each entry:
+question, options, chosen, why. Scope: `docs/next/multi-instance-hardening-brief.md`, section
+"Frontend": all server state through TanStack React Query, every response parsed with zod at the
+HTTP boundary, no visual change, no new screens or endpoints, no backend change.
+
+## 1. Inventory before the migration (step 1)
+
+Baseline: `npm test` 33 files, 250 tests green. Neither `zod` nor `@tanstack/react-query` was a
+dependency; every feature called `shared/api/httpClient.request<T>()` and trusted the cast.
+
+| Feature | Api module (responses) | zod? | React Query? | Custom fetch / polling hook |
+|---|---|---|---|---|
+| auth | `authApi.ts`: `AuthResponse` (login, register) | no | no | none: `AuthPage` calls the api in a submit handler |
+| profile | `profileApi.ts`: `PlayerProfile` (GET me, PUT profile) | no | no | `useProfile` (own load loop retrying `player.not_found`, own save state) |
+| home / dashboard | `homeApi.ts`: `HomeDashboardV1` | no | no | `useHomeDashboard` + `loadWhenReady` (retry loop while `home.not_ready`, partial, or not meeting a route expectation) |
+| network routes | `networkApi.ts`: `RouteView[]`, `RouteView`, `OpenRouteAccepted`, 204 close | no | no | `useNetwork` (list + one `pollRoute` per pending route), `useRouteList` (list once), `useRouteOpening` (open + `pollRoute`), polling helpers `pollRoute`, `pollUntil` |
+| quotes | `networkApi.ts`: `RouteQuote`, `HubQuote` | no | no | `useQuotes` (own cache + 4-wide worker pool) |
+| audits | `networkApi.ts`: `Audit[]`, `Audit`, `AuditAccepted` | no | no | `useAudit` (history load + `pollUntil(getAudit)`) |
+| hubs | `networkApi.ts`: `Hub[]`, `HubAccepted` | no | no | `useHubs` (list + `pollUntil(listHubs().find)` per pending hub, one-shot re-read after a free hub) |
+| airport browser | `worldApi.ts`: `Continent[]`, `Country[]`, `MarketAirport[]`, `Airport[]`, `Airport` | no | no | `useAirportBrowser` (own per-page cache), `useAirportSearch` (debounced search, retired form only) |
+| fleet | `fleetApi.ts`: `AircraftModel[]`, `Aircraft[]`, `Aircraft`, `BuyAircraftAccepted`, `CheckAccepted`, 204 unassign | no | no | `useFleet` (list + one `pollAircraft` per aircraft waiting for payment), `useCatalogue`, `useActiveRoutes` (routes through the network api), polling helper `pollAircraft` |
+
+Every hook above is replaced below; the table in `DONE-webquery.md` says what each became.
+
+## 2. Library versions
+
+- **Question:** Which versions of zod and React Query?
+- **Options:** (a) latest majors, `zod@^4` and `@tanstack/react-query@^5`; (b) zod 3 for its
+  larger body of examples.
+- **Chosen:** (a) `zod@^4.6.7`, `@tanstack/react-query@^5.108.7` (runtime dependencies).
+- **Why:** both support React 18 and TypeScript 5 strict; zod 4 has `z.prettifyError` for the console
+  log of a contract mismatch. No devtools package: it would add a dependency for no product change.
+
+## 3. HTTP boundary: one helper per verb, a schema on every read
+
+- **Question:** How does a response get validated?
+- **Options:** (a) `httpGet(path, schema)`, `httpPost(path, body, schema)`, `httpPut(path, body, schema)`,
+  `httpDelete(path)` in `shared/api/httpClient.ts`, returning `z.output<schema>`; (b) keep
+  `request<T>` and parse in each api function.
+- **Chosen:** (a). The schema is a required argument, so an api function cannot forget it.
+  `httpDelete` has none: both DELETE endpoints answer 204 and their body is ignored.
+- **Why:** validation happens in exactly one place, before any caller sees the value.
+  `request<T>` stayed as `@deprecated` while the features were migrated one commit at a time, and
+  was deleted with the last one.
+
+## 4. What a contract mismatch looks like
+
+- **Question:** What happens when a 2xx body fails its schema (or is not JSON)?
+- **Chosen:** `ApiContractError extends ApiError` with code `client.unexpected_response`, the HTTP
+  status, the endpoint and zod's issues; the detail (what the player sees) is the one generic
+  sentence "The server sent an unexpected response. Please try again later." The issues are
+  logged with `console.error` (endpoint + `z.prettifyError`).
+- **Why:** extending ApiError means every existing error path (alerts, `errorMessage` maps that
+  fall back to `detail`, "Try again" buttons) shows it with no screen change, and the UI never
+  gets half-parsed data with undefined fields. Never retried (see 5).
+
+## 5. QueryClient defaults
+
+- **Chosen:** `shared/query/queryClient.ts` `createQueryClient()`: queries retry only network errors
+  (status 0) and 5xx, at most 2 times, back-off 1 s, 2 s, 4 s… capped at 8 s; never a 4xx, a contract
+  mismatch or a non-ApiError (a bug); mutations never retry; `refetchOnWindowFocus: false`;
+  default `staleTime` 0. `STALE_TIME` names the per-feature values: `live` 0 (home, routes,
+  hubs, fleet, audits), `profile` 30 s, `quote` 60 s (reset by the mutations that change prices),
+  `catalogue` 5 min, `reference` Infinity (world data). One client in `main.tsx`, one
+  `QueryClientProvider` around the router.
+- **Why window focus off:** before React Query no screen re-read on focus; turning it on would
+  re-render forms (profile) and lists under the player's cursor, a visible change.
+- **Per-query special retries** (`player.not_found`, `home.not_ready`) go through
+  `useRetryRule`, which handles its own error and defers everything else to the client's
+  default, so tests that switch retries off still see the feature's own retry.
+
+## 6. The cache is cleared on log out and on log in
+
+- **Chosen:** `App` calls `queryClient.clear()` in `logout` and before saving a new session.
+- **Why:** the cache is per browser tab, not per player; without this, the next player to log in on
+  the same tab would briefly see the previous player's dashboard. Test: "forgets every cached
+  server answer on log out".
+
+## 7. Polling rule
+
+- **Question:** How do `pollRoute`, `pollUntil` and `pollAircraft` map onto React Query?
+- **Options:** (a) one shared hook `usePollUntilSettled` (`shared/query`): one `useQueries` entry per
+  id that waits, `refetchInterval` that returns false once a read made since polling started is
+  settled or `timeoutMs` has passed; (b) `refetchInterval` on each list query; (c) keep the loops
+  and call them from `queryFn`.
+- **Chosen:** (a). Same tuning as before (`DEFAULT_POLL` 1.5 s / 30 s, moved to
+  `shared/query/usePollUntilSettled.ts`): first read one interval after polling starts (the known
+  copy is `initialData`, `staleTime: Infinity`), a failed read retries on the next interval
+  (`retry: false`), `refetchIntervalInBackground: true` (the old loops did not pause on a hidden
+  tab), "slow" ids keep their query but stop reading until `recheck`. An id that leaves the list
+  (it settled) unmounts its query, which stops it; unmount stops everything.
+- **Why not (b):** routes, audits and aircraft have their own GET; polling the whole list for each of
+  them would change the request pattern the backend sees. Hubs have no GET by id, so their read is
+  `listHubs().find(id)`, as before.
+- **Why "settled since start":** an aircraft can wait again (a second check) after an earlier poll
+  cached a settled answer; that old answer must not stop the new poll. Test: "polls again when an id
+  comes back".
+
+## 8. Test harness
+
+- **Chosen:** `shared/testing/render.tsx`: `createTestQueryClient()` (the app's defaults, retries
+  off), `renderWithClient`, `renderHookWithClient`, each with a fresh client per call;
+  `shared/testing/setup.ts` (vitest `setupFiles`) sets React Query's notify scheduler to
+  `queueMicrotask`.
+- **Why the scheduler:** React Query batches observer notifications with `setTimeout(0)`; under fake
+  timers that arrives one tick after the read, so `advanceTimersByTimeAsync(5000)` would not yet show
+  the state at 5000 ms. Production keeps the default scheduler.

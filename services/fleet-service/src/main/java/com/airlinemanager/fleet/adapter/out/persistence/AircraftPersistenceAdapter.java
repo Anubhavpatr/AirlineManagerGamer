@@ -30,8 +30,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -197,7 +199,12 @@ class AircraftPersistenceAdapter implements AircraftRepository {
                 e.getMaxFirst());
         Assignment assignment = e.getRouteId() == null ? null
                 : new Assignment(new RouteId(e.getRouteId()), schedule(e));
-        List<MoneyRequest> requests = e.getRequests().stream().map(AircraftPersistenceAdapter::toDomain).toList();
+        // The entity graphs fetch the requests (a list) together with the departures (a set): the join
+        // repeats each request once per departure row, so keep the first row of each request id.
+        Set<UUID> seen = new HashSet<>();
+        List<MoneyRequest> requests = e.getRequests().stream()
+                .filter(r -> seen.add(r.getRequestId()))
+                .map(AircraftPersistenceAdapter::toDomain).toList();
         return Aircraft.restore(
                 new AircraftId(e.getId()),
                 new PlayerId(e.getPlayerId()),

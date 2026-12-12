@@ -201,6 +201,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       # Airport data for market audits (ADR 0017); the caller's token is forwarded.
       WORLD_SERVICE_URL: http://world-service:8085
+      # How often the settlement job looks for complete game days (CI's e2e sets a few seconds).
+      APP_OPERATIONS_SETTLEMENTINTERVAL: ${OPERATIONS_SETTLEMENT_INTERVAL:-PT30S}
     ports:
       - "8088:8088"
     depends_on:

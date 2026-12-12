@@ -8,8 +8,14 @@
 #   SMOKE_TIMEOUT  seconds to wait for each step (default 120)
 #
 # Field names follow the frozen contracts in docs/next/hubs-route-buying-brief.md and
-# docs/next/round-6-brief.md (delivery, sale, weekly schedule). The fleet steps expect a delivery
-# time of a few seconds (CI sets app.fleet.delivery.* through FLEET_DELIVERY_* in .env).
+# docs/next/round-6-brief.md (delivery, sale, weekly schedule) and docs/next/round-7-brief.md
+# (operations). The fleet steps expect a delivery time of a few seconds (CI sets app.fleet.delivery.*
+# through FLEET_DELIVERY_* in .env). The operations steps expect a fast world (CI sets WORLD_SPEED=2880,
+# a game day in 30 s) and a short settlement interval (OPERATIONS_SETTLEMENT_INTERVAL=PT2S).
+#
+# With a fast world a flown game day can be settled whenever an aircraft is assigned, so every cash
+# check after the first assignment adds the net of the wallet's "flights" category (cash-flow summary,
+# ADR 0025) to the expected balance.
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -118,6 +124,37 @@ home_cash() {
   api GET /api/home/me
   expect_status 200
   field .wallet.cash
+}
+
+# flights_net: sets FLIGHTS_NET to the net of the wallet's "flights" category (flight.revenue credits
+# minus flight.loss debits) over the last 7 days.
+flights_net() {
+  api GET /api/wallets/me/summary
+  [[ "$STATUS" == 200 ]] || return 1
+  FLIGHTS_NET="$(field '[.byCategory[] | select(.category == "flights") | .net] | add // 0')"
+  [[ "$FLIGHTS_NET" =~ ^-?[0-9]+$ ]]
+}
+
+cash_matches_with_flights() { # cash_matches_with_flights EXPECTED_CASH_WITHOUT_FLIGHTS
+  flights_net || return 1
+  home_matches ".wallet.cash == $(($1 + FLIGHTS_NET))"
+}
+
+operations_route_matches() { # operations_route_matches ROUTE_ID JQ_FILTER (on the route's market)
+  api GET "/api/operations/routes/$1"
+  [[ "$STATUS" == 200 ]] && jq -e "$2" <<<"$BODY" >/dev/null 2>&1
+}
+
+profitable_day_settled() {
+  api GET '/api/operations/results?days=7'
+  [[ "$STATUS" == 200 ]] && jq -e 'any(.[]; .status == "SETTLED" and .revenue > 0 and .profit > 0
+                                          and (.lines | length) > 0)' <<<"$BODY" >/dev/null 2>&1
+}
+
+revenue_credited() {
+  api GET '/api/wallets/me/transactions?currency=CASH&limit=100'
+  [[ "$STATUS" == 200 ]] && jq -e 'any(.items[]; .reason == "flight.revenue" and .outcome == "CREDITED"
+                                          and .amount > 0 and .category == "flights")' <<<"$BODY" >/dev/null 2>&1
 }
 
 # ------------------------------------------------------------------ steps
@@ -303,8 +340,9 @@ echo "ok: aircraft SOLD for ${SALE_VALUE}"
 api GET /api/fleet/aircraft
 expect_status 200
 check "all(.[]; .aircraftId != \"${AIRCRAFT_ID}\")" "a sold aircraft is not in the fleet list"
-wait_until "cash went up by the sale value (${SALE_VALUE})" \
-  home_matches ".wallet.cash == $((CASH_AFTER_AIRCRAFT + SALE_VALUE))"
+CASH_AFTER_SALE=$((CASH_AFTER_AIRCRAFT + SALE_VALUE))
+wait_until "cash went up by the sale value (${SALE_VALUE}), plus any settled flights" \
+  cash_matches_with_flights "$CASH_AFTER_SALE"
 wait_until "Home fleet is empty again" home_matches '.fleet.aircraft == 0 and .fleet.unassigned == 0'
 
 step "Close route DXB-LHR and it leaves Home"
@@ -313,6 +351,49 @@ expect_status 204
 wait_until "route DXB-LHR CLOSED" status_is "/api/network/routes/${ROUTE1_ID}" CLOSED
 wait_until "Home no longer lists route DXB-LHR" \
   home_matches "all(.routes[]; .id != \"${ROUTE1_ID}\")"
+
+step "Operations: the DXB-AUH market, fares around the reference fares"
+wait_until "operations knows route DXB-AUH" operations_route_matches "$ROUTE2_ID" \
+  '.from == "DXB" and .to == "AUH" and .referenceFares.economy > 0 and .demandPerDay.economy > 0'
+check '.fares.economy * 2 >= .referenceFares.economy and .fares.economy <= 2 * .referenceFares.economy' \
+  "economy fare within ref / 2 .. 2 × ref"
+api GET /api/operations/routes
+expect_status 200
+check "any(.[]; .routeId == \"${ROUTE2_ID}\") and all(.[]; .routeId != \"${ROUTE1_ID}\")" \
+  "the open route is listed, the closed one is not"
+
+step "Buy a second aircraft for DXB-AUH"
+api POST /api/fleet/aircraft \
+  "$(jq -nc --arg m "$MODEL_ID" --argjson e "$MODEL_UNITS" '{modelId: $m, economy: $e, business: 0, first: 0}')"
+expect_status 202
+AIRCRAFT2_ID="$(field .aircraftId)"
+AIRCRAFT2_PRICE="$(field .price)"
+wait_until "second aircraft IN_SERVICE (test delivery time)" status_is "/api/fleet/aircraft/${AIRCRAFT2_ID}" IN_SERVICE
+CASH_AFTER_AIRCRAFT2=$((CASH_AFTER_SALE - AIRCRAFT2_PRICE))
+wait_until "cash dropped by the second aircraft (${AIRCRAFT2_PRICE}), plus any settled flights" \
+  cash_matches_with_flights "$CASH_AFTER_AIRCRAFT2"
+
+step "Assign it to DXB-AUH with two departures every day"
+DAILY_DEPARTURES="$(jq -nc '[range(0; 7) | (. * 1440 + 360), (. * 1440 + 1080)]')"
+api PUT "/api/fleet/aircraft/${AIRCRAFT2_ID}/schedule" \
+  "$(jq -nc --arg r "$ROUTE2_ID" --argjson d "$DAILY_DEPARTURES" '{routeId: $r, departures: $d}')"
+expect_status 200
+check ".assignment.routeId == \"${ROUTE2_ID}\" and .assignment.weeklyRotations == 14" "assigned with 14 rotations"
+wait_until "operations counts the aircraft's seats on DXB-AUH" operations_route_matches "$ROUTE2_ID" \
+  ".offeredSeatsPerDay.economy > 0 and any(.aircraft[]; .aircraftId == \"${AIRCRAFT2_ID}\" and .departuresPerWeek == 14)"
+check 'all(.loadFactor[]; . >= 0 and . <= 1)' "load factor is a fraction 0..1"
+
+step "A game day passes: a profitable day is settled and paid into the wallet"
+SAVED_TIMEOUT="$TIMEOUT"
+TIMEOUT=$((TIMEOUT > 240 ? TIMEOUT : 240))
+wait_until "a settled day with revenue and a profit" profitable_day_settled
+wait_until "a flight.revenue credit in the wallet history" revenue_credited
+TIMEOUT="$SAVED_TIMEOUT"
+wait_until "cash equals the purchases and sale plus the settled flights" cash_matches_with_flights "$CASH_AFTER_AIRCRAFT2"
+((FLIGHTS_NET > 0)) || fail "the flights' net is not positive (${FLIGHTS_NET})"
+echo "ok: flights raised the cash by ${FLIGHTS_NET}"
+wait_until "Home shows a profit for the last settled day" \
+  home_matches '.operations != null and .operations.profit > 0 and .operations.revenue > 0 and .operations.unpaid == false'
 
 echo
 echo "E2E SMOKE PASSED (user ${USERNAME})"

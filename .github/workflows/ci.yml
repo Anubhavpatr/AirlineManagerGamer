@@ -83,7 +83,7 @@ jobs:
   e2e:
     name: End-to-end smoke (docker compose)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
@@ -96,7 +96,13 @@ jobs:
             echo "FLEET_DELIVERY_MEDIUM=8s"
             echo "FLEET_DELIVERY_HEAVY=8s"
             echo "FLEET_DELIVERY_CHECK_INTERVAL=PT2S"
+            # Round 7 (ADR 0017): settle complete game days every 2 s.
+            echo "OPERATIONS_SETTLEMENT_INTERVAL=PT2S"
           } >> .env
+          # Round 7: a fresh world runs at 2,880 game seconds per real second, so a game day passes in
+          # 30 s and the smoke sees a daily result settled (only read when the world is first started).
+          sed -i 's/^WORLD_SPEED=.*/WORLD_SPEED=2880/' .env
+          grep -q '^WORLD_SPEED=2880$' .env || echo "WORLD_SPEED=2880" >> .env
       - name: Start the stack
         run: docker compose up -d --build
       - name: Wait for the gateway (5 minutes)

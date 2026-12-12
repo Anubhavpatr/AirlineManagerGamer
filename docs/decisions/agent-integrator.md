@@ -130,3 +130,114 @@ Housekeeping: `ddc5057` (README), `d6007af` (roadmap 5c done on fast checks, e2e
   5. ADR numbers: phase 7 is 0017. Phase 6b and phase 8 must take numbers in the order they
      start.
 - **Push** (the human pushes): `git push origin main`
+
+## Round 5 (multi-instance hardening, ADR 0018 and 0019)
+
+Contract: `docs/next/multi-instance-hardening-brief.md` (frozen). Nothing was built or tested by
+the integrator: no Gradle, npm or Docker run. Every verdict below comes from reading the merged code.
+GitHub Actions builds and tests after the human pushes.
+
+### Decisions
+
+- **No wait needed.** All three DONE files (`DONE-outbox.md`, `DONE-dbcoord.md`,
+  `DONE-webquery.md`) were already on their branches at the first check, and all three builder
+  worktrees were clean.
+- **Merge order** as instructed: `feature/outbox-relay` (`e5f74f7`), `feature/db-coordination`
+  (`487046a`), `feature/frontend-react-query` (`f16b40a`), each `--no-ff`. Git resolved
+  `ARCHITECTURE.md` and `settings.gradle.kts` with no conflicts, because each agent edited different
+  sections. I read the result: sections 5, 6, 7 and 13 each carry their own agent's text, with no
+  leftover conflict markers.
+- **ADR 0001 sentence**: Agent 2 struck it through. The checklist says the sentence must be gone,
+  so I removed the struck text and kept the dated amendment note (smallest change that meets "gone").
+- **ADR 0018 link**: Agent 2 guessed the file name (`0018-transactional-outbox-relay.md`) and asked
+  the integrator to check it. It was wrong, so all three links now point to
+  `0018-outbox-relay-mini-transactions.md`.
+- **`delivery.timeout.ms`**: every service set 30000, which equals the 30 s lease. The brief needs a
+  value *below* the lease, and the outbox default does not apply when the service sets the key, so
+  this was a contract mismatch. I set it to 25000 (Agent 1's suggestion). Kafka's rule
+  `delivery >= linger + request` still holds: 25000 >= 10000 + default linger.
+- **Progression brief ADR numbers**: it named 0018 to 0020 tentatively, and 0018/0019 are now
+  taken. Round 6 takes 0020 to 0022. Progression moves to the next free numbers after phase 7.
+- **Round 6 = phase 6b** (delivery delay, selling, weekly calendar), before phase 7, because
+  phase 7's supply reads Fleet's schedule.
+
+### Contract checklist (read on `main` after the merges)
+
+| # | Item | Verdict |
+|---|---|---|
+| a1 | Seven `*_outbox_relay_state.sql` with the brief's version numbers (auth V4, player V2, wallet V3, world V4, home-view V6, network V5, fleet V3) | PASS |
+| a2 | All seven byte-identical (same md5) and equal to the brief's SQL | PASS |
+| a3 | `ix_outbox_unpublished` exists in each service's earlier migration (the `DROP INDEX` needs it) | PASS |
+| a4 | network `V6__create_job_lease.sql`, fleet `V4__create_job_lease.sql`, SQL as in the brief (plus a comment) | PASS |
+| a5 | No applied migration edited (`git diff ccd2a93 HEAD` on old migration files is empty) | PASS |
+| a6 | No version collision in any service | PASS |
+| b | `outbox-schema.sql` has the same columns, check constraint and three indexes | PASS |
+| c1 | No advisory lock in the relay (`AdvisoryLocks` stays for services; its Javadoc is updated) | PASS |
+| c2 | No `.get()` or other blocking wait on the send future; `orTimeout(send-timeout)` | PASS |
+| c3 | Send outside any transaction (`requireNoTransaction()`; store calls are `REQUIRES_NEW` and commit before the send) | PASS |
+| c4 | Callbacks via `whenCompleteAsync(…, callbackExecutor)`, a fixed pool of `callback-threads` | PASS |
+| c5 | Success, reschedule and dead updates `WHERE id AND lock_token AND status='PENDING'`; 0 rows = WARN | PASS |
+| c6 | Claim: one statement, `FOR UPDATE SKIP LOCKED`, `NOT EXISTS` with the row-value `(occurred_at,id) <`, `attempts + 1`, lease, token, `ORDER BY occurred_at, id LIMIT` | PASS |
+| c7 | Reap exactly as in the brief (`coalesce(last_error,'lease expired after max attempts')`) | PASS |
+| c8 | Last attempt leads to `DEAD` with `dead_at`; `last_error` truncated to 2000 | PASS |
+| c9 | Backoff `min(max, initial × mult^(n-1))`, equal jitter `[d/2, d]`, injected `Clock` and `RandomGenerator` | PASS |
+| c10 | Cleanup deletes only `PUBLISHED` rows, `SKIP LOCKED` batches, repeats while a batch is full | PASS |
+| c11 | Property names and defaults (500ms, 100, 10s, 30s, 10, 2s, 2.0, 5m, 4, 7d, 1h) | PASS |
+| c12 | Startup validation: lease > send-timeout (and others) | PASS |
+| c13 | Tick sleep `poll × random(1.0…1.5)`, wake flag, `SmartLifecycle`, single thread | PASS |
+| c14 | Producer defaults only if unset; metrics only with a `MeterRegistry`; WARN on `DEAD` | PASS |
+| c15 | `delivery.timeout.ms` below the lease in every service | FAIL, then fixed (`fix:` commit, 25000) |
+| d1 | `JobLeases.tryAcquire` / `release` SQL as in the brief, each its own `REQUIRES_NEW` statement, per-process `locked_by` | PASS |
+| d2 | `libs/job-lease` in `settings.gradle.kts`, the root library list, and the network and fleet builds only | PASS |
+| d3 | network `PaymentTimeoutJob`, fleet `PaymentTimeoutJob` and `WornOutAircraftJob`: lease first, release in `finally`, lease `min(2×interval, 5m)` | PASS |
+| d4 | Claims: native `FOR UPDATE SKIP LOCKED`, batches of at most 25, domain re-check kept; worn-out per aircraft `SKIP LOCKED` | PASS |
+| d5 | Jitter: `FixedDelayTask` with a random initial delay (needs Spring 6.1; Boot 3.3.4 has it) | PASS |
+| e1 | `@RemoteCall` in `libs/domain-core` (RUNTIME, TYPE and METHOD) on `AirportCatalogue` and `RunwayCategories` | PASS |
+| e2 | Runtime guard first in `WorldAirportCatalogue` and `WorldRunwayCategories` (the only remote adapters; the gateway has no database) | PASS |
+| e3 | `NoRemoteCallInTransactionRulesTest` and `CoordinationSourceRulesTest` in all seven services with a database | PASS |
+| e4 | My grep of main code: no `pg_advisory_lock(` or `pg_try_advisory_lock(`, no `java.util.concurrent.locks`, no `@Version` (comments only), `synchronized` only in `OutboxRelayScheduler`; `KafkaTemplate` only in `KafkaConsumerConfig` (DLT recoverer, not transactional); RestClient or WebClient only in the two world adapters and the gateway; `ConcurrentHashMap` only in the two allowed reference-data caches | PASS |
+| e5 | `GetHubsService` has no `@Transactional` and calls the ACL outside a transaction | PASS |
+| f1 | `lock_timeout=5s`, `statement_timeout=30s`, `idle_in_transaction_session_timeout=30s` via `connection-init-sql` in all seven `application.yml` files | PASS |
+| f2 | Lock or statement timeout leads to 503 `system.busy` in every `ApiExceptionHandler`; Kafka retries them (not in the not-retryable list) | PASS |
+| g1 | ADR 0018 and 0019 exist; no duplicate ADR numbers; 0017 still free (reserved) | PASS |
+| g2 | ADR 0001 amended, and the "deliberate exception" sentence is gone | FAIL (struck, not removed; broken 0018 links), then fixed (two `fix:` commits) |
+| g3 | ARCHITECTURE sections 5, 6, 7 and 13 updated | PASS. Also fixed: section 11 metric name, and section 4 now lists `libs/job-lease` |
+| h1 | One `QueryClientProvider` (in `main.tsx`), one `createQueryClient` | PASS |
+| h2 | No custom polling hook left: `pollRoute`, `pollUntil`, `loadWhenReady` and `pollAircraft` are deleted; the shared `usePollUntilSettled` is `useQueries` + `refetchInterval`; the only timers left are the clock display and the search debounce | PASS |
+| h3 | Every api module goes through `httpGet/Post/Put(path, schema)`; no raw `fetch` outside `httpClient` | PASS |
+| h4 | No hand-written response types that duplicate a schema (what remains are request bodies and UI state) | PASS |
+| h5 | Tests use `shared/testing/render.tsx` (a fresh QueryClient, retry off); `zod` and `@tanstack/react-query` are in `package-lock.json` | PASS |
+| i | The "not verified locally" lists are carried into the report below | PASS |
+
+### Fixes (each its own commit)
+
+- `c7bc730` fix: ADR 0001 and 0019 link to the real ADR 0018 file name.
+- `a69a23b` fix: ADR 0001: removed the withdrawn Kafka-send exception sentence.
+- the `delivery.timeout.ms` 25000 commit, in all seven services.
+- `a96e8e4` fix: ARCHITECTURE: section 11 metrics, and `libs/job-lease` in the section 4 table.
+
+### What CI must prove (nothing was run locally by the integrator)
+
+- `./gradlew build`: compile, unit tests, `ArchitectureTest`, the new
+  `NoRemoteCallInTransactionRulesTest` and `CoordinationSourceRulesTest` in all seven services.
+- `./gradlew integrationTest` (Testcontainers):
+  - `libs/outbox` `OutboxIntegrationTest`: two relays and 100 rows with per-aggregate order kept;
+    retry with growing delay; `DEAD` after max attempts; lease expiry taken over, with the late
+    callback fenced; reap; `SKIP LOCKED` claim; cleanup keeps `DEAD` rows; producer defaults
+    against a real broker.
+  - The seven `outbox_relay_state` migrations on real PostgreSQL (the `DROP INDEX` and the
+    backfill), and `ddl-auto=validate` against the new columns.
+  - Native SQL details: `UPDATE … RETURNING` through `getResultList`, the Java type Hibernate
+    returns for `timestamptz`, row-value comparison.
+  - `libs/job-lease` `JobLeasesIntegrationTest`: 2 and 8 contending instances, expiry, release.
+  - network `CoordinationIntegrationTest` and the new fleet `FleetServiceIntegrationTest` cases:
+    `SKIP LOCKED` without waiting, four concurrent runs cancel each row exactly once, concurrent
+    first replica insert, the timeouts on the connection.
+  - Every existing integration test now runs with `lock_timeout` and the leased jobs.
+- The frontend job: `npm ci`, `npm test` (319 tests per Agent 3), `npm run build`.
+- The `e2e` job: the full stack through `docker compose`, with the relay now lease-based.
+
+### Report (round 5)
+
+See the final message of this session. Follow-ups: none are blocking. The progression brief's ADR
+numbers are corrected.

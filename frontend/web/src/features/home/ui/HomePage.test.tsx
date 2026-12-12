@@ -39,6 +39,23 @@ describe("HomePage", () => {
     expect(screen.getByRole("link", { name: "Fleet" }).getAttribute("href")).toBe("/fleet");
     expect(screen.queryByText(/idle/)).toBeNull();
     expect(screen.getByRole("link", { name: "Network" }).getAttribute("href")).toBe("/network");
+    expect(screen.getByRole("link", { name: "Operations" }).getAttribute("href")).toBe("/operations");
+    expect(screen.queryByTestId("daily-profit")).toBeNull(); // no operations block yet
+  });
+
+  it("shows the daily profit chip from the operations block (round 7)", async () => {
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({
+      ...dashboard,
+      operations: { gameDay: "2066-09-11", revenue: 0, costs: 3_000, profit: -3_000, unpaid: true }
+    });
+    renderWithClient(
+      <MemoryRouter>
+        <HomePage onLogout={() => {}} />
+      </MemoryRouter>
+    );
+    const chip = await screen.findByTestId("daily-profit");
+    expect(chip.textContent).toContain("−3,000");
+    expect(chip.textContent).toContain("Unpaid");
   });
 
   it("links the player badge to the profile and shows its rank as stars", async () => {

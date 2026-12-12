@@ -7,7 +7,9 @@
 #   BASE_URL       gateway address               (default http://localhost:8080)
 #   SMOKE_TIMEOUT  seconds to wait for each step (default 120)
 #
-# Field names follow the frozen contract in docs/next/hubs-route-buying-brief.md.
+# Field names follow the frozen contracts in docs/next/hubs-route-buying-brief.md and
+# docs/next/round-6-brief.md (delivery, sale, weekly schedule). The fleet steps expect a delivery
+# time of a few seconds (CI sets app.fleet.delivery.* through FLEET_DELIVERY_* in .env).
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -222,6 +224,7 @@ api POST /api/network/routes '{"from":"DXB","to":"AUH"}'
 expect_status 202
 check ".discountPercent < ${ROUTE1_DISCOUNT}" "second route charged with the smaller discount"
 ROUTE2_ID="$(field .routeId)"
+ROUTE2_COST="$(field .cost)"
 wait_until "route DXB-AUH ACTIVE" status_is "/api/network/routes/${ROUTE2_ID}" ACTIVE
 
 step "A route under 100 km is refused"
@@ -229,17 +232,80 @@ api POST /api/network/routes '{"from":"DXB","to":"DWC"}'
 expect_status 400
 check '.code == "network.too_close"' "DXB-DWC is network.too_close"
 
-step "Buy an aircraft model that fits the DXB-AUH route"
+step "Buy a KS-40 (or the cheapest model) that fits the DXB-AUH route"
 wait_until "fleet knows the route and a model fits" fitting_model_exists "$ROUTE2_ID"
-MODEL_ID="$(field '[.[] | select(.fits == true)] | min_by(.price) | .modelId')"
+MODEL_ID="$(field 'if any(.[]; .modelId == "KS-40" and .fits == true) then "KS-40"
+                   else ([.[] | select(.fits == true)] | min_by(.price) | .modelId) end')"
 MODEL_UNITS="$(field "[.[] | select(.modelId == \"${MODEL_ID}\")][0].cabinUnits")"
 echo "buying ${MODEL_ID} with ${MODEL_UNITS} economy seats"
 api POST /api/fleet/aircraft \
   "$(jq -nc --arg m "$MODEL_ID" --argjson e "$MODEL_UNITS" '{modelId: $m, economy: $e, business: 0, first: 0}')"
 expect_status 202
 AIRCRAFT_ID="$(field .aircraftId)"
-wait_until "aircraft IN_SERVICE" status_is "/api/fleet/aircraft/${AIRCRAFT_ID}" IN_SERVICE
-wait_until "Home fleet shows the aircraft" home_matches '.fleet != null and .fleet.aircraft == 1'
+AIRCRAFT_PRICE="$(field .price)"
+
+step "The paid aircraft is IN_DELIVERY, then the delivery job delivers it"
+wait_until "aircraft IN_DELIVERY" status_is "/api/fleet/aircraft/${AIRCRAFT_ID}" IN_DELIVERY
+check '.deliveryDueAt != null and .deliveredAt == null' "delivery due time set"
+wait_until "aircraft IN_SERVICE (test delivery time)" status_is "/api/fleet/aircraft/${AIRCRAFT_ID}" IN_SERVICE
+check '.deliveryDueAt == null and .deliveredAt != null' "delivered"
+wait_until "Home fleet shows the aircraft, none on order" \
+  home_matches '.fleet != null and .fleet.aircraft == 1 and .fleet.unassigned == 1 and .fleet.onOrder == 0'
+CASH_AFTER_AIRCRAFT=$((CASH_AFTER_ROUTE1 - ROUTE2_COST - AIRCRAFT_PRICE))
+wait_until "cash dropped by the second route and the aircraft" \
+  home_matches ".wallet.cash == ${CASH_AFTER_AIRCRAFT}"
+
+step "Assign it to DXB-AUH by a weekly schedule"
+api PUT "/api/fleet/aircraft/${AIRCRAFT_ID}/schedule" \
+  "$(jq -nc --arg r "$ROUTE2_ID" '{routeId: $r, departures: [2880, 0, 1440]}')"
+expect_status 200
+check ".assignment.routeId == \"${ROUTE2_ID}\" and .assignment.weeklyRotations == 3" "assigned with 3 rotations"
+check '.departures == [0, 1440, 2880] and .roundTripMinutes > 0' "departures sorted, round trip set"
+check '.utilisation > 0 and .utilisation < 1' "utilisation is a fraction of the week"
+api PUT "/api/fleet/aircraft/${AIRCRAFT_ID}/schedule" \
+  "$(jq -nc --arg r "$ROUTE2_ID" '{routeId: $r, departures: [0, 1]}')"
+expect_status 409
+check '.code == "fleet.schedule_overlap"' "overlapping departures are refused"
+wait_until "Home fleet shows no unassigned aircraft" home_matches '.fleet.unassigned == 0'
+
+step "An assigned aircraft cannot be sold"
+api GET "/api/fleet/aircraft/${AIRCRAFT_ID}/sale-quote"
+expect_status 200
+api POST "/api/fleet/aircraft/${AIRCRAFT_ID}/sale" '{"minValue":0}'
+expect_status 409
+check '.code == "fleet.aircraft_assigned"' "sale of an assigned aircraft is fleet.aircraft_assigned"
+
+step "Unassign it"
+api DELETE "/api/fleet/aircraft/${AIRCRAFT_ID}/assignment"
+expect_status 204
+wait_until "Home fleet shows the aircraft unassigned" home_matches '.fleet.unassigned == 1'
+
+step "Sell it at the quoted value and the cash goes up by that value"
+SALE_VALUE=""
+for attempt in 1 2 3; do
+  api GET "/api/fleet/aircraft/${AIRCRAFT_ID}/sale-quote"
+  expect_status 200
+  check '.value >= .partsValue and .partsValue > 0 and .ageBand >= 1 and .wear >= 0' "quote fields"
+  QUOTE="$(field .value)"
+  api POST "/api/fleet/aircraft/${AIRCRAFT_ID}/sale" "$(jq -nc --argjson v "$QUOTE" '{minValue: $v}')"
+  if [[ "$STATUS" == 409 && "$(field .code)" == fleet.sale_value_changed ]]; then
+    echo "value changed between quote and sale (game time moved on), quoting again"
+    continue
+  fi
+  expect_status 202
+  check ".aircraftId == \"${AIRCRAFT_ID}\" and .value >= ${QUOTE} and .requestId != null" "sale accepted"
+  SALE_VALUE="$(field .value)"
+  break
+done
+[[ -n "$SALE_VALUE" ]] || fail "the sale value kept changing"
+status_is "/api/fleet/aircraft/${AIRCRAFT_ID}" SOLD || fail "aircraft is not SOLD"
+echo "ok: aircraft SOLD for ${SALE_VALUE}"
+api GET /api/fleet/aircraft
+expect_status 200
+check "all(.[]; .aircraftId != \"${AIRCRAFT_ID}\")" "a sold aircraft is not in the fleet list"
+wait_until "cash went up by the sale value (${SALE_VALUE})" \
+  home_matches ".wallet.cash == $((CASH_AFTER_AIRCRAFT + SALE_VALUE))"
+wait_until "Home fleet is empty again" home_matches '.fleet.aircraft == 0 and .fleet.unassigned == 0'
 
 step "Close route DXB-LHR and it leaves Home"
 api DELETE "/api/network/routes/${ROUTE1_ID}"

@@ -174,6 +174,12 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       # Runway categories (ADR 0011); the caller's token is forwarded.
       WORLD_SERVICE_URL: http://world-service:8085
+      # Real-time delivery of a paid aircraft per model category, and how often the delivery job
+      # looks (ADR 0020). Defaults as in application.yml; the CI e2e job sets a few seconds.
+      APP_FLEET_DELIVERY_LIGHT: ${FLEET_DELIVERY_LIGHT:-10m}
+      APP_FLEET_DELIVERY_MEDIUM: ${FLEET_DELIVERY_MEDIUM:-30m}
+      APP_FLEET_DELIVERY_HEAVY: ${FLEET_DELIVERY_HEAVY:-60m}
+      APP_FLEET_DELIVERYCHECKINTERVAL: ${FLEET_DELIVERY_CHECK_INTERVAL:-PT15S}
     ports:
       - "8087:8087"
     depends_on:

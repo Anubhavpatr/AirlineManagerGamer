@@ -88,7 +88,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Use the example environment (dev values only)
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          # Round 6 (ADR 0020): deliver a paid aircraft after a few seconds instead of 10 to 60 minutes.
+          {
+            echo "FLEET_DELIVERY_LIGHT=8s"
+            echo "FLEET_DELIVERY_MEDIUM=8s"
+            echo "FLEET_DELIVERY_HEAVY=8s"
+            echo "FLEET_DELIVERY_CHECK_INTERVAL=PT2S"
+          } >> .env
       - name: Start the stack
         run: docker compose up -d --build
       - name: Wait for the gateway (5 minutes)

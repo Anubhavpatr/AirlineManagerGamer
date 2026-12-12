@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../shared/api/ApiError";
 import { configureHttpClient } from "../../../shared/api/httpClient";
-import { getMyProfile, PlayerProfile, PROFILE_ERRORS, updateMyProfile } from "./profileApi";
+import { getMyProfile, PlayerProfile, PlayerProfileSchema, PROFILE_ERRORS, updateMyProfile } from "./profileApi";
 
 const profile: PlayerProfile = {
   id: "8f9c…",
@@ -16,7 +16,10 @@ function respond(status: number, body: unknown) {
 }
 
 beforeEach(() => configureHttpClient({ token: () => "jwt", onUnauthorized: () => {} }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("profileApi", () => {
   it("reads the caller's profile from GET /api/players/me with the token", async () => {
@@ -55,5 +58,26 @@ describe("profileApi", () => {
   it("maps the not-yet-created player to player.not_found", async () => {
     vi.stubGlobal("fetch", respond(404, { detail: "No player exists for id x", code: PROFILE_ERRORS.notFound }));
     await expect(getMyProfile()).rejects.toMatchObject({ status: 404, code: "player.not_found" });
+  });
+
+  it("rejects a profile that breaks the contract instead of returning it", async () => {
+    vi.stubGlobal("fetch", respond(200, { ...profile, rank: "three" }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(getMyProfile()).rejects.toMatchObject({ code: "client.unexpected_response" });
+  });
+});
+
+describe("PlayerProfileSchema", () => {
+  it("accepts a profile with or without an avatar", () => {
+    expect(PlayerProfileSchema.parse(profile)).toEqual(profile);
+    expect(PlayerProfileSchema.parse({ ...profile, avatarUrl: "https://img.example/a.png" }).avatarUrl).toBe("https://img.example/a.png");
+  });
+
+  it("rejects a missing display name, a missing avatar field or a fractional rank", () => {
+    const { displayName: _name, ...noName } = profile;
+    const { avatarUrl: _avatar, ...noAvatar } = profile;
+    expect(PlayerProfileSchema.safeParse(noName).success).toBe(false);
+    expect(PlayerProfileSchema.safeParse(noAvatar).success).toBe(false);
+    expect(PlayerProfileSchema.safeParse({ ...profile, rank: 1.5 }).success).toBe(false);
   });
 });

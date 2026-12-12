@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { configureHttpClient } from "../shared/api/httpClient";
 import { clearSession, loadSession, saveSession, Session } from "../shared/auth/session";
 import { paths } from "../shared/routing/paths";
@@ -20,11 +21,13 @@ import { FleetPage } from "../features/fleet/ui/FleetPage";
  */
 export default function App() {
   const [session, setSession] = useState<Session | null>(() => loadSession());
+  const queryClient = useQueryClient();
 
   const logout = useCallback(() => {
     clearSession();
     setSession(null);
-  }, []);
+    queryClient.clear(); // the next player must never see this player's cached data
+  }, [queryClient]);
 
   useEffect(() => {
     configureHttpClient({ token: () => loadSession()?.token ?? null, onUnauthorized: logout });
@@ -35,6 +38,7 @@ export default function App() {
       <AuthPage
         onAuthenticated={(result) => {
           const next = { token: result.token, username: result.username };
+          queryClient.clear();
           saveSession(next);
           setSession(next);
         }}

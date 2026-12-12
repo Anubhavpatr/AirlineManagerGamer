@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, isApiError } from "../../../shared/api/ApiError";
+import { useCallback } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, isApiError, toApiError } from "../../../shared/api/ApiError";
+import { retryDelay, STALE_TIME, useRetryRule } from "../../../shared/query/queryClient";
+import { homeKeys } from "../../home/model/queryKeys";
 import { getMyProfile, PlayerProfile, PROFILE_ERRORS, updateMyProfile, UpdateProfileRequest } from "../api/profileApi";
+import { profileKeys } from "./queryKeys";
 
 export type ProfileState =
   | { status: "loading" }
@@ -23,71 +27,58 @@ export interface UseProfile {
   reload: () => void;
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const NOT_READY_MESSAGE = "Your player profile is not ready yet. Please try again in a moment.";
 
-async function loadProfile(attempts: number, delayMs: number, cancelled: () => boolean): Promise<PlayerProfile> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await getMyProfile();
-    } catch (e) {
-      if (!isApiError(e, PROFILE_ERRORS.notFound) || attempt >= attempts || cancelled()) throw e;
-    }
-    await sleep(delayMs);
-  }
-}
-
-function toError(e: unknown, fallback: string): ApiError {
-  return e instanceof ApiError ? e : new ApiError(0, "client.unexpected", fallback);
-}
-
-/** The Profile page's one data source: loads the caller's profile and saves changes to it. */
+/**
+ * The Profile page's one data source: the caller's profile (retried while `player.not_found`,
+ * the player is created from an event after registration) and saving changes to it.
+ */
 export function useProfile({ attempts = 10, delayMs = 500 }: UseProfileOptions = {}): UseProfile {
-  const [state, setState] = useState<ProfileState>({ status: "loading" });
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<ApiError | null>(null);
-  const [generation, setGeneration] = useState(0);
-  const mounted = useRef(true);
+  const queryClient = useQueryClient();
+  const notFound = (error: unknown) => isApiError(error, PROFILE_ERRORS.notFound);
+  const retry = useRetryRule((failureCount, error) => (notFound(error) ? failureCount < attempts - 1 : undefined));
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const query = useQuery({
+    queryKey: profileKeys.me(),
+    queryFn: getMyProfile,
+    staleTime: STALE_TIME.profile,
+    retry,
+    retryDelay: (attempt, error) => (notFound(error) ? delayMs : retryDelay(attempt))
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    loadProfile(attempts, delayMs, () => cancelled)
-      .then((profile) => !cancelled && setState({ status: "ready", profile }))
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        const message = isApiError(e, PROFILE_ERRORS.notFound)
-          ? "Your player profile is not ready yet. Please try again in a moment."
-          : toError(e, "Could not load your profile.").detail;
-        setState({ status: "error", message });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [attempts, delayMs, generation]);
-
-  const save = useCallback(async (body: UpdateProfileRequest): Promise<PlayerProfile | null> => {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const profile = await updateMyProfile(body);
-      if (mounted.current) setState({ status: "ready", profile });
-      return profile;
-    } catch (e) {
-      if (mounted.current) setSaveError(toError(e, "Could not save your profile."));
-      return null;
-    } finally {
-      if (mounted.current) setSaving(false);
+  const mutation = useMutation({
+    mutationFn: (body: UpdateProfileRequest) => updateMyProfile(body),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(profileKeys.me(), saved);
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all }); // the dashboard shows the name
     }
-  }, []);
+  });
+  const { mutateAsync } = mutation;
 
-  const reload = useCallback(() => setGeneration((g) => g + 1), []);
+  const save = useCallback(
+    async (body: UpdateProfileRequest): Promise<PlayerProfile | null> => {
+      try {
+        return await mutateAsync(body);
+      } catch {
+        return null; // the rejection is in saveError
+      }
+    },
+    [mutateAsync]
+  );
 
-  return { state, saving, saveError, save, reload };
+  const { refetch } = query;
+  const reload = useCallback(() => void refetch(), [refetch]);
+
+  let state: ProfileState;
+  if (query.data) state = { status: "ready", profile: query.data };
+  else if (query.isPending || query.isFetching) state = { status: "loading" };
+  else state = { status: "error", message: notFound(query.error) ? NOT_READY_MESSAGE : toApiError(query.error, "Could not load your profile.").detail };
+
+  return {
+    state,
+    saving: mutation.isPending,
+    saveError: mutation.error ? toApiError(mutation.error, "Could not save your profile.") : null,
+    save,
+    reload
+  };
 }

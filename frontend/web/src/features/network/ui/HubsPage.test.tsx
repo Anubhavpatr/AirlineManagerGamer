@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "../../../shared/api/ApiError";
 import * as networkApi from "../api/networkApi";
 import * as worldApi from "../api/worldApi";
 import { CONTINENTS, EU_COUNTRIES, hub, hubQuote, LGW, LHR, MAN } from "../testing/fixtures";
 import { HubsPage } from "./HubsPage";
+import { renderWithClient } from "../../../shared/testing/render";
 
 function renderPage() {
-  render(
+  renderWithClient(
     <MemoryRouter>
       <HubsPage />
     </MemoryRouter>
@@ -53,7 +54,7 @@ describe("HubsPage: first hub", () => {
     expect(buy).not.toHaveBeenCalled();
     fireEvent.click(within(confirm).getByRole("button", { name: "Choose this hub" }));
 
-    expect(buy).toHaveBeenCalledWith("LHR");
+    await waitFor(() => expect(buy).toHaveBeenCalledWith("LHR"));
     expect((await screen.findByText("LHR is now your hub.")).closest("[role=status]")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open your first route" }).getAttribute("href")).toBe("/network/new");
     const card = await screen.findByTestId("hub-h-1");
@@ -124,7 +125,7 @@ describe("HubsPage: buy another hub", () => {
     expect(confirm.textContent).toContain("Buy LHR as a hub for 890,000 cash?");
     fireEvent.click(within(confirm).getByRole("button", { name: "Buy this hub" }));
 
-    expect(buy).toHaveBeenCalledWith("LHR");
+    await waitFor(() => expect(buy).toHaveBeenCalledWith("LHR"));
     expect(await screen.findByText(/LHR is requested as a hub/)).toBeTruthy();
     const card = await screen.findByTestId("hub-h-2");
     expect(within(card).getByText("Awaiting payment")).toBeTruthy();

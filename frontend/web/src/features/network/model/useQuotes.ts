@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, isApiError } from "../../../shared/api/ApiError";
+import { useCallback, useRef } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { ApiError, isApiError, toApiError } from "../../../shared/api/ApiError";
+import { STALE_TIME } from "../../../shared/query/queryClient";
 import { NETWORK_ERRORS, quoteHub, quoteRoute } from "../api/networkApi";
 import { MarketAirport } from "../api/worldApi";
 import { BrowserMode, Quote, QuoteState } from "./market";
+import { networkKeys } from "./queryKeys";
 
 /** Quote requests in flight at once when a country opens. */
 export const QUOTE_CONCURRENCY = 4;
@@ -14,69 +17,77 @@ export interface UseQuotes {
   invalidate: () => void;
 }
 
-async function fetchQuote(mode: BrowserMode, origin: string | null, iata: string): Promise<Quote> {
-  if (mode === "hub") return { kind: "hub", quote: await quoteHub(iata) };
-  return { kind: "route", quote: await quoteRoute(origin ?? "", iata) };
+/**
+ * A quote, or the server's `network.too_close`: that answer will not change, so it is cached like a
+ * price. Every other error is thrown (not cached: asked again on the next mount).
+ */
+type QuoteOutcome = { ok: true; quote: Quote } | { ok: false; error: ApiError };
+
+/** Runs at most `max` tasks at once; the rest wait in order. A task whose query was cancelled while waiting is dropped. */
+export function createLimiter(max: number) {
+  let active = 0;
+  const waiting: Array<() => void> = [];
+  return async function run<T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> {
+    if (active < max) active++;
+    else await new Promise<void>((resolve) => waiting.push(resolve)); // the finished task hands over its slot
+    try {
+      if (signal.aborted) throw new DOMException("The quote is no longer needed.", "AbortError");
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
+  };
 }
 
-/** A too-close answer will not change, so it is cached like a price; other errors are asked again next time. */
-const cacheable = (state: QuoteState) => state.status === "ready" || isApiError(state.status === "error" ? state.error : null, NETWORK_ERRORS.tooClose);
+async function fetchQuote(mode: BrowserMode, origin: string, iata: string): Promise<QuoteOutcome> {
+  try {
+    const quote: Quote = mode === "hub" ? { kind: "hub", quote: await quoteHub(iata) } : { kind: "route", quote: await quoteRoute(origin, iata) };
+    return { ok: true, quote };
+  } catch (e) {
+    if (isApiError(e, NETWORK_ERRORS.tooClose)) return { ok: false, error: e };
+    throw e;
+  }
+}
+
+function toState(data: QuoteOutcome | undefined, error: Error | null): QuoteState {
+  if (data) return data.ok ? { status: "ready", value: data.quote } : { status: "error", error: data.error };
+  if (error) return { status: "error", error: toApiError(error, "Could not get a price.") };
+  return { status: "loading" };
+}
 
 /**
- * One server quote per airport row: the hub price in hub mode, the route price from `origin` in
- * route mode. Requests run at most QUOTE_CONCURRENCY at a time; answers for an origin or a
- * country the player has left are dropped. The browser never computes a price itself.
+ * One server quote per airport row (`useQueries`): the hub price in hub mode, the route price from
+ * `origin` in route mode. Requests run at most QUOTE_CONCURRENCY at a time; a row the player has
+ * left is cancelled while it waits. Answers are cached per airport (and origin) for
+ * `STALE_TIME.quote`. The browser never computes a price itself.
  */
 export function useQuotes(mode: BrowserMode, origin: string | null, airports: readonly MarketAirport[] | null, skip: ReadonlySet<string>): UseQuotes {
-  const [quotes, setQuotes] = useState<Readonly<Record<string, QuoteState>>>({});
-  const [generation, setGeneration] = useState(0);
-  const cache = useRef(new Map<string, QuoteState>());
-  const skipKey = [...skip].sort().join(",");
+  const queryClient = useQueryClient();
+  const limiter = useRef(createLimiter(QUOTE_CONCURRENCY));
+  const active = airports !== null && (mode === "hub" || origin !== null);
+  const wanted = active ? airports.map((a) => a.iata).filter((iata) => !skip.has(iata)) : [];
+  const from = origin ?? "";
 
-  useEffect(() => {
-    if (!airports || (mode === "route" && !origin)) {
-      setQuotes({});
-      return;
-    }
-    const skipped = new Set(skipKey ? skipKey.split(",") : []);
-    const wanted = airports.map((a) => a.iata).filter((iata) => !skipped.has(iata));
-    const key = (iata: string) => `${mode}|${origin ?? ""}|${iata}`;
-    const initial: Record<string, QuoteState> = {};
-    const queue: string[] = [];
-    for (const iata of wanted) {
-      const cached = cache.current.get(key(iata));
-      if (cached) initial[iata] = cached;
-      else {
-        initial[iata] = { status: "loading" };
-        queue.push(iata);
-      }
-    }
-    setQuotes(initial);
+  const results = useQueries({
+    queries: wanted.map((iata) => ({
+      queryKey: mode === "hub" ? networkKeys.hubs.quote(iata) : networkKeys.routes.quote(from, iata),
+      queryFn: ({ signal }: { signal: AbortSignal }) => limiter.current(signal, () => fetchQuote(mode, from, iata)),
+      staleTime: STALE_TIME.quote
+    }))
+  });
 
-    let cancelled = false;
-    async function worker() {
-      while (!cancelled && queue.length > 0) {
-        const iata = queue.shift()!;
-        let state: QuoteState;
-        try {
-          state = { status: "ready", value: await fetchQuote(mode, origin, iata) };
-        } catch (e) {
-          state = { status: "error", error: e instanceof ApiError ? e : new ApiError(0, "client.unexpected", "Could not get a price.") };
-        }
-        if (cacheable(state)) cache.current.set(key(iata), state);
-        if (!cancelled) setQuotes((q) => ({ ...q, [iata]: state }));
-      }
-    }
-    for (let i = 0; i < Math.min(QUOTE_CONCURRENCY, queue.length); i++) void worker();
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, origin, airports, skipKey, generation]);
+  const quotes: Record<string, QuoteState> = {};
+  wanted.forEach((iata, i) => {
+    quotes[iata] = toState(results[i]!.data, results[i]!.error);
+  });
 
   const invalidate = useCallback(() => {
-    cache.current.clear();
-    setGeneration((g) => g + 1);
-  }, []);
+    // Reset, not just invalidate: a moved price shows "loading" again rather than the old number.
+    void queryClient.resetQueries({ queryKey: networkKeys.hubs.quotes() });
+    void queryClient.resetQueries({ queryKey: networkKeys.routes.quotes() });
+  }, [queryClient]);
 
   return { quotes, invalidate };
 }

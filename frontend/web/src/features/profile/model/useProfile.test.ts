@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { ApiError } from "../../../shared/api/ApiError";
+import { renderHookWithClient } from "../../../shared/testing/render";
+import { homeKeys } from "../../home/model/queryKeys";
 import * as profileApi from "../api/profileApi";
 import { PlayerProfile } from "../api/profileApi";
+import { profileKeys } from "./queryKeys";
 import { useProfile } from "./useProfile";
 
 const profile: PlayerProfile = { id: "p", displayName: "pilot1", avatarUrl: null, rank: 1, createdAt: "2026-12-11T10:00:00Z" };
@@ -14,7 +17,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("useProfile", () => {
   it("loads the profile", async () => {
     vi.spyOn(profileApi, "getMyProfile").mockResolvedValue(profile);
-    const { result } = renderHook(() => useProfile(fast));
+    const { result } = renderHookWithClient(() => useProfile(fast));
 
     expect(result.current.state.status).toBe("loading");
     await waitFor(() => expect(result.current.state).toEqual({ status: "ready", profile }));
@@ -22,7 +25,7 @@ describe("useProfile", () => {
 
   it("retries while the player is not created yet", async () => {
     const get = vi.spyOn(profileApi, "getMyProfile").mockRejectedValueOnce(notFound()).mockResolvedValue(profile);
-    const { result } = renderHook(() => useProfile(fast));
+    const { result } = renderHookWithClient(() => useProfile(fast));
 
     await waitFor(() => expect(result.current.state.status).toBe("ready"));
     expect(get).toHaveBeenCalledTimes(2);
@@ -30,7 +33,7 @@ describe("useProfile", () => {
 
   it("gives up after the attempts and does not retry other errors", async () => {
     const get = vi.spyOn(profileApi, "getMyProfile").mockRejectedValue(notFound());
-    const { result } = renderHook(() => useProfile(fast));
+    const { result } = renderHookWithClient(() => useProfile(fast));
     await waitFor(() => expect(result.current.state.status).toBe("error"));
     expect(get).toHaveBeenCalledTimes(3);
 
@@ -44,7 +47,7 @@ describe("useProfile", () => {
     vi.spyOn(profileApi, "getMyProfile").mockResolvedValue(profile);
     const saved = { ...profile, displayName: "Sky Captain" };
     const update = vi.spyOn(profileApi, "updateMyProfile").mockResolvedValue(saved);
-    const { result } = renderHook(() => useProfile(fast));
+    const { result } = renderHookWithClient(() => useProfile(fast));
     await waitFor(() => expect(result.current.state.status).toBe("ready"));
 
     let returned: PlayerProfile | null = null;
@@ -63,7 +66,7 @@ describe("useProfile", () => {
     vi.spyOn(profileApi, "getMyProfile").mockResolvedValue(profile);
     const rejection = new ApiError(400, "player.invalid_display_name", "Display name must be between 3 and 50 characters");
     vi.spyOn(profileApi, "updateMyProfile").mockRejectedValue(rejection);
-    const { result } = renderHook(() => useProfile(fast));
+    const { result } = renderHookWithClient(() => useProfile(fast));
     await waitFor(() => expect(result.current.state.status).toBe("ready"));
 
     let returned: PlayerProfile | null = profile;
@@ -74,5 +77,28 @@ describe("useProfile", () => {
     expect(returned).toBeNull();
     expect(result.current.saveError).toBe(rejection);
     expect(result.current.state).toEqual({ status: "ready", profile });
+  });
+
+  it("puts the saved profile in the cache and invalidates the Home dashboard", async () => {
+    vi.spyOn(profileApi, "getMyProfile").mockResolvedValue(profile);
+    const saved = { ...profile, displayName: "Sky Captain" };
+    vi.spyOn(profileApi, "updateMyProfile").mockResolvedValue(saved);
+    const { result, client } = renderHookWithClient(() => useProfile(fast));
+    client.setQueryData(homeKeys.dashboard(), { stale: "dashboard" });
+    await waitFor(() => expect(result.current.state.status).toBe("ready"));
+
+    await act(async () => {
+      await result.current.save({ displayName: "Sky Captain", avatarUrl: null });
+    });
+
+    expect(client.getQueryData(profileKeys.me())).toEqual(saved);
+    expect(client.getQueryState(homeKeys.dashboard())?.isInvalidated).toBe(true);
+  });
+
+  it("shows a contract mismatch as the generic message", async () => {
+    const { ApiContractError } = await import("../../../shared/api/ApiError");
+    vi.spyOn(profileApi, "getMyProfile").mockRejectedValue(new ApiContractError(200, "GET /players/me", "rank: expected number"));
+    const { result } = renderHookWithClient(() => useProfile(fast));
+    await waitFor(() => expect(result.current.state).toEqual({ status: "error", message: "The server sent an unexpected response. Please try again later." }));
   });
 });

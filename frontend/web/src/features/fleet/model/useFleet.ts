@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, isApiError } from "../../../shared/api/ApiError";
+import { useCallback, useMemo } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, isApiError, toApiError } from "../../../shared/api/ApiError";
+import { DEFAULT_POLL, PollTuning, usePollUntilSettled } from "../../../shared/query/usePollUntilSettled";
+import { homeKeys } from "../../home/model/queryKeys";
 import {
   Aircraft,
   AircraftModel,
@@ -19,7 +22,7 @@ import {
   unassignAircraft
 } from "../api/fleetApi";
 import { errorMessage } from "./messages";
-import { DEFAULT_POLL, isWaitingForPayment, pollAircraft, PollOptions } from "./pollAircraft";
+import { fleetKeys, fleetMutations } from "./queryKeys";
 
 export type FleetListState = { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
 
@@ -45,199 +48,203 @@ export interface UseFleet {
   reload: () => void;
 }
 
-type PollTuning = Pick<PollOptions, "intervalMs" | "timeoutMs">;
+/** An aircraft waits for the wallet while its order or a check is unpaid: the polling rule. */
+export function isWaitingForPayment(aircraft: Pick<Aircraft, "status" | "pendingCheck">): boolean {
+  return aircraft.status === "PENDING_PAYMENT" || aircraft.pendingCheck !== null;
+}
 
-function newestFirst(list: Aircraft[]): Aircraft[] {
+function newestFirst(list: readonly Aircraft[]): Aircraft[] {
   return [...list].sort((a, b) => b.orderedAt.localeCompare(a.orderedAt));
 }
 
-function toError(e: unknown, fallback: string): ApiError {
-  return e instanceof ApiError ? e : new ApiError(0, "client.unexpected", fallback);
-}
-
-function addTo<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
-  return new Set(set).add(value);
-}
-function removeFrom<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
-  if (!set.has(value)) return set;
-  const next = new Set(set);
-  next.delete(value);
-  return next;
+/** Variables of every command on one aircraft (the mutation key is shared, for `busy`). */
+interface Command {
+  aircraftId: string;
 }
 
 /**
- * The Fleet page's one data source: the player's aircraft and every command on them. Buying and
- * checks answer 202 and are paid through the wallet saga, so every aircraft that waits for a
- * payment (PENDING_PAYMENT or a pendingCheck) is polled, also ones found on load. Polling stops
- * when the page unmounts.
+ * The Fleet page's one data source: the player's aircraft (`useQuery`) and every command on them
+ * (`useMutation`). Buying and checks answer 202 and are paid through the wallet saga, so every
+ * aircraft that waits for a payment (PENDING_PAYMENT or a pendingCheck) is polled with
+ * `usePollUntilSettled`, also ones found on load; each read is written into the list. Polling
+ * stops when the page unmounts.
  */
 export function useFleet(poll: PollTuning = DEFAULT_POLL): UseFleet {
-  const [list, setList] = useState<FleetListState>({ status: "loading" });
-  const [aircraft, setAircraft] = useState<Aircraft[]>([]);
-  const [slow, setSlow] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const [generation, setGeneration] = useState(0);
-  const watchers = useRef(new Map<string, AbortController>());
-  const mounted = useRef(true);
-  const { intervalMs, timeoutMs } = poll;
+  const queryClient = useQueryClient();
+  const listKey = fleetKeys.aircraft.list();
+  const listQuery = useQuery({ queryKey: listKey, queryFn: listAircraft });
+  const aircraft = useMemo(() => newestFirst(listQuery.data ?? []), [listQuery.data]);
 
-  const upsert = useCallback((one: Aircraft) => {
-    setAircraft((current) => newestFirst([...current.filter((a) => a.aircraftId !== one.aircraftId), one]));
-  }, []);
-  const patch = useCallback((id: string, change: Partial<Aircraft>) => {
-    setAircraft((current) => current.map((a) => (a.aircraftId === id ? { ...a, ...change } : a)));
-  }, []);
+  const update = useCallback(
+    (change: (list: Aircraft[]) => Aircraft[]) => queryClient.setQueryData<Aircraft[]>(fleetKeys.aircraft.list(), (list) => (list ? change(list) : list)),
+    [queryClient]
+  );
+  const upsert = useCallback((one: Aircraft) => update((list) => [...list.filter((a) => a.aircraftId !== one.aircraftId), one]), [update]);
+  const patch = useCallback(
+    (id: string, change: Partial<Aircraft>) => update((list) => list.map((a) => (a.aircraftId === id ? { ...a, ...change } : a))),
+    [update]
+  );
+  const remove = useCallback((id: string) => update((list) => list.filter((a) => a.aircraftId !== id)), [update]);
 
-  useEffect(() => {
-    mounted.current = true;
-    const active = watchers.current;
-    return () => {
-      mounted.current = false;
-      active.forEach((controller) => controller.abort());
-      active.clear();
-    };
-  }, []);
+  /** After a write: the cache holds the server's answer; Home shows fleet counts and the wallet. */
+  const afterWrite = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: fleetKeys.aircraft.list(), refetchType: "none" });
+    void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+  }, [queryClient]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setList({ status: "loading" });
-    listAircraft()
-      .then((loaded) => {
-        if (cancelled) return;
-        setAircraft(newestFirst(loaded));
-        setList({ status: "ready" });
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setList({ status: "error", message: errorMessage(toError(e, "Could not load your fleet.")) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [generation]);
-
-  // One poller per aircraft waiting for a payment that is neither polled already nor given up on.
-  useEffect(() => {
-    for (const one of aircraft) {
-      const id = one.aircraftId;
-      if (!isWaitingForPayment(one) || watchers.current.has(id) || slow.has(id)) continue;
-      const controller = new AbortController();
-      watchers.current.set(id, controller);
-      pollAircraft(id, getAircraft, { intervalMs, timeoutMs, signal: controller.signal, onUpdate: upsert }).then((outcome) => {
-        if (watchers.current.get(id) === controller) watchers.current.delete(id);
-        if (outcome.kind === "timeout" && mounted.current) setSlow((s) => addTo(s, id));
-      });
-    }
-  }, [aircraft, slow, intervalMs, timeoutMs, upsert]);
+  const polling = usePollUntilSettled<Aircraft>({
+    ids: aircraft.filter(isWaitingForPayment).map((a) => a.aircraftId),
+    queryKey: fleetKeys.aircraft.detail,
+    read: getAircraft,
+    isSettled: (a) => !isWaitingForPayment(a),
+    seed: (id) => aircraft.find((a) => a.aircraftId === id) ?? null,
+    onRead: (one) => {
+      upsert(one);
+      if (!isWaitingForPayment(one)) afterWrite();
+    },
+    poll
+  });
 
   /** After a rejection our copy may be stale: show what the server has now. */
   const refresh = useCallback(
-    (id: string, error: unknown) => {
-      if (!mounted.current || !(error instanceof ApiError)) return;
-      if (error.code === FLEET_ERRORS.aircraftNotFound) {
-        setAircraft((current) => current.filter((a) => a.aircraftId !== id));
-        return;
-      }
+    (error: unknown, { aircraftId: id }: Command) => {
+      if (!(error instanceof ApiError)) return;
+      if (error.code === FLEET_ERRORS.aircraftNotFound) return remove(id);
       if (error.status !== 409) return;
-      getAircraft(id)
-        .then((fresh) => mounted.current && upsert(fresh))
+      queryClient
+        .fetchQuery({ queryKey: fleetKeys.aircraft.detail(id), queryFn: () => getAircraft(id), staleTime: 0, retry: false })
+        .then(upsert)
         .catch((err: unknown) => {
-          if (mounted.current && isApiError(err, FLEET_ERRORS.aircraftNotFound)) {
-            setAircraft((current) => current.filter((a) => a.aircraftId !== id));
-          }
+          if (isApiError(err, FLEET_ERRORS.aircraftNotFound)) remove(id);
         });
     },
-    [upsert]
+    [queryClient, remove, upsert]
   );
 
-  /** Runs one command on an aircraft with the busy flag set. */
-  const run = useCallback(
-    async <T,>(id: string, fallback: string, command: () => Promise<T>, onDone: (result: T) => void): Promise<{ ok: true; result: T } | { ok: false; error: ApiError }> => {
-      setBusy((s) => addTo(s, id));
-      try {
-        const result = await command();
-        if (mounted.current) onDone(result);
-        return { ok: true, result };
-      } catch (e) {
-        refresh(id, e);
-        return { ok: false, error: toError(e, fallback) };
-      } finally {
-        if (mounted.current) setBusy((s) => removeFrom(s, id));
-      }
-    },
-    [refresh]
-  );
+  const buyMutation = useMutation({
+    mutationFn: ({ request }: { request: BuyAircraftRequest; model: Pick<AircraftModel, "name"> }) => buyAircraft(request),
+    onSuccess: (accepted, { request, model }) => {
+      upsert({
+        aircraftId: accepted.aircraftId,
+        modelId: request.modelId,
+        modelName: model.name,
+        registration: "",
+        status: accepted.status,
+        economy: request.economy,
+        business: request.business,
+        first: request.first,
+        wearPercent: 0,
+        ageBand: 1,
+        assignment: null,
+        pendingCheck: null,
+        price: accepted.price,
+        orderedAt: new Date().toISOString(),
+        deliveredAt: null,
+        cancelReason: null
+      });
+      afterWrite();
+    }
+  });
 
+  const command = { mutationKey: fleetMutations.aircraftCommand, onError: refresh };
+  const reconfigureMutation = useMutation({
+    ...command,
+    mutationFn: ({ aircraftId, cabin }: Command & { cabin: CabinLayout }) => reconfigureCabin(aircraftId, cabin),
+    onSuccess: (one: Aircraft) => {
+      upsert(one);
+      afterWrite();
+    }
+  });
+  const assignMutation = useMutation({
+    ...command,
+    mutationFn: ({ aircraftId, assignment }: Command & { assignment: AssignRequest }) => assignAircraft(aircraftId, assignment),
+    onSuccess: (one: Aircraft) => {
+      upsert(one);
+      afterWrite();
+    }
+  });
+  const unassignMutation = useMutation({
+    ...command,
+    mutationFn: ({ aircraftId }: Command) => unassignAircraft(aircraftId),
+    onSuccess: (_void: void, { aircraftId }: Command) => {
+      patch(aircraftId, { assignment: null });
+      afterWrite();
+    }
+  });
+  const checkMutation = useMutation({
+    ...command,
+    mutationFn: ({ aircraftId, type }: Command & { type: CheckType }) => requestCheck(aircraftId, type),
+    // The 202 means the check waits for payment: mark it, so polling picks the aircraft up.
+    onSuccess: (accepted: CheckAccepted, { aircraftId }: Command & { type: CheckType }) => {
+      patch(aircraftId, { pendingCheck: accepted.check });
+      afterWrite();
+    }
+  });
+
+  const busyIds = useMutationState({
+    filters: { mutationKey: fleetMutations.aircraftCommand, status: "pending" },
+    select: (mutation) => (mutation.state.variables as Command).aircraftId
+  });
+  const busy = useMemo(() => new Set(busyIds), [busyIds]);
+
+  const { mutateAsync: buyAsync } = buyMutation;
   const buy = useCallback(
     async (request: BuyAircraftRequest, model: Pick<AircraftModel, "name">): Promise<BuyResult> => {
       try {
-        const accepted = await buyAircraft(request);
-        if (mounted.current) {
-          upsert({
-            aircraftId: accepted.aircraftId,
-            modelId: request.modelId,
-            modelName: model.name,
-            registration: "",
-            status: accepted.status,
-            economy: request.economy,
-            business: request.business,
-            first: request.first,
-            wearPercent: 0,
-            ageBand: 1,
-            assignment: null,
-            pendingCheck: null,
-            price: accepted.price,
-            orderedAt: new Date().toISOString(),
-            deliveredAt: null,
-            cancelReason: null
-          });
-        }
-        return { ok: true, accepted };
+        return { ok: true, accepted: await buyAsync({ request, model }) };
       } catch (e) {
-        return { ok: false, error: toError(e, "Could not place the order.") };
+        return { ok: false, error: toApiError(e, "Could not place the order.") };
       }
     },
-    [upsert]
+    [buyAsync]
   );
 
-  const reconfigure = useCallback(
-    async (id: string, cabin: CabinLayout) => {
-      const outcome = await run(id, "Could not change the cabin.", () => reconfigureCabin(id, cabin), upsert);
-      return outcome.ok ? null : outcome.error;
-    },
-    [run, upsert]
-  );
-
-  const assign = useCallback(
-    async (id: string, assignment: AssignRequest) => {
-      const outcome = await run(id, "Could not assign the aircraft.", () => assignAircraft(id, assignment), upsert);
-      return outcome.ok ? null : outcome.error;
-    },
-    [run, upsert]
-  );
-
-  const unassign = useCallback(
-    async (id: string) => {
-      const outcome = await run(id, "Could not unassign the aircraft.", () => unassignAircraft(id), () => patch(id, { assignment: null }));
-      return outcome.ok ? null : outcome.error;
-    },
-    [run, patch]
-  );
-
-  const check = useCallback(
-    async (id: string, type: CheckType): Promise<CheckResult> => {
-      // The 202 means the check waits for payment: mark it so the poller picks the aircraft up.
-      const outcome = await run(id, "Could not request the check.", () => requestCheck(id, type), (accepted) => patch(id, { pendingCheck: accepted.check }));
-      return outcome.ok ? { ok: true, accepted: outcome.result } : outcome;
-    },
-    [run, patch]
-  );
-
-  const recheck = useCallback((id: string) => setSlow((s) => removeFrom(s, id)), []);
-
-  const reload = useCallback(() => {
-    setSlow(new Set());
-    setGeneration((g) => g + 1);
+  /** Runs a command; null on success, the rejection otherwise. */
+  const run = useCallback(async (send: () => Promise<unknown>, fallback: string): Promise<ApiError | null> => {
+    try {
+      await send();
+      return null;
+    } catch (e) {
+      return toApiError(e, fallback);
+    }
   }, []);
 
-  return { list, aircraft, slow, busy, buy, reconfigure, assign, unassign, check, recheck, reload };
+  const { mutateAsync: reconfigureAsync } = reconfigureMutation;
+  const { mutateAsync: assignAsync } = assignMutation;
+  const { mutateAsync: unassignAsync } = unassignMutation;
+  const { mutateAsync: checkAsync } = checkMutation;
+
+  const reconfigure = useCallback(
+    (aircraftId: string, cabin: CabinLayout) => run(() => reconfigureAsync({ aircraftId, cabin }), "Could not change the cabin."),
+    [run, reconfigureAsync]
+  );
+  const assign = useCallback(
+    (aircraftId: string, assignment: AssignRequest) => run(() => assignAsync({ aircraftId, assignment }), "Could not assign the aircraft."),
+    [run, assignAsync]
+  );
+  const unassign = useCallback((aircraftId: string) => run(() => unassignAsync({ aircraftId }), "Could not unassign the aircraft."), [run, unassignAsync]);
+  const check = useCallback(
+    async (aircraftId: string, type: CheckType): Promise<CheckResult> => {
+      try {
+        return { ok: true, accepted: await checkAsync({ aircraftId, type }) };
+      } catch (e) {
+        return { ok: false, error: toApiError(e, "Could not request the check.") };
+      }
+    },
+    [checkAsync]
+  );
+
+  const { recheckAll } = polling;
+  const { refetch } = listQuery;
+  const reload = useCallback(() => {
+    recheckAll();
+    void refetch();
+  }, [recheckAll, refetch]);
+
+  let list: FleetListState;
+  if (listQuery.data) list = { status: "ready" };
+  else if (listQuery.isPending || listQuery.isFetching) list = { status: "loading" };
+  else list = { status: "error", message: errorMessage(toApiError(listQuery.error, "Could not load your fleet.")) };
+
+  return { list, aircraft, slow: polling.slow, busy, buy, reconfigure, assign, unassign, check, recheck: polling.recheck, reload };
 }

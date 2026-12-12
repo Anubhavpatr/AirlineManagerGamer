@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../shared/api/ApiError";
 import { configureHttpClient } from "../../../shared/api/httpClient";
-import { aircraftFixture } from "../testing/fixtures";
+import { aircraftFixture, modelFixture } from "../testing/fixtures";
 import {
   assignAircraft,
   buyAircraft,
@@ -30,7 +30,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("fleetApi", () => {
   it("lists models without a route, and with ?routeId= (encoded)", async () => {
-    const model = { modelId: "AM-220", fits: null, maxWeeklyRotations: null };
+    const model = { ...modelFixture, fits: null, maxWeeklyRotations: null };
     const fetchMock = respond(200, [model]);
     vi.stubGlobal("fetch", fetchMock);
 

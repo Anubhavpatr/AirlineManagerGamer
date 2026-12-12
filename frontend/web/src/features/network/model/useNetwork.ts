@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, isApiError } from "../../../shared/api/ApiError";
+import { useCallback, useMemo, useState } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, isApiError, toApiError } from "../../../shared/api/ApiError";
+import { DEFAULT_POLL, PollTuning, usePollUntilSettled } from "../../../shared/query/usePollUntilSettled";
+import { homeKeys } from "../../home/model/queryKeys";
 import { closeRoute, getRoute, listRoutes, NETWORK_ERRORS, openRoute, OpenRouteAccepted, OpenRouteRequest, RouteView } from "../api/networkApi";
-import { errorMessage } from "./messages";
-import { DEFAULT_POLL, pollRoute, PollOptions } from "./pollRoute";
+import { errorMessage, isSettled } from "./messages";
+import { networkKeys, networkMutations } from "./queryKeys";
 
 export type ListState = { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
 
@@ -33,153 +36,142 @@ export interface UseNetwork {
   reload: () => void;
 }
 
-type PollTuning = Pick<PollOptions, "intervalMs" | "timeoutMs">;
-
-function newestFirst(routes: RouteView[]): RouteView[] {
+function newestFirst(routes: readonly RouteView[]): RouteView[] {
   return [...routes].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
 }
 
-function toError(e: unknown, fallback: string): ApiError {
-  return e instanceof ApiError ? e : new ApiError(0, "client.unexpected", fallback);
-}
-
-function addTo<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
-  return new Set(set).add(value);
-}
-function removeFrom<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
-  if (!set.has(value)) return set;
-  const next = new Set(set);
-  next.delete(value);
-  return next;
-}
 const appendOnce = (list: string[], id: string) => (list.includes(id) ? list : [...list, id]);
 
+/** The cached route list with `route` put in (or replaced); untouched while the list is not loaded. */
+export function upsertRoute(list: RouteView[] | undefined, route: RouteView): RouteView[] | undefined {
+  return list ? [...list.filter((r) => r.routeId !== route.routeId), route] : list;
+}
+
 /**
- * The Network page's one data source: the player's routes, opening (202 then polling until the
- * wallet has answered), and closing. Every PENDING_PAYMENT route in the list is polled, also ones
- * found on load, and polling stops when the page unmounts.
+ * The Network page's one data source: the player's routes (`useQuery`), opening (202, then the
+ * route is polled until the wallet has answered) and closing (`useMutation`). Every
+ * PENDING_PAYMENT route in the list is polled through `usePollUntilSettled` (`refetchInterval`,
+ * stops when ACTIVE / CANCELLED or after the timeout), also ones found on load; each read is
+ * written into the list's cache. Polling stops when the page unmounts.
  */
 export function useNetwork(poll: PollTuning = DEFAULT_POLL): UseNetwork {
-  const [list, setList] = useState<ListState>({ status: "loading" });
-  const [routes, setRoutes] = useState<RouteView[]>([]);
-  const [slow, setSlow] = useState<ReadonlySet<string>>(new Set());
-  const [closing, setClosing] = useState<ReadonlySet<string>>(new Set());
+  const queryClient = useQueryClient();
   const [changes, setChanges] = useState<RouteChanges>({ opened: [], closed: [] });
-  const [generation, setGeneration] = useState(0);
-  const watchers = useRef(new Map<string, AbortController>());
-  const mounted = useRef(true);
-  const { intervalMs, timeoutMs } = poll;
+  const listQuery = useQuery({ queryKey: networkKeys.routes.list(), queryFn: listRoutes });
+  const routes = useMemo(() => newestFirst(listQuery.data ?? []), [listQuery.data]);
 
-  const upsert = useCallback((route: RouteView) => {
-    setRoutes((current) => {
-      const others = current.filter((r) => r.routeId !== route.routeId);
-      return newestFirst([...others, route]);
-    });
-  }, []);
+  const upsert = useCallback(
+    (route: RouteView) => queryClient.setQueryData<RouteView[]>(networkKeys.routes.list(), (list) => upsertRoute(list, route)),
+    [queryClient]
+  );
+  const markListStale = useCallback(() => {
+    // The cache already holds the server's answer; the next mount re-reads, nothing re-reads now.
+    void queryClient.invalidateQueries({ queryKey: networkKeys.routes.list(), refetchType: "none" });
+    void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+  }, [queryClient]);
 
-  useEffect(() => {
-    mounted.current = true;
-    const active = watchers.current;
-    return () => {
-      mounted.current = false;
-      active.forEach((controller) => controller.abort());
-      active.clear();
-    };
-  }, []);
+  const pendingIds = routes.filter((r) => r.status === "PENDING_PAYMENT").map((r) => r.routeId);
+  const polling = usePollUntilSettled<RouteView>({
+    ids: pendingIds,
+    queryKey: networkKeys.routes.detail,
+    read: getRoute,
+    isSettled: (route) => isSettled(route.status),
+    seed: (id) => routes.find((r) => r.routeId === id) ?? null,
+    onRead: (route) => {
+      upsert(route);
+      if (route.status === "ACTIVE") {
+        setChanges((c) => ({ ...c, opened: appendOnce(c.opened, route.routeId) }));
+        markListStale();
+      }
+    },
+    poll
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    setList({ status: "loading" });
-    listRoutes()
-      .then((loaded) => {
-        if (cancelled) return;
-        setRoutes(newestFirst(loaded));
-        setList({ status: "ready" });
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setList({ status: "error", message: errorMessage(toError(e, "Could not load your routes.")) });
+  const openMutation = useMutation({
+    mutationFn: (request: OpenRouteRequest) => openRoute(request),
+    onSuccess: (accepted, request) => {
+      upsert({
+        routeId: accepted.routeId,
+        from: request.from,
+        to: request.to,
+        status: accepted.status,
+        cost: accepted.cost,
+        distanceKm: null,
+        cancelReason: null,
+        requestedAt: new Date().toISOString(),
+        openedAt: null
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [generation]);
-
-  // Start one poller per pending route that is neither polled already nor given up on.
-  useEffect(() => {
-    for (const route of routes) {
-      if (route.status !== "PENDING_PAYMENT" || watchers.current.has(route.routeId) || slow.has(route.routeId)) continue;
-      const id = route.routeId;
-      const controller = new AbortController();
-      watchers.current.set(id, controller);
-      pollRoute(id, getRoute, { intervalMs, timeoutMs, signal: controller.signal, onUpdate: upsert }).then((outcome) => {
-        if (watchers.current.get(id) === controller) watchers.current.delete(id);
-        if (outcome.kind === "aborted" || !mounted.current) return;
-        if (outcome.kind === "timeout") setSlow((s) => addTo(s, id));
-        else if (outcome.route.status === "ACTIVE") setChanges((c) => ({ ...c, opened: appendOnce(c.opened, id) }));
-      });
+      markListStale();
     }
-  }, [routes, slow, intervalMs, timeoutMs, upsert]);
+  });
+  const { mutateAsync: openAsync } = openMutation;
+
+  const closeMutation = useMutation({
+    mutationKey: networkMutations.closeRoute,
+    mutationFn: (routeId: string) => closeRoute(routeId),
+    onSuccess: (_void, routeId) => {
+      queryClient.setQueryData<RouteView[]>(networkKeys.routes.list(), (list) =>
+        list?.map((r) => (r.routeId === routeId ? { ...r, status: "CLOSED" as const } : r))
+      );
+      setChanges((c) => ({ ...c, closed: appendOnce(c.closed, routeId) }));
+      markListStale();
+      void queryClient.invalidateQueries({ queryKey: networkKeys.hubs.list(), refetchType: "none" }); // route counts
+    },
+    onError: (error, routeId) => {
+      if (!isApiError(error, NETWORK_ERRORS.routeNotActive) && !isApiError(error, NETWORK_ERRORS.routeNotFound)) return;
+      // Our copy is stale: show what the server has now.
+      queryClient
+        .fetchQuery({ queryKey: networkKeys.routes.detail(routeId), queryFn: () => getRoute(routeId), staleTime: 0, retry: false })
+        .then(upsert)
+        .catch((err: unknown) => {
+          if (isApiError(err, NETWORK_ERRORS.routeNotFound)) {
+            queryClient.setQueryData<RouteView[]>(networkKeys.routes.list(), (list) => list?.filter((r) => r.routeId !== routeId));
+          }
+        });
+    }
+  });
+  const { mutateAsync: closeAsync } = closeMutation;
+
+  const closingIds = useMutationState({
+    filters: { mutationKey: networkMutations.closeRoute, status: "pending" },
+    select: (mutation) => mutation.state.variables as string
+  });
+  const closing = useMemo(() => new Set(closingIds), [closingIds]);
 
   const open = useCallback(
     async (request: OpenRouteRequest): Promise<OpenResult> => {
       try {
-        const accepted = await openRoute(request);
-        if (mounted.current) {
-          upsert({
-            routeId: accepted.routeId,
-            from: request.from,
-            to: request.to,
-            status: accepted.status,
-            cost: accepted.cost,
-            distanceKm: null,
-            cancelReason: null,
-            requestedAt: new Date().toISOString(),
-            openedAt: null
-          });
-        }
-        return { ok: true, accepted };
+        return { ok: true, accepted: await openAsync(request) };
       } catch (e) {
-        return { ok: false, error: toError(e, "Could not open the route.") };
+        return { ok: false, error: toApiError(e, "Could not open the route.") };
       }
     },
-    [upsert]
+    [openAsync]
   );
 
   const close = useCallback(
     async (routeId: string): Promise<ApiError | null> => {
-      setClosing((s) => addTo(s, routeId));
       try {
-        await closeRoute(routeId);
-        if (!mounted.current) return null;
-        setRoutes((current) => current.map((r) => (r.routeId === routeId ? { ...r, status: "CLOSED" } : r)));
-        setChanges((c) => ({ ...c, closed: appendOnce(c.closed, routeId) }));
+        await closeAsync(routeId);
         return null;
       } catch (e) {
-        const error = toError(e, "Could not close the route.");
-        if (mounted.current && (isApiError(e, NETWORK_ERRORS.routeNotActive) || isApiError(e, NETWORK_ERRORS.routeNotFound))) {
-          // Our copy is stale: show what the server has now.
-          getRoute(routeId)
-            .then((fresh) => mounted.current && upsert(fresh))
-            .catch((err: unknown) => {
-              if (mounted.current && isApiError(err, NETWORK_ERRORS.routeNotFound)) {
-                setRoutes((current) => current.filter((r) => r.routeId !== routeId));
-              }
-            });
-        }
-        return error;
-      } finally {
-        if (mounted.current) setClosing((s) => removeFrom(s, routeId));
+        return toApiError(e, "Could not close the route.");
       }
     },
-    [upsert]
+    [closeAsync]
   );
 
-  const recheck = useCallback((routeId: string) => setSlow((s) => removeFrom(s, routeId)), []);
-
+  const { recheckAll } = polling;
+  const { refetch } = listQuery;
   const reload = useCallback(() => {
-    setSlow(new Set());
-    setGeneration((g) => g + 1);
-  }, []);
+    recheckAll();
+    void refetch();
+  }, [recheckAll, refetch]);
 
-  return { list, routes, slow, closing, changes, open, close, recheck, reload };
+  let list: ListState;
+  if (listQuery.data) list = { status: "ready" };
+  else if (listQuery.isPending || listQuery.isFetching) list = { status: "loading" };
+  else list = { status: "error", message: errorMessage(toApiError(listQuery.error, "Could not load your routes.")) };
+
+  return { list, routes, slow: polling.slow, closing, changes, open, close, recheck: polling.recheck, reload };
 }

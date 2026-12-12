@@ -2,7 +2,7 @@ import { MouseEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { paths } from "../../../shared/routing/paths";
 import { errorMessage } from "../model/messages";
-import { PollOptions } from "../model/pollRoute";
+import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { activeHubs, useHubs } from "../model/useHubs";
 import { RouteChanges, useNetwork } from "../model/useNetwork";
 import { NeedHubNotice } from "./NeedHubNotice";
@@ -12,7 +12,7 @@ interface Props {
   /** Leaves for Home, telling it what changed so it can wait for its read model (via App). */
   onNavigateHome: (changes: RouteChanges) => void;
   /** Polling tuning; tests shorten it. */
-  pollOptions?: Pick<PollOptions, "intervalMs" | "timeoutMs">;
+  pollOptions?: PollTuning;
 }
 
 /**

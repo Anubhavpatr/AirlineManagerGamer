@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ApiError } from "../../../shared/api/ApiError";
 import { paths } from "../../../shared/routing/paths";
 import { MarketAirport } from "../api/worldApi";
-import { PollOptions } from "../model/pollRoute";
+import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { useAirportBrowser } from "../model/useAirportBrowser";
 import { useHubs } from "../model/useHubs";
 import { useQuotes } from "../model/useQuotes";
@@ -13,7 +13,7 @@ import { HubList } from "./HubList";
 
 interface Props {
   /** Polling tuning; tests shorten it. */
-  pollOptions?: Pick<PollOptions, "intervalMs" | "timeoutMs">;
+  pollOptions?: PollTuning;
 }
 
 /**

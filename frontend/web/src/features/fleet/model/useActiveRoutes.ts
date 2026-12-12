@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
-import { ApiError } from "../../../shared/api/ApiError";
+import { useCallback, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { toApiError } from "../../../shared/api/ApiError";
 import { listRoutes, RouteView } from "../../network/api/networkApi";
+import { networkKeys } from "../../network/model/queryKeys";
 import { errorMessage } from "./messages";
 
 export type ActiveRoutesState =
@@ -8,35 +10,27 @@ export type ActiveRoutesState =
   | { status: "ready"; routes: RouteView[] }
   | { status: "error"; message: string };
 
+/** ACTIVE routes only, sorted by origin, then destination, for a stable picker. */
+function activeSorted(routes: RouteView[]): RouteView[] {
+  return routes.filter((r) => r.status === "ACTIVE").sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+}
+
 /**
- * The player's ACTIVE routes, read through the network slice's own API client (network-service owns
- * routes; fleet only picks one). Sorted by origin, then destination, for a stable picker.
+ * The player's ACTIVE routes: the network slice's cached route list (network-service owns routes;
+ * fleet only picks one), read through its own api client and query key. `state` keeps its identity
+ * while nothing changes.
  */
 export function useActiveRoutes(): { state: ActiveRoutesState; reload: () => void } {
-  const [state, setState] = useState<ActiveRoutesState>({ status: "loading" });
-  const [generation, setGeneration] = useState(0);
+  const query = useQuery({ queryKey: networkKeys.routes.list(), queryFn: listRoutes, select: activeSorted });
+  const { data, error, isError, isFetching } = query;
 
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    listRoutes()
-      .then((routes) => {
-        if (cancelled) return;
-        const active = routes
-          .filter((r) => r.status === "ACTIVE")
-          .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
-        setState({ status: "ready", routes: active });
-      })
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        const error = e instanceof ApiError ? e : new ApiError(0, "client.unexpected", "Could not load your routes.");
-        setState({ status: "error", message: errorMessage(error) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [generation]);
+  const state = useMemo<ActiveRoutesState>(() => {
+    if (data) return { status: "ready", routes: data };
+    if (isError && !isFetching) return { status: "error", message: errorMessage(toApiError(error, "Could not load your routes.")) };
+    return { status: "loading" };
+  }, [data, error, isError, isFetching]);
 
-  const reload = useCallback(() => setGeneration((g) => g + 1), []);
+  const { refetch } = query;
+  const reload = useCallback(() => void refetch(), [refetch]);
   return { state, reload };
 }

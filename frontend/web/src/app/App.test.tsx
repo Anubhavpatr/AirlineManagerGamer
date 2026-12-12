@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import App from "./App";
 import { saveSession } from "../shared/auth/session";
@@ -12,6 +12,7 @@ import { RouteView } from "../features/network/api/networkApi";
 import { toRouteExpectation } from "./App";
 import * as worldApi from "../features/network/api/worldApi";
 import { hub } from "../features/network/testing/fixtures";
+import { renderWithClient } from "../shared/testing/render";
 
 const dashboard: HomeDashboardV1 = {
   player: { id: "p", displayName: "pilot1", avatarUrl: null, rank: 1 },
@@ -40,7 +41,7 @@ function CurrentPath() {
 }
 
 function renderAt(path: string) {
-  render(
+  return renderWithClient(
     <MemoryRouter initialEntries={[path]}>
       <App />
       <CurrentPath />
@@ -114,6 +115,17 @@ describe("App routing and auth guard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
     expect(screen.getByRole("heading", { name: "Airline Manager" })).toBeTruthy();
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("forgets every cached server answer on log out, so the next player starts clean", async () => {
+    saveSession({ token: "jwt", username: "pilot1" });
+    vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue(dashboard);
+    const { client } = renderAt("/");
+    await screen.findByTestId("player-name");
+    client.setQueryData(["probe"], "pilot1's data");
+
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
   });
 
   it("guards /network: login without a session", () => {

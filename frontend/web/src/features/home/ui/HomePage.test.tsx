@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
+import { renderWithClient } from "../../../shared/testing/render";
 import { MemoryRouter } from "react-router-dom";
 import { HomePage } from "./HomePage";
 import * as homeApi from "../api/homeApi";
@@ -23,7 +24,7 @@ describe("HomePage", () => {
   it("renders the player, balances and placeholders for sections without a source", async () => {
     vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue(dashboard);
 
-    render(
+    renderWithClient(
       <MemoryRouter>
         <HomePage onLogout={() => {}} />
       </MemoryRouter>
@@ -42,7 +43,7 @@ describe("HomePage", () => {
 
   it("links the player badge to the profile and shows its rank as stars", async () => {
     vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue(dashboard);
-    render(
+    renderWithClient(
       <MemoryRouter>
         <HomePage onLogout={() => {}} />
       </MemoryRouter>
@@ -55,7 +56,7 @@ describe("HomePage", () => {
 
   it("shows a just-saved profile while the read model still has the old one", async () => {
     vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue(dashboard);
-    render(
+    renderWithClient(
       <MemoryRouter>
         <HomePage onLogout={() => {}} recentProfile={{ displayName: "Sky Captain", avatarUrl: null }} />
       </MemoryRouter>
@@ -66,7 +67,7 @@ describe("HomePage", () => {
 
   it("shows no fleet count while the read model has no fleet (null or missing field)", async () => {
     vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: null });
-    render(
+    renderWithClient(
       <MemoryRouter>
         <HomePage onLogout={() => {}} />
       </MemoryRouter>
@@ -79,7 +80,7 @@ describe("HomePage", () => {
 
   it("shows the fleet count and idle aircraft on the Fleet link", async () => {
     vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: { aircraft: 3, unassigned: 1 } });
-    render(
+    renderWithClient(
       <MemoryRouter>
         <HomePage onLogout={() => {}} />
       </MemoryRouter>
@@ -92,7 +93,7 @@ describe("HomePage", () => {
 
   it("shows only the aircraft count when every aircraft is assigned", async () => {
     vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, fleet: { aircraft: 2, unassigned: 0 } });
-    render(
+    renderWithClient(
       <MemoryRouter>
         <HomePage onLogout={() => {}} />
       </MemoryRouter>
@@ -105,7 +106,7 @@ describe("HomePage", () => {
   describe("first hub call to action", () => {
     async function renderWith(extra: Partial<HomeDashboardV1>) {
       vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue({ ...dashboard, ...extra });
-      render(
+      renderWithClient(
         <MemoryRouter>
           <HomePage onLogout={() => {}} />
         </MemoryRouter>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ApiError } from "../../../shared/api/ApiError";
 import * as networkApi from "../api/networkApi";
@@ -10,6 +10,7 @@ import { useAirportSearch } from "../model/useAirportSearch";
 import { useNetwork } from "../model/useNetwork";
 import { NewRouteForm } from "./NewRouteForm";
 import { RouteList } from "./RouteList";
+import { renderWithClient } from "../../../shared/testing/render";
 
 /**
  * NewRouteForm is no longer mounted by NetworkPage (routes start at a hub, ADR 0016); these tests
@@ -62,7 +63,7 @@ function mockWorld() {
 }
 
 function renderPage() {
-  render(
+  renderWithClient(
     <MemoryRouter>
       <FormHarness />
     </MemoryRouter>
@@ -159,7 +160,7 @@ describe("NewRouteForm (retired from NetworkPage)", () => {
     await pick("To", "lon", "LHR");
     fireEvent.click(screen.getByRole("button", { name: "Open route" }));
 
-    expect(open).toHaveBeenCalledWith({ from: "DXB", to: "LHR" });
+    await waitFor(() => expect(open).toHaveBeenCalledWith({ from: "DXB", to: "LHR" }));
     expect(await screen.findByText(/Route DXB → LHR requested\. Opening cost: 1,250,000 cash/)).toBeTruthy();
     const card = await screen.findByTestId("route-r-9");
     expect(within(card).getByText("Awaiting payment")).toBeTruthy();

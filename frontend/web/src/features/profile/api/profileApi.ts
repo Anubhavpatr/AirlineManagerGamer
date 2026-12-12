@@ -1,18 +1,20 @@
-import { request } from "../../../shared/api/httpClient";
+import { z } from "zod";
+import { httpGet, httpPut } from "../../../shared/api/httpClient";
 
 /**
  * Mirrors player-service's PlayerResponse (GET /api/players/me, PUT /api/players/me/profile).
  * Versioned with the backend: change both together.
  */
-export interface PlayerProfile {
-  id: string;
-  displayName: string;
+export const PlayerProfileSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
   /** Absolute https URL, or null when the player has no avatar. */
-  avatarUrl: string | null;
-  rank: number;
+  avatarUrl: z.string().nullable(),
+  rank: z.number().int(),
   /** ISO-8601 instant. */
-  createdAt: string;
-}
+  createdAt: z.string()
+});
+export type PlayerProfile = z.infer<typeof PlayerProfileSchema>;
 
 /** Mirrors UpdateProfileRequest: a full replacement, `avatarUrl: null` removes the avatar. */
 export interface UpdateProfileRequest {
@@ -30,9 +32,9 @@ export const PROFILE_ERRORS = {
 
 /** Errors are thrown as ApiError (status, code, detail) by the http client. */
 export function getMyProfile(): Promise<PlayerProfile> {
-  return request<PlayerProfile>("GET", "/players/me");
+  return httpGet("/players/me", PlayerProfileSchema);
 }
 
 export function updateMyProfile(body: UpdateProfileRequest): Promise<PlayerProfile> {
-  return request<PlayerProfile>("PUT", "/players/me/profile", body);
+  return httpPut("/players/me/profile", body, PlayerProfileSchema);
 }

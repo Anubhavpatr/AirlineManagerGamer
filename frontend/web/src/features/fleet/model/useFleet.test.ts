@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import { ApiError } from "../../../shared/api/ApiError";
 import * as fleetApi from "../api/fleetApi";
-import { aircraft } from "../testing/fixtures";
-import { useFleet } from "./useFleet";
+import { aircraft, aircraftFixture } from "../testing/fixtures";
+import { homeKeys } from "../../home/model/queryKeys";
+import { fleetKeys } from "./queryKeys";
+import { isWaitingForPayment, useFleet } from "./useFleet";
+import { renderHookWithClient } from "../../../shared/testing/render";
 
 const delivered = aircraft({ aircraftId: "a-new", orderedAt: "2026-12-11T12:00:00Z" });
 const pendingNew = aircraft({ aircraftId: "a-new", registration: "AM-NEW1", status: "PENDING_PAYMENT", deliveredAt: null, orderedAt: "2026-12-11T12:00:00Z" });
@@ -22,7 +25,7 @@ afterEach(() => {
 describe("useFleet", () => {
   it("loads the fleet, newest order first", async () => {
     vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([old, delivered]);
-    const { result } = renderHook(() => useFleet(poll));
+    const { result } = renderHookWithClient(() => useFleet(poll));
 
     expect(result.current.list.status).toBe("loading");
     await tick();
@@ -34,7 +37,7 @@ describe("useFleet", () => {
     vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([old]);
     vi.spyOn(fleetApi, "buyAircraft").mockResolvedValue({ aircraftId: "a-new", status: "PENDING_PAYMENT", price: 40_000_000 });
     const getAircraft = vi.spyOn(fleetApi, "getAircraft").mockResolvedValueOnce(pendingNew).mockResolvedValue(delivered);
-    const { result } = renderHook(() => useFleet(poll));
+    const { result } = renderHookWithClient(() => useFleet(poll));
     await tick();
 
     await act(async () => {
@@ -55,7 +58,7 @@ describe("useFleet", () => {
   it("polls pending aircraft found on load and gives up after the timeout ('still processing'), until rechecked", async () => {
     vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([pendingNew]);
     const getAircraft = vi.spyOn(fleetApi, "getAircraft").mockResolvedValue(pendingNew);
-    const { result } = renderHook(() => useFleet(poll));
+    const { result } = renderHookWithClient(() => useFleet(poll));
     await tick();
 
     await tick(5000);
@@ -78,7 +81,7 @@ describe("useFleet", () => {
       .spyOn(fleetApi, "getAircraft")
       .mockResolvedValueOnce({ ...old, pendingCheck: "A" })
       .mockResolvedValue({ ...old, wearPercent: 0 });
-    const { result } = renderHook(() => useFleet(poll));
+    const { result } = renderHookWithClient(() => useFleet(poll));
     await tick();
 
     let outcome: Awaited<ReturnType<typeof result.current.check>> | undefined;
@@ -99,7 +102,7 @@ describe("useFleet", () => {
     vi.spyOn(fleetApi, "assignAircraft").mockResolvedValue(assigned);
     vi.spyOn(fleetApi, "unassignAircraft").mockResolvedValue(undefined);
     vi.spyOn(fleetApi, "reconfigureCabin").mockResolvedValue({ ...old, economy: 100, business: 20, first: 10 });
-    const { result } = renderHook(() => useFleet(poll));
+    const { result } = renderHookWithClient(() => useFleet(poll));
     await tick();
 
     await act(async () => expect(await result.current.assign("a-old", { routeId: "r-1", weeklyRotations: 5 })).toBeNull());
@@ -116,7 +119,7 @@ describe("useFleet", () => {
     vi.spyOn(fleetApi, "assignAircraft").mockRejectedValue(new ApiError(409, "fleet.aircraft_worn_out", "worn"));
     vi.spyOn(fleetApi, "getAircraft").mockResolvedValue({ ...old, wearPercent: 85 });
     vi.spyOn(fleetApi, "unassignAircraft").mockRejectedValue(new ApiError(404, "fleet.aircraft_not_found", "gone"));
-    const { result } = renderHook(() => useFleet(poll));
+    const { result } = renderHookWithClient(() => useFleet(poll));
     await tick();
 
     let error: ApiError | null = null;
@@ -135,8 +138,53 @@ describe("useFleet", () => {
 
   it("reports a failed load in plain words", async () => {
     vi.spyOn(fleetApi, "listAircraft").mockRejectedValue(new ApiError(0, "network.unreachable", "x"));
-    const { result } = renderHook(() => useFleet(poll));
+    const { result } = renderHookWithClient(() => useFleet(poll));
     await tick();
     expect(result.current.list).toEqual({ status: "error", message: "The server could not be reached. Check your connection and try again." });
+  });
+
+  it("after an assignment, writes the server's copy, marks the list stale and invalidates Home", async () => {
+    const list = vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([old]);
+    vi.spyOn(fleetApi, "assignAircraft").mockResolvedValue({ ...old, assignment: { routeId: "r-1", weeklyRotations: 3 } });
+    const { result, client } = renderHookWithClient(() => useFleet(poll));
+    client.setQueryData(homeKeys.dashboard(), { cached: true });
+    await tick();
+
+    await act(async () => {
+      await result.current.assign("a-old", { routeId: "r-1", weeklyRotations: 3 });
+    });
+    expect(client.getQueryData(fleetKeys.aircraft.list())).toEqual([{ ...old, assignment: { routeId: "r-1", weeklyRotations: 3 } }]);
+    expect(client.getQueryState(fleetKeys.aircraft.list())?.isInvalidated).toBe(true);
+    expect(client.getQueryState(homeKeys.dashboard())?.isInvalidated).toBe(true);
+    expect(list).toHaveBeenCalledOnce();
+  });
+
+  it("marks an aircraft busy while a command is in flight", async () => {
+    vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([old]);
+    let finish: () => void = () => {};
+    vi.spyOn(fleetApi, "unassignAircraft").mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    const { result } = renderHookWithClient(() => useFleet(poll));
+    await tick();
+
+    let done: Promise<unknown> = Promise.resolve();
+    act(() => {
+      done = result.current.unassign("a-old");
+    });
+    await tick();
+    expect(result.current.busy.has("a-old")).toBe(true);
+    await act(async () => {
+      finish();
+      await done;
+    });
+    expect(result.current.busy.size).toBe(0);
+  });
+});
+
+describe("isWaitingForPayment (the polling rule)", () => {
+  it("waits for an unpaid order or check", () => {
+    expect(isWaitingForPayment({ ...aircraftFixture, status: "PENDING_PAYMENT" })).toBe(true);
+    expect(isWaitingForPayment({ ...aircraftFixture, pendingCheck: "A" })).toBe(true);
+    expect(isWaitingForPayment(aircraftFixture)).toBe(false);
+    expect(isWaitingForPayment({ ...aircraftFixture, status: "CANCELLED" })).toBe(false);
   });
 });

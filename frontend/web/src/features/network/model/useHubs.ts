@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "../../../shared/api/ApiError";
+import { useCallback, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, toApiError } from "../../../shared/api/ApiError";
+import { DEFAULT_POLL, PollTuning, usePollUntilSettled } from "../../../shared/query/usePollUntilSettled";
+import { homeKeys } from "../../home/model/queryKeys";
 import { buyHub, Hub, HubAccepted, listHubs } from "../api/networkApi";
 import { MarketAirport } from "../api/worldApi";
 import { errorMessage } from "./messages";
-import { DEFAULT_POLL, PollOptions } from "./pollRoute";
-import { pollUntil } from "./pollUntil";
+import { networkKeys } from "./queryKeys";
 import { Loadable } from "./useAirportBrowser";
 
 export type BuyHubResult = { ok: true; accepted: HubAccepted } | { ok: false; error: ApiError };
@@ -20,132 +22,109 @@ export interface UseHubs {
   reload: () => void;
 }
 
-type PollTuning = Pick<PollOptions, "intervalMs" | "timeoutMs">;
-
-const oldestFirst = (hubs: Hub[]) => [...hubs].sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
+const oldestFirst = (hubs: readonly Hub[]) => [...hubs].sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
+const isPending = (hub: Hub) => hub.status === "PENDING_PAYMENT";
 
 /** Only ACTIVE hubs can start routes. */
 export function activeHubs(list: Loadable<Hub[]>): Hub[] {
   return list.status === "ready" ? list.data.filter((h) => h.status === "ACTIVE") : [];
 }
 
+/** One pending hub as the list shows it; null while the list does not show it yet. */
+export function readHub(hubId: string): Promise<Hub | null> {
+  return listHubs().then((all) => all.find((h) => h.hubId === hubId) ?? null);
+}
+
 /**
- * The player's hubs: list, buy (202, then the list is polled for that hub until the wallet has
- * answered: there is no GET /hubs/{id}), and pending hubs found on load are polled the same way.
+ * The player's hubs: the list (`useQuery`), buying one (`useMutation`, 202), and every
+ * PENDING_PAYMENT hub polled until the wallet has answered (`usePollUntilSettled`; there is no
+ * GET /hubs/{id}, so a read is the list, filtered), also ones found on load.
  */
 export function useHubs(poll: PollTuning = DEFAULT_POLL): UseHubs {
-  const [list, setList] = useState<Loadable<Hub[]>>({ status: "loading" });
-  const [slow, setSlow] = useState<ReadonlySet<string>>(new Set());
+  const queryClient = useQueryClient();
   const [opened, setOpened] = useState<string[]>([]);
-  const [generation, setGeneration] = useState(0);
-  const watchers = useRef(new Map<string, AbortController>());
-  const mounted = useRef(true);
-  const { intervalMs, timeoutMs } = poll;
+  const listQuery = useQuery({ queryKey: networkKeys.hubs.list(), queryFn: listHubs });
+  const hubs = useMemo(() => (listQuery.data ? oldestFirst(listQuery.data) : null), [listQuery.data]);
 
-  const upsert = useCallback((hub: Hub) => {
-    setList((current) => {
-      const hubs = current.status === "ready" ? current.data : [];
-      return { status: "ready", data: oldestFirst([...hubs.filter((h) => h.hubId !== hub.hubId), hub]) };
-    });
-  }, []);
+  const upsert = useCallback(
+    (hub: Hub) => queryClient.setQueryData<Hub[]>(networkKeys.hubs.list(), (list) => [...(list ?? []).filter((h) => h.hubId !== hub.hubId), hub]),
+    [queryClient]
+  );
+  const markOpened = useCallback((hubId: string) => setOpened((o) => (o.includes(hubId) ? o : [...o, hubId])), []);
 
-  useEffect(() => {
-    mounted.current = true;
-    const active = watchers.current;
-    return () => {
-      mounted.current = false;
-      active.forEach((c) => c.abort());
-      active.clear();
-    };
-  }, []);
+  const polling = usePollUntilSettled<Hub>({
+    ids: (hubs ?? []).filter(isPending).map((h) => h.hubId),
+    queryKey: networkKeys.hubs.detail,
+    read: readHub,
+    isSettled: (hub) => !isPending(hub),
+    seed: (id) => hubs?.find((h) => h.hubId === id) ?? null,
+    onRead: (hub) => {
+      upsert(hub);
+      if (hub.status === "ACTIVE") {
+        markOpened(hub.hubId);
+        void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      }
+    },
+    poll
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    setList({ status: "loading" });
-    listHubs()
-      .then((hubs) => !cancelled && setList({ status: "ready", data: oldestFirst(hubs) }))
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        setList({ status: "error", message: e instanceof ApiError ? errorMessage(e) : "Could not load your hubs." });
+  const mutation = useMutation({
+    mutationFn: (airport: MarketAirport) => buyHub(airport.iata),
+    onSuccess: (accepted, airport) => {
+      const now = new Date().toISOString();
+      upsert({
+        hubId: accepted.hubId,
+        iata: airport.iata,
+        name: airport.name,
+        city: airport.city,
+        countryCode: airport.countryCode,
+        status: accepted.status,
+        price: accepted.price,
+        free: accepted.price === 0,
+        runwayCategory: airport.runwayCategory,
+        annualPassengers: airport.annualPassengers,
+        taxPerFlight: airport.taxPerFlight,
+        routeCount: 0,
+        totalRouteKm: 0,
+        cancelReason: null,
+        requestedAt: now,
+        activeAt: accepted.status === "ACTIVE" ? now : null
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [generation]);
-
-  const hubs = list.status === "ready" ? list.data : null;
-  useEffect(() => {
-    if (!hubs) return;
-    for (const hub of hubs) {
-      if (hub.status !== "PENDING_PAYMENT" || watchers.current.has(hub.hubId) || slow.has(hub.hubId)) continue;
-      const id = hub.hubId;
-      const controller = new AbortController();
-      watchers.current.set(id, controller);
-      const read = () => listHubs().then((all) => all.find((h) => h.hubId === id) ?? null);
-      pollUntil(read, (h) => h.status !== "PENDING_PAYMENT", { intervalMs, timeoutMs, signal: controller.signal, onUpdate: upsert }).then((outcome) => {
-        if (watchers.current.get(id) === controller) watchers.current.delete(id);
-        if (outcome.kind === "aborted" || !mounted.current) return;
-        if (outcome.kind === "timeout") setSlow((s) => new Set(s).add(id));
-        else if (outcome.value.status === "ACTIVE") setOpened((o) => (o.includes(id) ? o : [...o, id]));
-      });
+      void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      if (accepted.status === "ACTIVE") {
+        markOpened(accepted.hubId);
+        // Settled at once (the free first hub), so not polled: the server's copy replaces the guess.
+        void queryClient.invalidateQueries({ queryKey: networkKeys.hubs.list() });
+      } else {
+        // Polled from here; the next mount re-reads the list.
+        void queryClient.invalidateQueries({ queryKey: networkKeys.hubs.list(), refetchType: "none" });
+      }
     }
-  }, [hubs, slow, intervalMs, timeoutMs, upsert]);
+  });
+  const { mutateAsync } = mutation;
 
   const buy = useCallback(
     async (airport: MarketAirport): Promise<BuyHubResult> => {
       try {
-        const accepted = await buyHub(airport.iata);
-        if (mounted.current) {
-          const now = new Date().toISOString();
-          upsert({
-            hubId: accepted.hubId,
-            iata: airport.iata,
-            name: airport.name,
-            city: airport.city,
-            countryCode: airport.countryCode,
-            status: accepted.status,
-            price: accepted.price,
-            free: accepted.price === 0,
-            runwayCategory: airport.runwayCategory,
-            annualPassengers: airport.annualPassengers,
-            taxPerFlight: airport.taxPerFlight,
-            routeCount: 0,
-            totalRouteKm: 0,
-            cancelReason: null,
-            requestedAt: now,
-            activeAt: accepted.status === "ACTIVE" ? now : null
-          });
-          if (accepted.status === "ACTIVE") {
-            setOpened((o) => [...o, accepted.hubId]);
-            // Not polled (already settled): read the server's copy once for the fields we guessed.
-            listHubs()
-              .then((all) => {
-                const fresh = all.find((h) => h.hubId === accepted.hubId);
-                if (fresh && mounted.current) upsert(fresh);
-              })
-              .catch(() => {});
-          }
-        }
-        return { ok: true, accepted };
+        return { ok: true, accepted: await mutateAsync(airport) };
       } catch (e) {
-        return { ok: false, error: e instanceof ApiError ? e : new ApiError(0, "client.unexpected", "Could not buy the hub.") };
+        return { ok: false, error: toApiError(e, "Could not buy the hub.") };
       }
     },
-    [upsert]
+    [mutateAsync]
   );
 
-  const recheck = useCallback((hubId: string) => {
-    setSlow((s) => {
-      const next = new Set(s);
-      next.delete(hubId);
-      return next;
-    });
-  }, []);
-
+  const { recheckAll } = polling;
+  const { refetch } = listQuery;
   const reload = useCallback(() => {
-    setSlow(new Set());
-    setGeneration((g) => g + 1);
-  }, []);
+    recheckAll();
+    void refetch();
+  }, [recheckAll, refetch]);
 
-  return { list, slow, opened, buy, recheck, reload };
+  let list: Loadable<Hub[]>;
+  if (hubs) list = { status: "ready", data: hubs };
+  else if (listQuery.isPending || listQuery.isFetching) list = { status: "loading" };
+  else list = { status: "error", message: listQuery.error instanceof ApiError ? errorMessage(listQuery.error) : "Could not load your hubs." };
+
+  return { list, slow: polling.slow, opened, buy, recheck: polling.recheck, reload };
 }

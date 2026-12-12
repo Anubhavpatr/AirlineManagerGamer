@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import * as worldApi from "../api/worldApi";
 import { Airport } from "../api/worldApi";
 import { cancelReasonText, errorMessage } from "./messages";
 import { ApiError } from "../../../shared/api/ApiError";
 import { useAirportSearch } from "./useAirportSearch";
+import { renderHookWithClient } from "../../../shared/testing/render";
 
 const dxb: Airport = { iata: "DXB", name: "Dubai International", city: "Dubai", countryCode: "AE", latitude: 25.25, longitude: 55.36, runwayMeters: 4447 };
 
@@ -17,7 +18,7 @@ afterEach(() => {
 describe("useAirportSearch", () => {
   it("waits for a pause in typing, then searches once with the trimmed query", async () => {
     const search = vi.spyOn(worldApi, "searchAirports").mockResolvedValue([dxb]);
-    const { result } = renderHook(() => useAirportSearch(250));
+    const { result } = renderHookWithClient(() => useAirportSearch(250));
 
     act(() => result.current.setQuery("D"));
     expect(result.current.status).toBe("idle");
@@ -36,7 +37,7 @@ describe("useAirportSearch", () => {
     vi.spyOn(worldApi, "searchAirports")
       .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
       .mockResolvedValue([]);
-    const { result } = renderHook(() => useAirportSearch(250));
+    const { result } = renderHookWithClient(() => useAirportSearch(250));
 
     act(() => result.current.setQuery("Dub"));
     await act(() => vi.advanceTimersByTimeAsync(250));
@@ -49,7 +50,7 @@ describe("useAirportSearch", () => {
 
   it("reports a failed search", async () => {
     vi.spyOn(worldApi, "searchAirports").mockRejectedValue(new ApiError(400, "world.invalid_airport_search", "Too long"));
-    const { result } = renderHook(() => useAirportSearch(0));
+    const { result } = renderHookWithClient(() => useAirportSearch(0));
     act(() => result.current.setQuery("Dub"));
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(result.current).toMatchObject({ status: "error", message: "Too long", airports: [] });

@@ -5,7 +5,7 @@ import { paths } from "../../../shared/routing/paths";
 import { RouteView } from "../../network/api/networkApi";
 import { Aircraft, AircraftModel, CheckType } from "../api/fleetApi";
 import { errorMessage } from "../model/messages";
-import { PollOptions } from "../model/pollAircraft";
+import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { useActiveRoutes } from "../model/useActiveRoutes";
 import { useCatalogue } from "../model/useCatalogue";
 import { useFleet } from "../model/useFleet";
@@ -18,7 +18,7 @@ import { FleetList } from "./FleetList";
 
 interface Props {
   /** Polling tuning; tests shorten it. */
-  pollOptions?: Pick<PollOptions, "intervalMs" | "timeoutMs">;
+  pollOptions?: PollTuning;
 }
 
 type OpenDialog = { kind: "buy"; model: AircraftModel } | { kind: "assign"; aircraftId: string } | { kind: "cabin"; aircraftId: string } | null;

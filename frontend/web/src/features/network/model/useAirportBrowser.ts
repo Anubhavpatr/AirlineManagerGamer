@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
+import { useQuery, UseQueryResult } from "@tanstack/react-query";
 import { ApiError } from "../../../shared/api/ApiError";
+import { STALE_TIME } from "../../../shared/query/queryClient";
 import { Continent, Country, listContinents, listCountries, listCountryAirports, MarketAirport } from "../api/worldApi";
 import { errorMessage } from "./messages";
+import { worldKeys } from "./queryKeys";
 
 export type Loadable<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; message: string };
 
@@ -26,78 +29,37 @@ export interface AirportBrowserModel {
   retry: () => void;
 }
 
-const LOADING = { status: "loading" } as const;
-
-function failure(e: unknown, fallback: string): { status: "error"; message: string } {
-  return { status: "error", message: e instanceof ApiError ? errorMessage(e) : fallback };
+function toLoadable<T>(query: UseQueryResult<T>, fallback: string): Loadable<T> {
+  if (query.data !== undefined) return { status: "ready", data: query.data };
+  if (query.isError && !query.isFetching) {
+    return { status: "error", message: query.error instanceof ApiError ? errorMessage(query.error) : fallback };
+  }
+  return { status: "loading" };
 }
 
 /**
  * World market data for the airport browser: continents on mount, a continent's countries and a
- * country's airports when opened. Answers are cached for the life of the page (reference data),
- * and an answer for a step the player has already left is dropped.
+ * country's airports when opened, one `useQuery` each. It is reference data (`staleTime`
+ * Infinity), so every answer is cached for the life of the app and shared by every browser.
  */
 export function useAirportBrowser(): AirportBrowserModel {
   const [step, setStep] = useState<BrowserStep>({ level: "continents" });
-  const [continents, setContinents] = useState<Loadable<Continent[]>>(LOADING);
-  const [countries, setCountries] = useState<Loadable<Country[]>>(LOADING);
-  const [airports, setAirports] = useState<Loadable<MarketAirport[]>>(LOADING);
-  const [generation, setGeneration] = useState(0);
-  const countryCache = useRef(new Map<string, Country[]>());
-  const airportCache = useRef(new Map<string, MarketAirport[]>());
-
-  useEffect(() => {
-    let cancelled = false;
-    setContinents((c) => (c.status === "ready" ? c : LOADING));
-    listContinents()
-      .then((data) => !cancelled && setContinents({ status: "ready", data }))
-      .catch((e: unknown) => !cancelled && setContinents(failure(e, "Could not load the continents.")));
-    return () => {
-      cancelled = true;
-    };
-  }, [generation]);
-
   const continentCode = step.level === "continents" ? null : step.continent.code;
-  useEffect(() => {
-    if (!continentCode) return;
-    const cached = countryCache.current.get(continentCode);
-    if (cached) {
-      setCountries({ status: "ready", data: cached });
-      return;
-    }
-    let cancelled = false;
-    setCountries(LOADING);
-    listCountries(continentCode)
-      .then((data) => {
-        countryCache.current.set(continentCode, data);
-        if (!cancelled) setCountries({ status: "ready", data });
-      })
-      .catch((e: unknown) => !cancelled && setCountries(failure(e, "Could not load the countries.")));
-    return () => {
-      cancelled = true;
-    };
-  }, [continentCode, generation]);
-
   const countryCode = step.level === "airports" ? step.country.code : null;
-  useEffect(() => {
-    if (!countryCode) return;
-    const cached = airportCache.current.get(countryCode);
-    if (cached) {
-      setAirports({ status: "ready", data: cached });
-      return;
-    }
-    let cancelled = false;
-    setAirports(LOADING);
-    listCountryAirports(countryCode)
-      .then((data) => {
-        airportCache.current.set(countryCode, data);
-        if (!cancelled) setAirports({ status: "ready", data });
-      })
-      .catch((e: unknown) => !cancelled && setAirports(failure(e, "Could not load the airports.")));
-    return () => {
-      cancelled = true;
-    };
-  }, [countryCode, generation]);
+
+  const continents = useQuery({ queryKey: worldKeys.continents(), queryFn: listContinents, staleTime: STALE_TIME.reference });
+  const countries = useQuery({
+    queryKey: worldKeys.countries(continentCode ?? ""),
+    queryFn: () => listCountries(continentCode!),
+    enabled: continentCode !== null,
+    staleTime: STALE_TIME.reference
+  });
+  const airports = useQuery({
+    queryKey: worldKeys.airports(countryCode ?? ""),
+    queryFn: () => listCountryAirports(countryCode!),
+    enabled: countryCode !== null,
+    staleTime: STALE_TIME.reference
+  });
 
   const openContinent = useCallback((continent: Continent) => setStep({ level: "countries", continent }), []);
   const openCountry = useCallback(
@@ -109,7 +71,18 @@ export function useAirportBrowser(): AirportBrowserModel {
       setStep((s) => (level === "continents" || s.level === "continents" ? { level: "continents" } : { level: "countries", continent: s.continent })),
     []
   );
-  const retry = useCallback(() => setGeneration((g) => g + 1), []);
 
-  return { step, continents, countries, airports, openContinent, openCountry, back, retry };
+  const failed = [continents, countries, airports].filter((q) => q.isError);
+  const retry = () => failed.forEach((q) => void q.refetch());
+
+  return {
+    step,
+    continents: toLoadable(continents, "Could not load the continents."),
+    countries: toLoadable(countries, "Could not load the countries."),
+    airports: toLoadable(airports, "Could not load the airports."),
+    openContinent,
+    openCountry,
+    back,
+    retry
+  };
 }

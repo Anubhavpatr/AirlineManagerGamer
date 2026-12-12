@@ -254,7 +254,8 @@ logged-in player. Same response shape for everyone; values differ.
   `home_route_closed(route_id PK, player_id, event_at)` ([ADR 0009](docs/adr/0009-home-routes-projection.md)).
   Fleet counters live in `home_fleet(player_id PK, aircraft_count, unassigned_count, event_at)`,
   one row per player from its first fleet event, changed once per `eventId` and clamped to
-  `0 <= unassigned_count <= aircraft_count` ([ADR 0012](docs/adr/0012-runway-category-and-home-fleet.md)).
+  `0 <= unassigned_count <= aircraft_count` ([ADR 0012](docs/adr/0012-runway-category-and-home-fleet.md));
+  round 6 adds `on_order` (paid aircraft still in delivery, never below 0; ADR 0020).
   Hubs live in `home_hub(hub_id PK, player_id, iata, latitude, longitude, event_at)` (index on
   `player_id, event_at`), one row per opened hub ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)).
   Columns for airline and badges arrive in later migrations, with the contexts that feed them.
@@ -285,7 +286,7 @@ logged-in player. Same response shape for everyone; values differ.
   "wallet":   { "cash": 51003523, "credits": 1, "prestige": 2800, "researchPoints": 26200000 },
   "gameTime": { "now": "2066-09-12T05:26:00Z", "speed": 60 },
   "routes":   [ { "id": "…", "from": "DXB", "to": "LHR", "fromLat": 0, "fromLon": 0, "toLat": 0, "toLon": 0 } ],
-  "fleet":    { "aircraft": 3, "unassigned": 1 },
+  "fleet":    { "aircraft": 3, "unassigned": 1, "onOrder": 0 },
   "hubs":     [ { "hubId": "…", "iata": "DXB", "latitude": 25.2528, "longitude": 55.3644 } ],
   "badges":   { "tasks": 1, "research": 1, "lottery": 1, "stock": 1 }
 }
@@ -295,7 +296,9 @@ The shape never changes between players or phases. Until their source context ex
 `airline` and `gameTime` are `null`, `routes` is `[]`, every badge is `0`. `player` and `wallet`
 are `null` until their first event is projected. `fleet` was added to v1 as an additive field
 ([ADR 0012](docs/adr/0012-runway-category-and-home-fleet.md)): `null` until the player's first
-fleet event, then the aircraft count and how many of them are on no route. `hubs` was added to v1 as
+fleet event, then the aircraft count and how many of them are on no route. `fleet.onOrder` was added
+in round 6 as an additive field (ADR 0020): aircraft paid for and still in delivery; the frontend
+treats a missing field as 0 and shows it only when above 0 ([ADR 0022](docs/adr/0022-frontend-delivery-sale-calendar.md)). `hubs` was added to v1 as
 an additive field ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)): `[]` until the
 player's first `network.HubOpened`, then the opened hubs in the order they were opened; the frontend
 reads `[]` as "choose your first hub". `airline` stays `null`.
@@ -326,7 +329,7 @@ src/
 └── features/
     ├── auth/                 # login/register (api/authApi.ts schema, model/useAuthentication.ts mutation)
     ├── home/
-    │   ├── api/homeApi.ts         # GET /api/home/me, zod schema of the v1 contract (+ additive `fleet`, `hubs`)
+    │   ├── api/homeApi.ts         # GET /api/home/me, zod schema of the v1 contract (+ additive `fleet` with `onOrder`, `hubs`)
     │   ├── model/queryKeys.ts     # homeKeys (others invalidate homeKeys.all after a write Home shows)
     │   ├── model/useHomeDashboard.ts   # useQuery; re-reads while home.not_ready / partial / not yet fresh, then stops
     │   ├── model/recentProfile.ts # optimistic overlay of a just-saved profile
@@ -338,7 +341,7 @@ src/
     │   ├── ui/RouteGlobe.tsx      # arcs, airport dots, IATA labels; faces the network
     │   ├── ui/globeGeometry.ts    # pure orthographic projection, great-circle arcs
     │   ├── ui/FirstHubCallToAction.tsx # "Choose your first hub (free)" when `hubs` is [] (missing = unknown)
-    │   └── ui/ActionDock.tsx      # Network, Hubs and Fleet (live, fleet count caption); hangar, HQ, ... disabled
+    │   └── ui/ActionDock.tsx      # Network, Hubs and Fleet (live, caption "3 · 1 idle · 2 on order"); hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
     │   ├── model/queryKeys.ts     # profileKeys
@@ -368,11 +371,16 @@ src/
     │   ├── ui/NewRouteForm.tsx, AirportPicker.tsx   # retired free-text form (ADR 0016), no longer mounted
     │   ├── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
     │   └── testing/fixtures.ts    # test data for the network tests only
-    └── fleet/                     # ADR 0013
-        ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks)
+    └── fleet/                     # ADR 0013, round 6 ADR 0022
+        ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks, sale-quote, sale, schedule)
         ├── model/cabinRules.ts    # client copy of the 1:2:3 cabin rule, slider clamping
-        ├── model/queryKeys.ts     # fleetKeys, fleetMutations
-        ├── model/useFleet.ts      # list, buy (202 + polling until paid), assign, unassign, cabin, checks
+        ├── model/queryKeys.ts     # fleetKeys (list, detail, delivery, schedule, sale-quote), fleetMutations
+        ├── model/useFleet.ts      # list (no SOLD), buy (202 + polling until paid), delivery polling once due, assign, unassign, cabin, checks, sell, schedule
+        ├── model/schedule.ts      # pure weekly calendar rules: 15-min snapping, overlap modulo the week, fill, utilisation, day segments
+        ├── model/delivery.ts      # pure countdown text, "due", next due instant
+        ├── model/useClock.ts      # useNow (ticking clock for a countdown), useWakeAt (one re-render at an instant); no reads
+        ├── model/useSaleQuote.ts  # GET sale-quote while the sell dialog is open, re-quote
+        ├── model/useAircraftSchedule.ts # GET aircraft for the calendar (departures, roundTripMinutes)
         ├── model/useCatalogue.ts  # models, optionally for one route (fits, maxWeeklyRotations)
         ├── model/useActiveRoutes.ts    # ACTIVE routes: the network route list (networkKeys) with select
         ├── model/messages.ts      # every fleet.* code, cancel reasons, wear, age, haul in plain words
@@ -380,8 +388,11 @@ src/
         ├── ui/Catalogue.tsx       # route picker, fit filter, model cards
         ├── ui/BuyForm.tsx, CabinForm.tsx, CabinSliders.tsx   # seats per class, space left
         ├── ui/AssignForm.tsx      # route picker + weekly rotations stepper (capped)
-        ├── ui/FleetList.tsx, WearBar.tsx   # status, wear (bar + text), age band, actions
-        ├── ui/Dialog.tsx          # modal: focus in/out, Tab trap, Esc
+        ├── ui/FleetList.tsx, WearBar.tsx   # status, wear (bar + text), age band, utilisation, actions (disabled with a reason while IN_DELIVERY)
+        ├── ui/DeliveryCountdown.tsx, UtilisationMeter.tsx   # "Arrives in 9:58"; share of the week with the 90 % marker
+        ├── ui/SellForm.tsx        # quote (value, parts value, age band, wear), sells for exactly the value shown
+        ├── ui/ScheduleEditor.tsx  # 7 × 24 calendar: hour buttons (one tab stop, arrow keys), round-trip blocks, fill, save
+        ├── ui/Dialog.tsx          # modal: focus in/out, Tab trap, Esc; `wide` for the calendar
         └── testing/fixtures.ts    # test data for the fleet tests only
 ```
 
@@ -422,8 +433,12 @@ All server state lives in one TanStack React Query cache (`QueryClientProvider` 
   aircraft whose order or check is unpaid) is polled with `usePollUntilSettled`: one query per
   id, `refetchInterval` every 1.5 s, first read one interval after the 202, stopping as soon as a
   read made since polling started is settled (the stop condition) or after 30 s ("still
-  processing", with a "Check again" that restarts the clock). Each read is written into the
-  list's cache. Leaving the page stops it. The Home dashboard uses the same idea with its own stop
+  processing", with a "Check again" that restarts the clock; a one-shot timer re-renders at the
+  deadline so the give-up always shows). Each read is written into the list's cache. Leaving the
+  page stops it. An aircraft in delivery is not read during its countdown (a local clock ticks
+  the text); once `deliveryDueAt` has passed it is polled with its own tuning (every 3 s, give up
+  after 2 min, "Still arriving") until it is no longer `IN_DELIVERY`, then Home is invalidated
+  (ADR 0022). The Home dashboard uses the same idea with its own stop
   condition (complete, and showing the expected route changes).
 - **Tests** render through `shared/testing/render.tsx` (`renderWithClient`,
   `renderHookWithClient`): a fresh QueryClient per test, retries off. Every response schema has a

@@ -315,7 +315,7 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 ```
 src/
 ├── main.tsx             # the one QueryClient + QueryClientProvider, BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, * → /), clears the query cache on log in / out, global styles
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, * → /), clears the query cache on log in / out, global styles
 ├── shared/
 │   ├── api/httpClient.ts     # httpGet/httpPost/httpPut(path, …, zodSchema), httpDelete: attaches JWT, ProblemDetail → ApiError, body parsed by the schema
 │   ├── api/ApiError.ts       # ApiError (status + stable code), ApiContractError (2xx body fails its schema)
@@ -329,11 +329,12 @@ src/
 └── features/
     ├── auth/                 # login/register (api/authApi.ts schema, model/useAuthentication.ts mutation)
     ├── home/
-    │   ├── api/homeApi.ts         # GET /api/home/me, zod schema of the v1 contract (+ additive `fleet` with `onOrder`, `hubs`)
+    │   ├── api/homeApi.ts         # GET /api/home/me, zod schema of the v1 contract (+ additive `fleet` with `onOrder`, `hubs`, `operations`)
     │   ├── model/queryKeys.ts     # homeKeys (others invalidate homeKeys.all after a write Home shows)
     │   ├── model/useHomeDashboard.ts   # useQuery; re-reads while home.not_ready / partial / not yet fresh, then stops
     │   ├── model/recentProfile.ts # optimistic overlay of a just-saved profile
     │   ├── model/routeExpectation.ts   # route changes Home waits for after Network (ADR 0010)
+    │   ├── model/dailyProfit.ts   # the profit chip from `operations` (hidden when null; gain, loss, unpaid), ADR 0024
     │   ├── ui/HomePage.tsx        # layout only: same for every account
     │   ├── ui/PlayerBadge.tsx     # links to /profile
     │   ├── ui/CurrencyBar.tsx
@@ -341,7 +342,8 @@ src/
     │   ├── ui/RouteGlobe.tsx      # arcs, airport dots, IATA labels; faces the network
     │   ├── ui/globeGeometry.ts    # pure orthographic projection, great-circle arcs
     │   ├── ui/FirstHubCallToAction.tsx # "Choose your first hub (free)" when `hubs` is [] (missing = unknown)
-    │   └── ui/ActionDock.tsx      # Network, Hubs and Fleet (live, caption "3 · 1 idle · 2 on order"); hangar, HQ, ... disabled
+    │   ├── ui/DailyProfitChip.tsx # last game day's profit, green / red, "Unpaid" warning; links to /operations
+    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order") and Operations; hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
     │   ├── model/queryKeys.ts     # profileKeys
@@ -371,29 +373,42 @@ src/
     │   ├── ui/NewRouteForm.tsx, AirportPicker.tsx   # retired free-text form (ADR 0016), no longer mounted
     │   ├── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
     │   └── testing/fixtures.ts    # test data for the network tests only
-    └── fleet/                     # ADR 0013, round 6 ADR 0022
-        ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks, sale-quote, sale, schedule)
-        ├── model/cabinRules.ts    # client copy of the 1:2:3 cabin rule, slider clamping
-        ├── model/queryKeys.ts     # fleetKeys (list, detail, delivery, schedule, sale-quote), fleetMutations
-        ├── model/useFleet.ts      # list (no SOLD), buy (202 + polling until paid), delivery polling once due, assign, unassign, cabin, checks, sell, schedule
-        ├── model/schedule.ts      # pure weekly calendar rules: 15-min snapping, overlap modulo the week, fill, utilisation, day segments
-        ├── model/delivery.ts      # pure countdown text, "due", next due instant
-        ├── model/useClock.ts      # useNow (ticking clock for a countdown), useWakeAt (one re-render at an instant); no reads
-        ├── model/useSaleQuote.ts  # GET sale-quote while the sell dialog is open, re-quote
-        ├── model/useAircraftSchedule.ts # GET aircraft for the calendar (departures, roundTripMinutes)
-        ├── model/useCatalogue.ts  # models, optionally for one route (fits, maxWeeklyRotations)
-        ├── model/useActiveRoutes.ts    # ACTIVE routes: the network route list (networkKeys) with select
-        ├── model/messages.ts      # every fleet.* code, cancel reasons, wear, age, haul in plain words
-        ├── ui/FleetPage.tsx       # owns the hooks; fleet list, catalogue, dialogs
-        ├── ui/Catalogue.tsx       # route picker, fit filter, model cards
-        ├── ui/BuyForm.tsx, CabinForm.tsx, CabinSliders.tsx   # seats per class, space left
-        ├── ui/AssignForm.tsx      # route picker + weekly rotations stepper (capped)
-        ├── ui/FleetList.tsx, WearBar.tsx   # status, wear (bar + text), age band, utilisation, actions (disabled with a reason while IN_DELIVERY)
-        ├── ui/DeliveryCountdown.tsx, UtilisationMeter.tsx   # "Arrives in 9:58"; share of the week with the 90 % marker
-        ├── ui/SellForm.tsx        # quote (value, parts value, age band, wear), sells for exactly the value shown
-        ├── ui/ScheduleEditor.tsx  # 7 × 24 calendar: hour buttons (one tab stop, arrow keys), round-trip blocks, fill, save
-        ├── ui/Dialog.tsx          # modal: focus in/out, Tab trap, Esc; `wide` for the calendar
-        └── testing/fixtures.ts    # test data for the fleet tests only
+    ├── fleet/                     # ADR 0013, round 6 ADR 0022
+    │   ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks, sale-quote, sale, schedule)
+    │   ├── model/cabinRules.ts    # client copy of the 1:2:3 cabin rule, slider clamping
+    │   ├── model/queryKeys.ts     # fleetKeys (list, detail, delivery, schedule, sale-quote), fleetMutations
+    │   ├── model/useFleet.ts      # list (no SOLD), buy (202 + polling until paid), delivery polling once due, assign, unassign, cabin, checks, sell, schedule
+    │   ├── model/schedule.ts      # pure weekly calendar rules: 15-min snapping, overlap modulo the week, fill, utilisation, day segments
+    │   ├── model/delivery.ts      # pure countdown text, "due", next due instant
+    │   ├── model/useClock.ts      # useNow (ticking clock for a countdown), useWakeAt (one re-render at an instant); no reads
+    │   ├── model/useSaleQuote.ts  # GET sale-quote while the sell dialog is open, re-quote
+    │   ├── model/useAircraftSchedule.ts # GET aircraft for the calendar (departures, roundTripMinutes)
+    │   ├── model/useCatalogue.ts  # models, optionally for one route (fits, maxWeeklyRotations)
+    │   ├── model/useActiveRoutes.ts    # ACTIVE routes: the network route list (networkKeys) with select
+    │   ├── model/messages.ts      # every fleet.* code, cancel reasons, wear, age, haul in plain words
+    │   ├── ui/FleetPage.tsx       # owns the hooks; fleet list, catalogue, dialogs
+    │   ├── ui/Catalogue.tsx       # route picker, fit filter, model cards
+    │   ├── ui/BuyForm.tsx, CabinForm.tsx, CabinSliders.tsx   # seats per class, space left
+    │   ├── ui/AssignForm.tsx      # route picker + weekly rotations stepper (capped)
+    │   ├── ui/FleetList.tsx, WearBar.tsx   # status, wear (bar + text), age band, utilisation, actions (disabled with a reason while IN_DELIVERY)
+    │   ├── ui/DeliveryCountdown.tsx, UtilisationMeter.tsx   # "Arrives in 9:58"; share of the week with the 90 % marker
+    │   ├── ui/SellForm.tsx        # quote (value, parts value, age band, wear), sells for exactly the value shown
+    │   ├── ui/ScheduleEditor.tsx  # 7 × 24 calendar: hour buttons (one tab stop, arrow keys), round-trip blocks, fill, save
+    │   ├── ui/Dialog.tsx          # modal: focus in/out, Tab trap, Esc; `wide` for the calendar
+    │   └── testing/fixtures.ts    # test data for the fleet tests only
+    └── operations/                # ADR 0024 (round 7)
+        ├── api/operationsApi.ts   # /api/operations/routes (+ /{id}, /{id}/fares, /{id}/simulations), /audits, /studies/{id}, /results?days=
+        ├── model/queryKeys.ts     # operationsKeys (routes, studies, results), operationsMutations
+        ├── model/offerLevel.ts    # pure: offer above demand / healthy (≤ 10 % unmet) / demand unmet, bar shares
+        ├── model/fares.ts         # pure: bounds ref/2 .. 2×ref, draft errors, cooldown in game time, game ↔ real time
+        ├── model/messages.ts, profit.ts   # every operations.* code, study and result statuses; signed amounts, tone
+        ├── model/useOperations.ts # markets, results (read models), set fares (writes answer, routes stale), Home's game clock
+        ├── model/useStudies.ts    # simulation / audit (202), polled per id until COMPLETED or CANCELLED; Home invalidated
+        ├── ui/OperationsPage.tsx  # owns the hooks; route cards, legend, results
+        ├── ui/RouteMarketCard.tsx, OfferDemandChart.tsx   # figures, per-class demand vs seats bars with the level in words
+        ├── ui/FaresForm.tsx, StudyPanel.tsx   # bounded inputs + Save (locked during cooldown); paid studies with confirm, result, age
+        ├── ui/ResultsTable.tsx    # 7 game days, status, expandable per-route lines
+        └── testing/fixtures.ts    # test data for the operations tests only
 ```
 
 Rules: widgets receive props, never fetch. Only `features/*/api` talks HTTP. Types for API

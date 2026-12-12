@@ -127,3 +127,37 @@ not available, so every new call is mocked in tests.
   `> 0` green "+N", `< 0` red "−N", `0` neutral; `unpaid: true` adds a warning ("Unpaid: not
   enough cash") and the chip turns red whatever the sign. The chip links to `/operations`.
 - **Why:** Section A point 4 and C.
+
+## 11. Home `unpaid`: flag or amount
+
+- **Question:** Section A point 4 names the field `unpaid` without a type; `DailyResultUnpaid`
+  carries an `amount`.
+- **Options:** (a) accept a boolean or a non-negative integer (`z.union`), "unpaid" meaning `true`
+  or `> 0`; (b) pick boolean only.
+- **Chosen:** (a). With an amount the chip's accessible name also says how much.
+- **Why:** Either choice by Agent 2 keeps the app working; a contract error would hide the whole
+  Home page. Listed as a contract question in DONE.
+
+## 12. Fare change: re-read or not
+
+- **Options:** (a) write the PUT's answer into the list and mark `operationsKeys.routes.all` stale
+  with `refetchType: "none"` (the ARCHITECTURE section 6 mutation rule); (b) refetch at once.
+- **Chosen:** (a). The PUT answers the full market view, so the card is current without a read.
+
+## 13. Fare inputs during the cooldown
+
+- **Chosen:** the inputs stay editable (a simulation of other fares is allowed during the cooldown);
+  only Save is disabled, linked by `aria-describedby` to "Next fare change possible at … (game
+  time)". The card re-enables Save with one timer at the real instant game time reaches
+  `faresChangeableAt` (`useWakeAt`, no reads).
+
+## 14. Dock entry
+
+- **Chosen:** an `IconLink` "Operations" (icon `$`) right after Fleet; the disabled placeholders
+  keep their order. Expected merge conflict with Agent 2 only if they touch `ActionDock.tsx`.
+
+## 15. Flaky fleet test under load
+
+- **Observed:** on the first full `npm test` run on a loaded machine, the round 6 test "says 'still
+  arriving' with Check again" timed out once. It passes alone and on the second full run (54 files,
+  471 tests). Not changed: it is not in this slice, and its tuning was already widened in round 6.

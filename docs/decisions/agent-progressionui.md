@@ -110,3 +110,19 @@ parsed so that the app also works against a backend that does not send it yet.
     `features/progression/model/strip.ts`; Home imports both (Home already imports operations' rules).
 16. **Characteristic names** live in `features/operations/model/characteristics.ts` (Operations
     owns the characteristics, brief section B); progression's points panel imports them.
+17. **Home tier as a string.** Home's `standing.tier` is parsed as a string, not the enum: an
+    unexpected value must not fail the whole Home read (every Home section would go). The badge
+    uses a known tier as is and derives an unknown or missing one from the stars. `/standing`
+    parses the tier strictly (its own endpoint, its own error state).
+18. **Existing operations tests** now mock `getCharacteristics` in their `beforeEach` (the page reads
+    it on mount); no assertion changed.
+
+## Verification notes
+
+- `npm ci ; npm test ; npm run build` in `frontend/web`: 74 test files, 755 tests, build OK. The
+  build prints Vite's "chunk larger than 500 kB" warning (540 kB, 160 kB gzipped; 511 kB in round
+  8): not new, not addressed (code splitting is a separate change).
+- Two existing real-timer polling tests (`FleetPage.round6` "still arriving", `NetworkPage` "still
+  processing") failed once each while other agents were building on the same machine; they passed
+  in isolation twice and in the following full run. Nothing in this round touches their code path.
+- Not run against a backend (no docker this round): every new call is mocked.

@@ -133,7 +133,7 @@ Every choice is the recommended one; none needed the user.
     `agent-banking.md` decision 7 (which expected `loan.refund` under `refunds`). Both reasons are
     new in round 8, so no stored movement changes category. Every other `<x>.refund` stays `refunds`.
 13. The two categories are declared just before `other`, so existing categories keep their index in
-    `byCategory` (the frontend and tests that index by position keep working).
+    `byCategory` (tests and clients that index by position keep working).
 
 ### Docs (gap 4)
 

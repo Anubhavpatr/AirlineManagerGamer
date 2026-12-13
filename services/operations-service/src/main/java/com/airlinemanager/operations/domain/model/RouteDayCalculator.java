@@ -20,6 +20,10 @@ import java.util.List;
  *   <li>costs = Σ aircraft (flight hours + departure fees) + handling of {@code 2 × Σ carried}
  *       passengers, rounded half down once ({@link CostModel#round}).</li>
  * </ul>
+ * Round 9 ({@link DayEffects}, brief B3 and B4): weekly base demand per class becomes
+ * {@code floor(base × (10,000 + bp) / 10,000)} before the fare curve; carried passengers bring
+ * {@code extrasPerPassenger} each per leg ({@code floor} of the route's total); the exact costs are multiplied
+ * by the spending level's {@code (10,000 + L) / 10,000} before the one rounding.
  */
 public final class RouteDayCalculator {
 
@@ -66,10 +70,16 @@ public final class RouteDayCalculator {
     }
 
     public RouteDay compute(MarketTerms terms, Fares fares, List<AircraftFlights> flights) {
+        return compute(terms, fares, flights, DayEffects.NEUTRAL);
+    }
+
+    public RouteDay compute(MarketTerms terms, Fares fares, List<AircraftFlights> flights, DayEffects effects) {
+        Preconditions.requireNonNull(effects, MarketTerms.INVALID, "effects are required");
         Preconditions.requireNonNull(terms, MarketTerms.INVALID, "terms are required");
         Preconditions.requireNonNull(fares, Fares.INVALID, "fares are required");
         Preconditions.requireNonNull(flights, FlownSegment.INVALID, "flights are required");
-        PerClass<Long> base = demand.baseWeeklyDemand(terms);
+        PerClass<Long> unboosted = demand.baseWeeklyDemand(terms);
+        PerClass<Long> base = PerClass.of(c -> effects.boostedWeeklyDemand(unboosted.get(c), c, terms.distanceKm()));
         Fares reference = demand.referenceFares(terms.distanceKm());
         PerClass<ClassDay> classes = PerClass.of(c -> {
             long offered = flights.stream().mapToLong(f -> f.offered(c)).sum();
@@ -83,6 +93,9 @@ public final class RouteDayCalculator {
             carriedEachWay += classes.get(c).carried();
         }
         long passengers = 2 * carriedEachWay;
+        BigDecimal extras = effects.extrasPerPassenger();
+        revenue += BigDecimal.valueOf(passengers).multiply(extras).setScale(0, RoundingMode.DOWN).longValueExact();
+        BigDecimal multiplier = effects.costMultiplier();
 
         BigDecimal total = costs.handling(BigDecimal.valueOf(passengers));
         List<AircraftShare> shares = new ArrayList<>();
@@ -103,9 +116,11 @@ public final class RouteDayCalculator {
                 shareCarried = shareCarried.add(carried);
                 shareRevenue = shareRevenue.add(carried.multiply(BigDecimal.valueOf(2 * fares.of(c))));
             }
-            BigDecimal shareCosts = flying.add(costs.handling(shareCarried.multiply(BigDecimal.valueOf(2))));
+            shareRevenue = shareRevenue.add(shareCarried.multiply(BigDecimal.valueOf(2)).multiply(extras));
+            BigDecimal shareCosts = flying.add(costs.handling(shareCarried.multiply(BigDecimal.valueOf(2))))
+                    .multiply(multiplier);
             shares.add(new AircraftShare(f.aircraftId(), f.departures(), shareRevenue, shareCosts));
         }
-        return new RouteDay(classes, revenue, total, passengers, List.copyOf(shares));
+        return new RouteDay(classes, revenue, total.multiply(multiplier), passengers, List.copyOf(shares));
     }
 }

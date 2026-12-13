@@ -25,6 +25,17 @@ public final class ConsumedTopics {
     public static final String AUDIT_DISCOUNT_PERCENT = "AUDIT_DISCOUNT_PERCENT";
     public static final String SIMULATION_DISCOUNT_PERCENT = "SIMULATION_DISCOUNT_PERCENT";
 
+    /** Round 9 (brief B1): loan events for the daily loan charges. */
+    public static final String LOAN_EVENTS = "banking.loan.events.v1";
+    public static final String LOAN_DISBURSED = "banking.LoanDisbursed";
+    public static final String LOAN_TERMS_CHANGED = "banking.LoanTermsChanged";
+    public static final String LOAN_REPAID = "banking.LoanRepaid";
+    public static final String LOAN_DEFAULTED = "banking.LoanDefaulted";
+
+    /** Round 9 (brief B4): research points allocated to characteristics. */
+    public static final String STANDING_EVENTS = "progression.standing.events.v1";
+    public static final String CHARACTERISTIC_POINTS_ALLOCATED = "progression.CharacteristicPointsAllocated";
+
     public static final String WORLD_EVENTS = "world.world.events.v1";
     public static final String GAME_WORLD_STARTED = "world.GameWorldStarted";
 

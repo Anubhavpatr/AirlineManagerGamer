@@ -32,7 +32,7 @@ class DailyResultPersistenceAdapter implements DailyResultRepository {
     @Override
     public void insert(DailyResult r) {
         entityManager.persist(new DailyResultJpaEntity(r.requestId().value(), r.playerId().value(), r.gameDay(),
-                r.revenue(), r.costs(), r.profit(), r.carriedLoss(), r.status().name(), r.computedAt(),
+                r.revenue(), r.costs(), r.profit(), r.carriedLoss(), r.loanCharges(), r.status().name(), r.computedAt(),
                 r.resolvedAt().orElse(null),
                 r.lines().stream().map(l -> new RouteDayLineEmbeddable(l.routeId().value(), l.passengers(),
                         l.revenue(), l.costs())).toList()));
@@ -63,6 +63,6 @@ class DailyResultPersistenceAdapter implements DailyResultRepository {
                 .map(l -> new RouteDayLine(new RouteId(l.getRouteId()), l.getPassengers(), l.getRevenue(), l.getCosts()))
                 .toList();
         return DailyResult.restore(new PlayerId(e.getPlayerId()), e.getGameDay(), lines, e.getCarriedLoss(),
-                ResultStatus.valueOf(e.getStatus()), e.getComputedAt(), e.getResolvedAt());
+                e.getLoanCharges(), ResultStatus.valueOf(e.getStatus()), e.getComputedAt(), e.getResolvedAt());
     }
 }

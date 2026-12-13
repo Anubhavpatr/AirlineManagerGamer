@@ -95,7 +95,9 @@ class AircraftEventsListener {
         }
         Seats seats = new Seats(p.economy(), p.business(), p.first());
         int cabinUnits = p.cabinUnits() != null ? p.cabinUnits() : seats.cabinUnits();
+        Integer roundTrip = p.roundTripMinutes() != null && p.roundTripMinutes() > 0
+                && p.roundTripMinutes() <= Integer.MAX_VALUE ? Integer.valueOf(p.roundTripMinutes().intValue()) : null;
         return new AircraftAssignedFact.Supply(seats, cabinUnits, p.cruiseKmh(), p.distanceKm(),
-                WeeklyDepartures.of(p.departures()));
+                WeeklyDepartures.of(p.departures()), roundTrip);
     }
 }

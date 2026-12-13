@@ -9,6 +9,8 @@ import com.airlinemanager.operations.domain.exception.FareOutOfRangeException;
 import com.airlinemanager.operations.domain.exception.RouteClosedException;
 import com.airlinemanager.operations.domain.exception.RouteMarketNotFoundException;
 import com.airlinemanager.operations.domain.exception.SameAirportException;
+import com.airlinemanager.operations.domain.exception.SpendingChangeCooldownException;
+import com.airlinemanager.operations.domain.exception.SpendingOutOfRangeException;
 import com.airlinemanager.operations.domain.exception.StudyNotFoundException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -37,6 +39,8 @@ class ApiExceptionHandler {
     private static final Map<Class<? extends DomainException>, HttpStatus> STATUS = Map.ofEntries(
             Map.entry(FareOutOfRangeException.class, HttpStatus.BAD_REQUEST),
             Map.entry(SameAirportException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(SpendingOutOfRangeException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(SpendingChangeCooldownException.class, HttpStatus.CONFLICT),
             Map.entry(InvariantViolationException.class, HttpStatus.BAD_REQUEST),
             Map.entry(RouteMarketNotFoundException.class, HttpStatus.NOT_FOUND),
             Map.entry(StudyNotFoundException.class, HttpStatus.NOT_FOUND),
@@ -50,6 +54,9 @@ class ApiExceptionHandler {
         ProblemDetail problem = problem(STATUS.getOrDefault(e.getClass(), HttpStatus.UNPROCESSABLE_ENTITY), e.code(),
                 e.getMessage());
         if (e instanceof FareChangeCooldownException cooldown) {
+            problem.setProperty("changeableAt", cooldown.changeableAt().toString());
+        }
+        if (e instanceof SpendingChangeCooldownException cooldown) {
             problem.setProperty("changeableAt", cooldown.changeableAt().toString());
         }
         return problem;

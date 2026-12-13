@@ -38,6 +38,22 @@ import com.airlinemanager.operations.application.service.RequestAuditService;
 import com.airlinemanager.operations.application.service.RequestSimulationService;
 import com.airlinemanager.operations.application.service.SettlementService;
 import com.airlinemanager.operations.application.service.StudyTimeoutService;
+import com.airlinemanager.operations.application.port.in.ChangeSpendingLevelUseCase;
+import com.airlinemanager.operations.application.port.in.GetCharacteristicsQuery;
+import com.airlinemanager.operations.application.port.in.ReplicateAllocationsUseCase;
+import com.airlinemanager.operations.application.port.in.ReplicateLoanChargesUseCase;
+import com.airlinemanager.operations.application.port.out.CharacteristicAllocations;
+import com.airlinemanager.operations.application.port.out.LoanChargeReplica;
+import com.airlinemanager.operations.application.port.out.SpendingLevels;
+import com.airlinemanager.operations.application.service.ChangeSpendingLevelService;
+import com.airlinemanager.operations.application.service.DayCharacteristics;
+import com.airlinemanager.operations.application.service.GetCharacteristicsService;
+import com.airlinemanager.operations.application.service.ReplicateAllocationsService;
+import com.airlinemanager.operations.application.service.ReplicateLoanChargesService;
+import com.airlinemanager.operations.application.service.TodayEffects;
+import com.airlinemanager.operations.domain.model.CharacteristicBonusRules;
+import com.airlinemanager.operations.domain.model.CharacteristicsRule;
+import com.airlinemanager.operations.domain.model.GameCalendar;
 import com.airlinemanager.operations.domain.model.CostModel;
 import com.airlinemanager.operations.domain.model.DaySettlement;
 import com.airlinemanager.operations.domain.model.DemandModel;
@@ -92,6 +108,14 @@ class UseCaseConfig {
     }
 
     @Bean
+    CharacteristicsRule characteristicsRule(OperationsProperties p) {
+        OperationsProperties.Characteristics c = p.characteristicsOrDefaults();
+        return new CharacteristicsRule(new CharacteristicBonusRules(c.valueForMoneyPercent() * 100,
+                c.comfortPercent() * 100, c.reliabilityPercent() * 100, c.onboardPercent() * 100, c.extrasMax(),
+                c.shortHaulLimitKm()));
+    }
+
+    @Bean
     StudyPricing studyPricing(OperationsProperties p) {
         return new StudyPricing(p.studies().simulationFee(), p.studies().auditFeePerStar());
     }
@@ -119,8 +143,56 @@ class UseCaseConfig {
     // --- markets -----------------------------------------------------------------------------------
 
     @Bean
-    MarketViews marketViews(FlownAircraftReplica replica, MarketEstimator estimator, OperationsProperties p) {
-        return new MarketViews(replica, estimator, p.fareChangeCooldown());
+    MarketViews marketViews(FlownAircraftReplica replica, MarketEstimator estimator, OperationsProperties p,
+                            TodayEffects todayEffects) {
+        return new MarketViews(replica, estimator, p.fareChangeCooldown(), todayEffects);
+    }
+
+    // --- characteristics and spending level (round 9, B3 to B5) -------------------------------------
+
+    @Bean
+    DayCharacteristics dayCharacteristics(FlownAircraftReplica replica, RouteMarketRepository markets,
+                                          SpendingLevels spending, CharacteristicAllocations allocations,
+                                          DaySettlement daySettlement, CharacteristicsRule rule) {
+        return new DayCharacteristics(replica, markets, spending, allocations, daySettlement, rule);
+    }
+
+    /** The market view shows today's effects; before the game clock starts, none. */
+    @Bean
+    TodayEffects todayEffects(DayCharacteristics dayCharacteristics, GameClockRepository clocks, Clock clock) {
+        return playerId -> {
+            var gameClock = clocks.current();
+            if (!gameClock.isStarted()) {
+                return com.airlinemanager.operations.domain.model.DayEffects.NEUTRAL;
+            }
+            return dayCharacteristics.of(playerId, GameCalendar.dayOf(gameClock.gameTimeAt(clock.instant()))).effects();
+        };
+    }
+
+    @Bean
+    GetCharacteristicsQuery getCharacteristicsQuery(DayCharacteristics dayCharacteristics, SpendingLevels spending,
+                                                    CharacteristicAllocations allocations, GameClockRepository clocks,
+                                                    OperationsProperties p, Clock clock) {
+        return new GetCharacteristicsService(dayCharacteristics, spending, allocations, clocks, p.spendingCooldown(),
+                clock);
+    }
+
+    @Bean
+    ChangeSpendingLevelUseCase changeSpendingLevelUseCase(SpendingLevels spending, GameClockRepository clocks,
+                                                          OperationsProperties p, Clock clock) {
+        return new ChangeSpendingLevelService(spending, clocks, p.spendingCooldown(), clock);
+    }
+
+    @Bean
+    ReplicateLoanChargesUseCase replicateLoanChargesUseCase(LoanChargeReplica replica,
+                                                            ProcessedEvents processedEvents) {
+        return new ReplicateLoanChargesService(replica, processedEvents);
+    }
+
+    @Bean
+    ReplicateAllocationsUseCase replicateAllocationsUseCase(CharacteristicAllocations allocations,
+                                                            ProcessedEvents processedEvents) {
+        return new ReplicateAllocationsService(allocations, processedEvents);
     }
 
     @Bean
@@ -184,11 +256,11 @@ class UseCaseConfig {
 
     @Bean
     SettleGameDaysUseCase settleGameDaysUseCase(SettlementCursors cursors, DailyResultRepository results,
-                                                RouteMarketRepository markets, FlownAircraftReplica replica,
+                                                DayCharacteristics dayCharacteristics, LoanChargeReplica loans,
                                                 DomainEventPublisher eventPublisher, DaySettlement daySettlement,
                                                 GameClockRepository clocks, Clock clock, OperationsProperties p) {
-        return new SettlementService(cursors, results, markets, replica, eventPublisher, daySettlement, clocks, clock,
-                p.settlementCatchUpDays());
+        return new SettlementService(cursors, results, dayCharacteristics, loans, eventPublisher, daySettlement,
+                clocks, clock, p.settlementCatchUpDays());
     }
 
     @Bean

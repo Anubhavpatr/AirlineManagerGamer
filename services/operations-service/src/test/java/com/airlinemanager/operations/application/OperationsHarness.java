@@ -66,6 +66,14 @@ final class OperationsHarness {
     final InMemoryFakes.Studies studies = new InMemoryFakes.Studies();
     final InMemoryFakes.Airports airports = new InMemoryFakes.Airports();
     final InMemoryFakes.Discounts discounts = new InMemoryFakes.Discounts();
+    final InMemoryFakes.LoanCharges loanCharges = new InMemoryFakes.LoanCharges();
+    final InMemoryFakes.Spending spending = new InMemoryFakes.Spending();
+    final InMemoryFakes.Allocations allocations = new InMemoryFakes.Allocations();
+    final DaySettlement daySettlement = new DaySettlement(CALCULATOR);
+    final com.airlinemanager.operations.application.service.DayCharacteristics dayCharacteristics =
+            new com.airlinemanager.operations.application.service.DayCharacteristics(replica, markets, spending,
+                    allocations, daySettlement, new com.airlinemanager.operations.domain.model.CharacteristicsRule(
+                    com.airlinemanager.operations.domain.model.CharacteristicBonusRules.defaults()));
 
     final ReplicateRoutesService replicateRoutes = new ReplicateRoutesService(markets, cursors, clocks, inbox, DEMAND);
     final ReplicateFlownAircraftService replicateAircraft = new ReplicateFlownAircraftService(replica, clocks, inbox);
@@ -83,8 +91,18 @@ final class OperationsHarness {
     final GetStudyService getStudy = new GetStudyService(studies, clocks, clock);
     final StudyTimeoutService studyTimeout = new StudyTimeoutService(studies, events, clock, PAYMENT_TIMEOUT);
     final GetResultsService getResults = new GetResultsService(results);
-    final SettlementService settlement = new SettlementService(cursors, results, markets, replica, events,
-            new DaySettlement(CALCULATOR), clocks, clock, CATCH_UP_DAYS);
+    final SettlementService settlement = new SettlementService(cursors, results, dayCharacteristics, loanCharges,
+            events, daySettlement, clocks, clock, CATCH_UP_DAYS);
+    final com.airlinemanager.operations.application.service.ReplicateLoanChargesService replicateLoans =
+            new com.airlinemanager.operations.application.service.ReplicateLoanChargesService(loanCharges, inbox);
+    final com.airlinemanager.operations.application.service.ReplicateAllocationsService replicateAllocations =
+            new com.airlinemanager.operations.application.service.ReplicateAllocationsService(allocations, inbox);
+    final com.airlinemanager.operations.application.service.ChangeSpendingLevelService changeSpending =
+            new com.airlinemanager.operations.application.service.ChangeSpendingLevelService(spending, clocks,
+                    Duration.ofDays(1), clock);
+    final com.airlinemanager.operations.application.service.GetCharacteristicsService getCharacteristics =
+            new com.airlinemanager.operations.application.service.GetCharacteristicsService(dayCharacteristics,
+                    spending, allocations, clocks, Duration.ofDays(1), clock);
     final HandleWalletAnswerService walletAnswers = new HandleWalletAnswerService(results, cursors, studies, replica,
             inbox, events, ESTIMATOR, clocks, clock);
 

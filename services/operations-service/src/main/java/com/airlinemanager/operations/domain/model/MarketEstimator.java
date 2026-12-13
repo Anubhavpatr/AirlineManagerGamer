@@ -28,6 +28,11 @@ public final class MarketEstimator {
     }
 
     public MarketEstimate estimate(MarketTerms terms, Fares fares, List<FlownSegment> supply) {
+        return estimate(terms, fares, supply, DayEffects.NEUTRAL);
+    }
+
+    /** With the player's day effects (round 9: characteristics' bonuses and the spending level's costs). */
+    public MarketEstimate estimate(MarketTerms terms, Fares fares, List<FlownSegment> supply, DayEffects effects) {
         Preconditions.requireNonNull(supply, FlownSegment.INVALID, "supply is required");
         long[] offered = new long[3];
         long[] carried = new long[3];
@@ -45,7 +50,7 @@ public final class MarketEstimator {
             for (FlownSegment s : supply) {
                 flights.add(AircraftFlights.of(s, s.departures().countOnWeekday(weekday)));
             }
-            RouteDayCalculator.RouteDay day = calculator.compute(terms, fares, flights);
+            RouteDayCalculator.RouteDay day = calculator.compute(terms, fares, flights, effects);
             anyDay = day;
             for (SeatClass c : SeatClass.values()) {
                 offered[c.ordinal()] += day.classes().get(c).offered();

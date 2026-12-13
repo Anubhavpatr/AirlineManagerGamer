@@ -83,6 +83,8 @@ class OperationsControllerTest {
     @MockBean RequestAuditUseCase requestAudit;
     @MockBean GetStudyQuery getStudy;
     @MockBean GetResultsQuery getResults;
+    @MockBean com.airlinemanager.operations.application.port.in.GetCharacteristicsQuery getCharacteristics;
+    @MockBean com.airlinemanager.operations.application.port.in.ChangeSpendingLevelUseCase changeSpending;
 
     @Test
     void theMarketListHasThePerClassFiguresButNoAircraft() throws Exception {
@@ -243,7 +245,84 @@ class OperationsControllerTest {
                 .andExpect(jsonPath("$[0].costs").value(9200))
                 .andExpect(jsonPath("$[0].profit").value(16800))
                 .andExpect(jsonPath("$[0].status").value("PENDING_PAYMENT"))
-                .andExpect(jsonPath("$[0].lines[0].passengers").value(200));
+                .andExpect(jsonPath("$[0].lines[0].passengers").value(200))
+                .andExpect(jsonPath("$[0].loanCharges").value(0))
+                .andExpect(jsonPath("$[0].structuralProfit").value(16800));
+    }
+
+    @Test
+    void resultsCarryLoanChargesAndTheStructuralProfit() throws Exception {
+        DailyResult result = DailyResult.settle(PLAYER, MONDAY, List.of(new RouteDayLine(ROUTE, 200, 26000, 9200)), 0,
+                1_815, NOW);
+        given(getResults.latestResults(PLAYER, 7)).willReturn(List.of(result));
+        mvc.perform(get("/api/operations/results").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].profit").value(16800))
+                .andExpect(jsonPath("$[0].loanCharges").value(1815))
+                .andExpect(jsonPath("$[0].structuralProfit").value(14985));
+    }
+
+    static com.airlinemanager.operations.application.port.in.CharacteristicsView characteristicsView(int level,
+                                                                                                    Instant changeableAt) {
+        var rule = new com.airlinemanager.operations.domain.model.CharacteristicsRule(
+                com.airlinemanager.operations.domain.model.CharacteristicBonusRules.defaults());
+        var allocated = java.util.Map.of(com.airlinemanager.operations.domain.model.Characteristic.COMFORT, 40);
+        var values = rule.compute(List.of(), new com.airlinemanager.operations.domain.model.SpendingLevel(level),
+                allocated);
+        var spending = new com.airlinemanager.operations.domain.model.SpendingLevel(level);
+        return new com.airlinemanager.operations.application.port.in.CharacteristicsView(MONDAY, spending,
+                changeableAt, values, java.util.Map.of(com.airlinemanager.operations.domain.model.Characteristic.COMFORT,
+                40), rule.effects(values, spending));
+    }
+
+    @Test
+    void characteristicsShowValuesResearchPointsAndBonuses() throws Exception {
+        given(getCharacteristics.characteristics(PLAYER)).willReturn(characteristicsView(-100, null));
+        mvc.perform(get("/api/operations/characteristics").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gameDay").value("2026-12-14"))
+                .andExpect(jsonPath("$.spendingLevel").value(-100))
+                .andExpect(jsonPath("$.spendingChangeableAt").doesNotExist())
+                .andExpect(jsonPath("$.values.COMFORT").value(540))
+                .andExpect(jsonPath("$.values.SAFETY").value(500))
+                .andExpect(jsonPath("$.researchPoints.COMFORT").value(40))
+                .andExpect(jsonPath("$.researchPoints.VALUE_FOR_MONEY").value(0))
+                .andExpect(jsonPath("$.researchPoints.SAFETY").doesNotExist())
+                .andExpect(jsonPath("$.bonuses.premiumPercent").value(0.8))
+                .andExpect(jsonPath("$.bonuses.costPercent").value(-1.0))
+                .andExpect(jsonPath("$.bonuses.extrasPerPassenger").value(0.0));
+    }
+
+    @Test
+    void changingTheSpendingLevelAnswersTheCharacteristics() throws Exception {
+        given(getCharacteristics.characteristics(PLAYER)).willReturn(characteristicsView(-100, CHANGEABLE));
+        mvc.perform(put("/api/operations/spending").with(player()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"level\":-100}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.spendingLevel").value(-100))
+                .andExpect(jsonPath("$.spendingChangeableAt").value("2026-12-15T10:00:00Z"));
+        org.mockito.Mockito.verify(changeSpending).changeSpendingLevel(PLAYER, -100);
+    }
+
+    @Test
+    void spendingErrorsHaveTheirStatusAndCode() throws Exception {
+        given(changeSpending.changeSpendingLevel(PLAYER, 501)).willThrow(
+                new com.airlinemanager.operations.domain.exception.SpendingOutOfRangeException(501));
+        mvc.perform(put("/api/operations/spending").with(player()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"level\":501}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("operations.spending_out_of_range"));
+        given(changeSpending.changeSpendingLevel(PLAYER, 10)).willThrow(
+                new com.airlinemanager.operations.domain.exception.SpendingChangeCooldownException(CHANGEABLE));
+        mvc.perform(put("/api/operations/spending").with(player()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"level\":10}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("operations.spending_change_cooldown"))
+                .andExpect(jsonPath("$.changeableAt").value("2026-12-15T10:00:00Z"));
+        mvc.perform(put("/api/operations/spending").with(player()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("request.invalid"));
     }
 
     @Test

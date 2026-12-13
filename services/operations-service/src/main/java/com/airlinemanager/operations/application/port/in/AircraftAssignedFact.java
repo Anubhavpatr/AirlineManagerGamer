@@ -16,7 +16,15 @@ import java.util.UUID;
 public record AircraftAssignedFact(UUID eventId, Instant occurredAt, AircraftId aircraftId, PlayerId playerId,
                                    RouteId routeId, Supply supply) {
 
-    /** What an assignment offers until it ends. */
-    public record Supply(Seats seats, int cabinUnits, int cruiseKmh, long distanceKm, WeeklyDepartures departures) {
+    /**
+     * What an assignment offers until it ends. {@code roundTripMinutes} (round 9, V3) is {@code null} when the
+     * event did not carry it.
+     */
+    public record Supply(Seats seats, int cabinUnits, int cruiseKmh, long distanceKm, WeeklyDepartures departures,
+                         Integer roundTripMinutes) {
+
+        public Supply(Seats seats, int cabinUnits, int cruiseKmh, long distanceKm, WeeklyDepartures departures) {
+            this(seats, cabinUnits, cruiseKmh, distanceKm, departures, null);
+        }
     }
 }

@@ -83,3 +83,64 @@ Legend: **present** (matches the brief), **missing**, **wrong** (present but dif
 
 ## Step 2. Decisions
 
+Every choice is the recommended one; none needed the user.
+
+### Research-service (gaps 1 and 2)
+
+1. **No code defects found** in research-service: its unit, ArchUnit and rule tests passed as merged.
+   The gaps were tests only. Added: `ResearchControllerTest` (web slice: frozen shapes, every error
+   code, 503 with `Retry-After`, foreign and malformed ids 404), `OutboxDomainEventPublisherTest`
+   (exact JSON of `ResearchCompleted`, `ResearchStarted` and the money commands; this JSON is copied
+   into every consumer's contract test), `ListenersTest` and `ResearchIntegrationTest`
+   (Testcontainers, CI only: purchase saga, two parallel completions apply once, a rejected debit then
+   a new attempt id, `research.busy`, late debit refunded, two budget workers credit once, Lab saga).
+2. **Wiring** follows banking line by line: compose service on 8090 with the same env plus
+   `RESEARCH_DURATION_DIVISOR` (default 1), gateway (Java routes and the three ymls), CI image matrix,
+   `scripts/local`, `.env.example`, README. `docker-compose-small.yml` is not touched: banking is not
+   in it either, and it is the small stack by design.
+
+### Fleet (section C.1)
+
+3. `fleet.model_locked` is a 409 ProblemDetail with the extra property `unlockResearchId`, so the UI
+   can link to the research without a second call.
+4. The listener writes nothing (not even an inbox row) when an event has no `AIRCRAFT_UNLOCK` effect;
+   `playerId` is required (else DLT) only when there is something to unlock. Unknown kinds, `null`
+   entries, malformed refs, unknown models and models that are open anyway are ignored.
+5. The order guard reads `player_unlocked_model` with a plain read: an unlock is never taken back,
+   so no lock is needed; the guard is inside the order transaction (no remote call).
+6. `GetModelsQuery.listModels` now takes the player, so `locked` is per player.
+   `player_unlocked_model` keeps `research_id` and `unlocked_at` for support and has an FK to
+   `aircraft_model`. The research topic's DLT is declared like the other consumed topics.
+
+### Operations (section C.2)
+
+7. **Per-kind `completed_at`** in `player_study_discount` (`audit_completed_at`,
+   `simulation_completed_at`) in addition to the brief's `updated_at`: with a single timestamp an
+   older audit event arriving after a newer simulation event would be wrongly ignored. With "larger
+   total wins" per kind the result is order independent.
+8. A missing or malformed `completedAt` falls back to the envelope's `occurredAt` (tolerant reader).
+9. The discount is clamped to 0..90 %: the wallet refuses amounts ≤ 0, so a fee must stay positive.
+   The research tree's maxima are 40 % and 60 %, so the clamp never bites today.
+10. **No quote endpoint exists** in operations; the brief's "response and quote" are the `202` study
+    answer and `GET /api/operations/studies/{id}`, both gaining `baseCost` and `discountPercent`.
+11. `market_study.base_cost` is backfilled with `cost` (check `base_cost >= cost`),
+    `discount_percent` defaults to 0, so old studies read as undiscounted.
+
+### Wallet (section C.3)
+
+12. **`loan.refund` → `loans` and `research.refund` → `research`**, as the finisher prompt says. This
+    overrides the "`*.refund` is `refunds`" suffix rule for these two codes only, and
+    `agent-banking.md` decision 7 (which expected `loan.refund` under `refunds`). Both reasons are
+    new in round 8, so no stored movement changes category. Every other `<x>.refund` stays `refunds`.
+13. The two categories are declared just before `other`, so existing categories keep their index in
+    `byCategory` (the frontend and tests that index by position keep working).
+
+### Docs (gap 4)
+
+14. ADR 0026 (`0026-research-context.md`) and ADR 0028
+    (`0028-research-upstream-unlocks-and-discounts.md`, the name agent-banking already links to), each
+    rule marked (source) or (ours). ADR 0025's category table is amended to point at ADR 0028.
+15. ARCHITECTURE.md: section 3 Research row and the fleet and operations `Consumes` columns; section 7
+    topic, event catalogue rows and consumer rows for research, fleet and operations. ADR 0019: three
+    research job rows, research lock sites (from `agent-research.md`), and the new fleet and
+    operations sites.

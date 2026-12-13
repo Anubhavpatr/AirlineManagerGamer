@@ -102,7 +102,9 @@ reading the reason.
 | `maintenance` | `aircraft.check_a`, `aircraft.check_d` |
 | `network` | `route.open`, `hub.purchase` |
 | `studies` | `route.audit`, `route.study` |
-| `refunds` | `aircraft.refund`, `route.refund`, `hub.refund`, `audit.refund`, `study.refund`, and any other reason ending in `.refund` |
+| `refunds` | `aircraft.refund`, `route.refund`, `hub.refund`, `audit.refund`, `study.refund`, and any other reason ending in `.refund` not listed in another row |
+| `loans` (round 8, [ADR 0028](0028-research-upstream-unlocks-and-discounts.md)) | `loan.disbursement`, `loan.installment`, `loan.repayment`, `loan.refund` |
+| `research` (round 8, [ADR 0028](0028-research-upstream-unlocks-and-discounts.md)) | `research.budget`, `research.purchase`, `research.refund`, `lab.convert` |
 | `other` | everything else, including reasons this version does not know |
 
 - An unknown reason is `other`, never an error.

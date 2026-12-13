@@ -84,4 +84,47 @@ class NetworkMessagePactProviderTest {
     MessageAndMetadata auditRefund() {
         return WIRE.message(new AuditRefundRequested(id(), AT, AuditId.newId(), PLAYER, REQUEST, AMOUNT));
     }
+
+    // fleet, operations, home-view: route and hub events
+
+    static final RouteId ROUTE = RouteId.of("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+    static final HubId HUB = HubId.of("bbbbbbbb-cccc-dddd-eeee-ffffffffffff");
+    static final PlayerId ROUTE_PLAYER = PlayerId.of("99999999-aaaa-bbbb-cccc-dddddddddddd");
+    static final AirportRef CDG = new AirportRef(Iata.parse("CDG"), new Coordinates(49.0097, 2.5479));
+    static final AirportRef JFK = new AirportRef(Iata.parse("JFK"), new Coordinates(40.6413, -73.7781));
+    static final RouteMarketSizes SIZES = new RouteMarketSizes(new MarketSize(9), new MarketSize(10));
+
+    static MessageAndMetadata routeOpened(HubId hub, RouteMarketSizes sizes) {
+        return WIRE.message(new RouteOpened(id(), AT, ROUTE, ROUTE_PLAYER, hub, CDG, JFK, 5837, sizes));
+    }
+
+    @PactVerifyProvider("network.RouteOpened v1")
+    MessageAndMetadata routeOpened() {
+        return routeOpened(HUB, SIZES);
+    }
+
+    @PactVerifyProvider("network.RouteOpened v1: with market sizes")
+    MessageAndMetadata routeOpenedWithMarketSizes() {
+        return routeOpened(HUB, SIZES);
+    }
+
+    @PactVerifyProvider("network.RouteOpened v1: without market sizes")
+    MessageAndMetadata routeOpenedWithoutMarketSizes() {
+        return routeOpened(HUB, RouteMarketSizes.UNKNOWN);
+    }
+
+    @PactVerifyProvider("network.RouteOpened v1: hubId null")
+    MessageAndMetadata routeOpenedWithoutHub() {
+        return routeOpened(null, SIZES);
+    }
+
+    @PactVerifyProvider("network.RouteClosed v1")
+    MessageAndMetadata routeClosed() {
+        return WIRE.message(new RouteClosed(id(), AT, ROUTE, ROUTE_PLAYER));
+    }
+
+    @PactVerifyProvider("network.HubOpened v1")
+    MessageAndMetadata hubOpened() {
+        return WIRE.message(new HubOpened(id(), AT, HUB, ROUTE_PLAYER, CDG, 4, false, Money.cash(5_000_000)));
+    }
 }

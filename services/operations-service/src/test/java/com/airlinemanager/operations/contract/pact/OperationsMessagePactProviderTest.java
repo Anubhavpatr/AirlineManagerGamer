@@ -17,6 +17,7 @@ import org.junit.jupiter.api.TestTemplate;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -72,5 +73,21 @@ class OperationsMessagePactProviderTest {
     @PactVerifyProvider("wallet.CreditRequested v1: study.refund in CASH")
     MessageAndMetadata studyRefund() {
         return WIRE.message(new StudyRefundRequested(id(), AT, StudyId.newId(), PLAYER, REQUEST, 125_000));
+    }
+
+    // home-view-service: daily results
+
+    static final PlayerId RESULT_PLAYER = PlayerId.of("eeeeeeee-ffff-0000-1111-222222222222");
+
+    @PactVerifyProvider("operations.DailyResultSettled v1")
+    MessageAndMetadata dailyResultSettled() {
+        return WIRE.message(new DailyResultSettled(id(), AT, RESULT_PLAYER, LocalDate.of(2026, 12, 13), 420_000,
+                310_000, 110_000, 1_250, 3));
+    }
+
+    @PactVerifyProvider("operations.DailyResultUnpaid v1")
+    MessageAndMetadata dailyResultUnpaid() {
+        return WIRE.message(new DailyResultUnpaid(id(), AT, RESULT_PLAYER, LocalDate.of(2026, 12, 13), 75_000,
+                "wallet.insufficient_funds"));
     }
 }

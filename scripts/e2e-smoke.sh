@@ -16,6 +16,12 @@
 # With a fast world a flown game day can be settled whenever an aircraft is assigned, so every cash
 # check after the first assignment adds the net of the wallet's "flights" category (cash-flow summary,
 # ADR 0025) to the expected balance.
+#
+# Round 8 (docs/next/round-8-research-loans-brief.md) runs with a second, fresh player so its cash
+# checks are not moved by the first player's flights: a MINIBANK loan raises the cash, a gated model
+# (AL-140) is refused with fleet.model_locked, the daily R$ budget pays for its research AIR-AL-140,
+# the research completes in a few seconds (CI sets RESEARCH_DURATION_DIVISOR=300: 15 min become 3 s)
+# and the model can then be ordered. The R$ budget needs about five game days (2.5 min in CI).
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -155,6 +161,41 @@ revenue_credited() {
   api GET '/api/wallets/me/transactions?currency=CASH&limit=100'
   [[ "$STATUS" == 200 ]] && jq -e 'any(.items[]; .reason == "flight.revenue" and .outcome == "CREDITED"
                                           and .amount > 0 and .category == "flights")' <<<"$BODY" >/dev/null 2>&1
+}
+
+wallet_matches() { # wallet_matches JQ_FILTER (on GET /api/wallets/me: cash, researchPoints, ...)
+  api GET /api/wallets/me
+  [[ "$STATUS" == 200 ]] && jq -e "$1" <<<"$BODY" >/dev/null 2>&1
+}
+
+model_locked_is() { # model_locked_is MODEL_ID true|false (absent "locked" counts as false)
+  api GET /api/fleet/models
+  [[ "$STATUS" == 200 ]] && jq -e --arg m "$1" --argjson l "$2" \
+    'any(.[]; .modelId == $m and ((.locked // false) == $l))' <<<"$BODY" >/dev/null 2>&1
+}
+
+loan_disbursed() {
+  api GET '/api/wallets/me/transactions?currency=CASH&limit=50'
+  [[ "$STATUS" == 200 ]] && jq -e 'any(.items[]; .reason == "loan.disbursement" and .outcome == "CREDITED"
+                                          and .category == "loans")' <<<"$BODY" >/dev/null 2>&1
+}
+
+# register_and_login PREFIX: a fresh user; sets TOKEN and USERNAME.
+register_and_login() {
+  local suffix username password
+  suffix="$(date +%s)$RANDOM"
+  username="$1_${suffix}"
+  password="e2e-password-${suffix}"
+  TOKEN=""
+  api POST /api/auth/register \
+    "$(jq -nc --arg u "$username" --arg p "$password" '{username: $u, email: ($u + "@example.com"), password: $p}')"
+  expect_status 201
+  api POST /api/auth/login "$(jq -nc --arg u "$username" --arg p "$password" '{username: $u, password: $p}')"
+  expect_status 200
+  TOKEN="$(field .token)"
+  [[ -n "$TOKEN" && "$TOKEN" != null ]] || fail "login returned no token"
+  USERNAME="$username"
+  echo "ok: registered and logged in ${USERNAME}"
 }
 
 # ------------------------------------------------------------------ steps
@@ -395,5 +436,84 @@ echo "ok: flights raised the cash by ${FLIGHTS_NET}"
 wait_until "Home shows a profit for the last settled day" \
   home_matches '.operations != null and .operations.profit > 0 and .operations.revenue > 0 and .operations.unpaid == false'
 
+FIRST_USER="$USERNAME"
+
+# ------------------------------------------------- round 8: research and loans
+
+step "Round 8: a second, fresh player"
+register_and_login e2e_r8
+wait_until "wallet opened" wallet_matches '.cash > 0'
+R8_CASH_START="$(field .cash)"
+echo "cash at start: ${R8_CASH_START}"
+
+step "Banks: MINIBANK is open, HARBOUR needs GEN-BANK-1"
+api GET /api/banking/banks
+expect_status 200
+check 'any(.[]; .bankId == "MINIBANK" and .unlocked == true and .availableToBorrow >= 1000000
+                and any(.termsWeeks[]; . == 4)
+                and .rate.currentBp >= .rate.minBp and .rate.currentBp <= .rate.maxBp
+                and (.rate.last7DaysBp | length) == 7)' "MINIBANK open, rate within its band, 7 days of history"
+check 'any(.[]; .bankId == "HARBOUR" and .unlocked == false and .unlockResearchId == "GEN-BANK-1")' \
+  "HARBOUR locked behind GEN-BANK-1"
+
+step "Quote and take a 1,000,000 loan from MINIBANK over 4 weeks"
+api GET '/api/banking/quote?bankId=MINIBANK&principal=1000000&termWeeks=4'
+expect_status 200
+check '.total == 1000000 + .charges and .charges >= 0
+       and .weeklyPayment == ((.total + 3) / 4 | floor)' "total = principal + charges, weekly = ceil(total / 4)"
+api POST /api/banking/loans '{"bankId":"MINIBANK","principal":1000000,"termWeeks":4}'
+expect_status 202
+check '.status == "PENDING_DISBURSEMENT" and .principal == 1000000 and .loanId != null' "loan accepted"
+LOAN_ID="$(field .loanId)"
+wait_until "loan ACTIVE" status_is "/api/banking/loans/${LOAN_ID}" ACTIVE
+check '.remaining == .total and .weeksLeft == 4' "nothing paid back yet"
+wait_until "cash rose by the principal" wallet_matches ".cash == $((R8_CASH_START + 1000000))"
+wait_until "the disbursement is a CASH credit in the loans category" loan_disbursed
+api POST /api/banking/loans '{"bankId":"HARBOUR","principal":100000,"termWeeks":4}'
+expect_status 409
+check '.code == "banking.bank_locked"' "a locked bank refuses a loan"
+
+step "The gated AL-140 is locked and its order refused"
+wait_until "AL-140 is locked for this player" model_locked_is AL-140 true
+check 'any(.[]; .modelId == "AL-140" and .unlockResearchId == "AIR-AL-140")' "AL-140 needs AIR-AL-140"
+check 'any(.[]; .modelId == "KS-40" and ((.locked // false) == false))' "KS-40 is open from the start"
+AL140_UNITS="$(field '[.[] | select(.modelId == "AL-140")][0].cabinUnits')"
+AL140_ORDER="$(jq -nc --argjson e "$AL140_UNITS" '{modelId: "AL-140", economy: $e, business: 0, first: 0}')"
+api POST /api/fleet/aircraft "$AL140_ORDER"
+expect_status 409
+check '.code == "fleet.model_locked"' "ordering a locked model is fleet.model_locked"
+
+step "Research AIR-AL-140 with the daily R$ budget"
+api GET /api/research
+expect_status 200
+check '.labLevel == 0 and .dailyBudget == 200000 and .active == null' "Lab level 0, budget 200,000 R$ a day"
+check 'any(.items[]; .researchId == "AIR-AL-140" and .status == "AVAILABLE" and .cost == 900000)' \
+  "AIR-AL-140 is AVAILABLE for 900,000 R$"
+check 'any(.items[]; .researchId == "GEN-BANK-2" and .status == "LOCKED")' "a level 2 research is LOCKED"
+api POST /api/research/GEN-BANK-2/start
+expect_status 409
+check '.code == "research.locked"' "a locked research cannot start"
+SAVED_TIMEOUT="$TIMEOUT"
+TIMEOUT=$((TIMEOUT > 300 ? TIMEOUT : 300))
+wait_until "the R$ budget reaches 900,000 (about five game days)" wallet_matches '.researchPoints >= 900000'
+TIMEOUT="$SAVED_TIMEOUT"
+api POST /api/research/AIR-AL-140/start
+expect_status 202
+check '.researchId == "AIR-AL-140" and .status == "PAYMENT_PENDING" and .requestId != null' "research start accepted"
+api POST /api/research/AIR-AL-140/start
+[[ "$STATUS" == 409 ]] || fail "a second start of the same research was not refused"
+check '.code == "research.busy" or .code == "research.already_done"' "one active research per player"
+wait_until "AIR-AL-140 DONE (test duration of a few seconds)" status_is /api/research/AIR-AL-140 DONE
+api GET '/api/wallets/me/summary?currency=RESEARCH_POINTS'
+expect_status 200
+check 'any(.byCategory[]; .category == "research" and .income > 0 and .count >= 2)' \
+  "R$ budget credits and the purchase are in the research category"
+
+step "The unlocked AL-140 can be ordered"
+wait_until "fleet unlocked AL-140 from ResearchCompleted" model_locked_is AL-140 false
+api POST /api/fleet/aircraft "$AL140_ORDER"
+expect_status 202
+check '.aircraftId != null and .price > 0' "AL-140 order accepted"
+
 echo
-echo "E2E SMOKE PASSED (user ${USERNAME})"
+echo "E2E SMOKE PASSED (users ${FIRST_USER} and ${USERNAME})"

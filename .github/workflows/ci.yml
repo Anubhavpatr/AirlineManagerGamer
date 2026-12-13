@@ -83,7 +83,7 @@ jobs:
   e2e:
     name: End-to-end smoke (docker compose)
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
@@ -103,6 +103,9 @@ jobs:
           # 30 s and the smoke sees a daily result settled (only read when the world is first started).
           sed -i 's/^WORLD_SPEED=.*/WORLD_SPEED=2880/' .env
           grep -q '^WORLD_SPEED=2880$' .env || echo "WORLD_SPEED=2880" >> .env
+          # Round 8 (ADR 0026): every research duration divided by 300, so AIR-AL-140 (15 min) takes 3 s.
+          sed -i 's/^RESEARCH_DURATION_DIVISOR=.*/RESEARCH_DURATION_DIVISOR=300/' .env
+          grep -q '^RESEARCH_DURATION_DIVISOR=300$' .env || echo "RESEARCH_DURATION_DIVISOR=300" >> .env
       - name: Start the stack
         run: docker compose up -d --build
       - name: Wait for the gateway (5 minutes)

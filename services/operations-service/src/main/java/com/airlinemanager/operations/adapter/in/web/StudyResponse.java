@@ -10,10 +10,11 @@ import java.time.LocalDate;
 /**
  * {@code GET /api/operations/studies/{studyId}}. {@code gameDay}, {@code ageGameDays} and {@code result}
  * are null until {@code COMPLETED}. {@code result} is an {@link EstimateDto} for a simulation and an
- * {@link AuditDto} for an audit. {@code routeId}, {@code from}, {@code to} are additive context.
+ * {@link AuditDto} for an audit. {@code routeId}, {@code from}, {@code to} are additive context; round 8 adds
+ * {@code baseCost} (fee before the research discount) and {@code discountPercent} (ADR 0028).
  */
 record StudyResponse(String studyId, String kind, String status, long cost, LocalDate gameDay, Long ageGameDays,
-                     Object result, String routeId, String from, String to) {
+                     Object result, String routeId, String from, String to, long baseCost, int discountPercent) {
 
     /** Audit result: per class the ideal fare, weekly demand each way, demand per day and weekly turnover (both legs). */
     record AuditDto(long distanceKm, PerClassDto<StudyResult.AuditFigures> classes) {
@@ -28,6 +29,6 @@ record StudyResponse(String studyId, String kind, String status, long cost, Loca
         };
         return new StudyResponse(s.id().toString(), s.kind().name(), s.status().name(), s.cost(), v.gameDay(),
                 v.ageGameDays(), result, s.routeId().map(RouteId::toString).orElse(null), s.from().code(),
-                s.to().code());
+                s.to().code(), s.baseCost(), s.discountPercent());
     }
 }

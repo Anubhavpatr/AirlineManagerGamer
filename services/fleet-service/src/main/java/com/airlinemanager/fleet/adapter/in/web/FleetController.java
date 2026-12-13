@@ -72,7 +72,7 @@ class FleetController {
     /** Cheapest first. With {@code routeId}: whether each model fits that route, and how often a week it can fly it. */
     @GetMapping("/models")
     List<ModelResponse> models(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String routeId) {
-        List<ModelView> views = routeId == null ? models.listModels()
+        List<ModelView> views = routeId == null ? models.listModels(player(jwt))
                 : models.listModelsFor(player(jwt), routeId(routeId));
         return views.stream().map(ModelResponse::from).toList();
     }

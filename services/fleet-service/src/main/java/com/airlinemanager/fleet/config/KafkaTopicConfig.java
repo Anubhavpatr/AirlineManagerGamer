@@ -39,7 +39,8 @@ class KafkaTopicConfig {
         return new KafkaAdmin.NewTopics(
                 topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WALLET_EVENTS, group)),
                 topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.ROUTE_EVENTS, group)),
-                topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WORLD_EVENTS, group)));
+                topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WORLD_EVENTS, group)),
+                topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.RESEARCH_EVENTS, group)));
     }
 
     private NewTopic topic(String name) {

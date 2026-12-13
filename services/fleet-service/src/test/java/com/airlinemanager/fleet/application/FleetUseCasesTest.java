@@ -103,9 +103,9 @@ class FleetUseCasesTest {
     final MutableClock clock = new MutableClock(T0);
 
     final RouteResolver resolver = new RouteResolver(replica, runways, new RouteCategoryStore(replica));
-    final OrderAircraftService order = new OrderAircraftService(catalogue, aircraft, events, new Random(1), clock);
+    final OrderAircraftService order = new OrderAircraftService(catalogue, aircraft, new InMemoryFakes.InMemoryModelUnlocks(), events, new Random(1), clock);
     final GetFleetService fleet = new GetFleetService(aircraft, clocks, clock);
-    final GetModelsService models = new GetModelsService(catalogue, resolver);
+    final GetModelsService models = new GetModelsService(catalogue, resolver, new InMemoryFakes.InMemoryModelUnlocks());
     /** Zero delivery time here: the delivery job (DeliveryService) is what moves the aircraft into service. */
     final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock,
             INSTANT_DELIVERY);
@@ -264,7 +264,7 @@ class FleetUseCasesTest {
 
     @Test
     void catalogueWithoutRouteHasNoFitInformation() {
-        List<ModelView> all = models.listModels();
+        List<ModelView> all = models.listModels(PLAYER);
         assertThat(all).extracting(m -> m.model().id()).containsExactly(SMALL.id(), LONG.id()); // cheapest first
         assertThat(all).allSatisfy(m -> {
             assertThat(m.fits()).isNull();

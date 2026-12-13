@@ -75,7 +75,7 @@ class DeliveryAndSaleUseCasesTest {
     final RecordingEventPublisher events = new RecordingEventPublisher();
     final MutableClock clock = new MutableClock(T0);
 
-    final OrderAircraftService order = new OrderAircraftService(catalogue, aircraft, events, new Random(1), clock);
+    final OrderAircraftService order = new OrderAircraftService(catalogue, aircraft, new InMemoryFakes.InMemoryModelUnlocks(), events, new Random(1), clock);
     final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock,
             DeliveryTimes.DEFAULT);
     final DeliveryService delivery = new DeliveryService(aircraft, events, clock);

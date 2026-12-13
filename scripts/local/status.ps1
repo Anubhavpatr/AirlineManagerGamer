@@ -23,6 +23,7 @@ $targets = @(
     [pscustomobject]@{ Name = 'network-service';   Port = 8086; Log = 'network-service.log' },
     [pscustomobject]@{ Name = 'fleet-service';     Port = 8087; Log = 'fleet-service.log' },
     [pscustomobject]@{ Name = 'operations-service'; Port = 8088; Log = 'operations-service.log' },
+    [pscustomobject]@{ Name = 'research-service';  Port = 8090; Log = 'research-service.log' },
     [pscustomobject]@{ Name = 'banking-service';   Port = 8091; Log = 'banking-service.log' }
 )
 

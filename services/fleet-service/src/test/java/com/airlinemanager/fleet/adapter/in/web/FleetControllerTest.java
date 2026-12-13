@@ -104,7 +104,7 @@ class FleetControllerTest {
 
     @Test
     void modelsWithoutRouteHaveNullFit() throws Exception {
-        given(models.listModels()).willReturn(List.of(new ModelView(SMALL, null, null)));
+        given(models.listModels(any())).willReturn(List.of(new ModelView(SMALL, null, null)));
 
         mvc.perform(get("/api/fleet/models").with(player()))
                 .andExpect(status().isOk())
@@ -151,6 +151,39 @@ class FleetControllerTest {
                 .andExpect(jsonPath("$.aircraftId").value(AIRCRAFT_ID.toString()))
                 .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
                 .andExpect(jsonPath("$.price").value(1_200_000));
+    }
+
+    /** {@code LONG} gated by its research, as fleet V7 seeds it. */
+    static com.airlinemanager.fleet.domain.model.AircraftModel gated(com.airlinemanager.fleet.domain.model.AircraftModel m) {
+        return new com.airlinemanager.fleet.domain.model.AircraftModel(m.id(), m.name(), m.maker(), m.rangeKm(),
+                m.cruiseKmh(), m.category(), m.cabinUnits(), m.maxBusiness(), m.maxFirst(), m.price(), m.checkACost(),
+                m.checkDCost(), "AIR-" + m.id().code());
+    }
+
+    @Test
+    void modelsCarryLockedAndUnlockResearchId() throws Exception {
+        given(models.listModels(any())).willReturn(List.of(new ModelView(SMALL, null, null),
+                new ModelView(gated(LONG), null, null, true)));
+
+        mvc.perform(get("/api/fleet/models").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].locked").value(false))
+                .andExpect(jsonPath("$[0].unlockResearchId").isEmpty())
+                .andExpect(jsonPath("$[1].modelId").value("NS-260"))
+                .andExpect(jsonPath("$[1].locked").value(true))
+                .andExpect(jsonPath("$[1].unlockResearchId").value("AIR-NS-260"));
+    }
+
+    @Test
+    void orderingALockedModelIs409WithTheResearchNeeded() throws Exception {
+        given(order.order(any())).willThrow(
+                new com.airlinemanager.fleet.domain.exception.ModelLockedException("NS-260", "AIR-NS-260"));
+
+        mvc.perform(post("/api/fleet/aircraft").with(player()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"modelId\":\"NS-260\",\"economy\":200,\"business\":20,\"first\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("fleet.model_locked"))
+                .andExpect(jsonPath("$.unlockResearchId").value("AIR-NS-260"));
     }
 
     @Test

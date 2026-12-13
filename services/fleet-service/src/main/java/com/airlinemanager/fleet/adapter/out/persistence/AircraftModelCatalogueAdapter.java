@@ -34,6 +34,7 @@ class AircraftModelCatalogueAdapter implements AircraftModelCatalogue {
     private static AircraftModel toDomain(AircraftModelJpaEntity e) {
         return new AircraftModel(new AircraftModelId(e.getModelId()), e.getName(), e.getMaker(), e.getRangeKm(),
                 e.getCruiseKmh(), new RunwayCategory(e.getCategory()), e.getCabinUnits(), e.getMaxBusiness(),
-                e.getMaxFirst(), Money.cash(e.getPrice()), Money.cash(e.getCheckACost()), Money.cash(e.getCheckDCost()));
+                e.getMaxFirst(), Money.cash(e.getPrice()), Money.cash(e.getCheckACost()), Money.cash(e.getCheckDCost()),
+                e.getUnlockResearchId());
     }
 }

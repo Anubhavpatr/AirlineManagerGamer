@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class CashFlowCategoryTest {
 
-    /** Every reason an asker sends today (fleet, network, operations in round 7). */
+    /** Every reason an asker sends today (fleet, network, operations in round 7; banking and research in round 8). */
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource({
             "flight.revenue,    flights",
@@ -30,6 +30,14 @@ class CashFlowCategoryTest {
             "hub.refund,        refunds",
             "audit.refund,      refunds",
             "study.refund,      refunds",
+            "loan.disbursement, loans",
+            "loan.installment,  loans",
+            "loan.repayment,    loans",
+            "loan.refund,       loans",
+            "research.budget,   research",
+            "research.purchase, research",
+            "research.refund,   research",
+            "lab.convert,       research",
     })
     void everyKnownReasonHasItsCategory(String reason, String category) {
         assertThat(CashFlowCategory.of(reason).code()).isEqualTo(category);
@@ -37,11 +45,11 @@ class CashFlowCategoryTest {
 
     @Test
     void theTableCoversEveryKnownReasonAndNothingMapsToOtherByName() {
-        assertThat(CashFlowCategory.KNOWN).hasSize(15).doesNotContainValue(CashFlowCategory.OTHER);
+        assertThat(CashFlowCategory.KNOWN).hasSize(23).doesNotContainValue(CashFlowCategory.OTHER);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"route.close", "reward.daily_login", "loan.repayment", "flight", "refund", ".refund",
+    @ValueSource(strings = {"route.close", "reward.daily_login", "loan.payment", "research", "lab.conversion", "flight", "refund", ".refund",
             "aircraft.lease", "", "ROUTE.OPEN", "route.open.extra"})
     @NullSource
     void anUnknownReasonIsOtherNeverAnError(String reason) {
@@ -58,6 +66,16 @@ class CashFlowCategoryTest {
     @Test
     void codesAndOrderAreStable() {
         assertThat(Arrays.stream(CashFlowCategory.values()).map(CashFlowCategory::code))
-                .containsExactly("flights", "aircraft", "maintenance", "network", "studies", "refunds", "other");
+                .containsExactly("flights", "aircraft", "maintenance", "network", "studies", "refunds", "loans",
+                        "research", "other");
+    }
+
+    /** Round 8: a loan or research refund stays with its context; other refunds are still refunds. */
+    @Test
+    void loanAndResearchRefundsBelongToTheirContext() {
+        assertThat(CashFlowCategory.of("loan.refund")).isEqualTo(CashFlowCategory.LOANS);
+        assertThat(CashFlowCategory.of("research.refund")).isEqualTo(CashFlowCategory.RESEARCH);
+        assertThat(CashFlowCategory.of("hub.refund")).isEqualTo(CashFlowCategory.REFUNDS);
+        assertThat(CashFlowCategory.of("lab.refund")).isEqualTo(CashFlowCategory.REFUNDS);
     }
 }

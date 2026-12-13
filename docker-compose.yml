@@ -211,6 +211,26 @@ services:
       kafka:
         condition: service_healthy
 
+  research-service:
+    build:
+      context: .
+      dockerfile: services/research-service/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      RESEARCH_DURATION_DIVISOR: ${RESEARCH_DURATION_DIVISOR:-1}
+    ports:
+      - "8090:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   banking-service:
     build:
       context: .
@@ -248,6 +268,7 @@ services:
       - network-service
       - fleet-service
       - operations-service
+      - research-service
       - banking-service
 
   frontend:

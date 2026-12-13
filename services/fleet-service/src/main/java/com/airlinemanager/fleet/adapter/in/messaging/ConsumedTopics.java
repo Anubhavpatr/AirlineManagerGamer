@@ -14,6 +14,11 @@ public final class ConsumedTopics {
     public static final String ROUTE_OPENED = "network.RouteOpened";
     public static final String ROUTE_CLOSED = "network.RouteClosed";
 
+    /** Round 8 (ADR 0028): {@code ResearchCompleted} v1, {@code AIRCRAFT_UNLOCK} effects. */
+    public static final String RESEARCH_EVENTS = "research.research.events.v1";
+    public static final String RESEARCH_COMPLETED = "research.ResearchCompleted";
+    public static final String AIRCRAFT_UNLOCK = "AIRCRAFT_UNLOCK";
+
     public static final String WORLD_EVENTS = "world.world.events.v1";
     public static final String GAME_WORLD_STARTED = "world.GameWorldStarted";
 

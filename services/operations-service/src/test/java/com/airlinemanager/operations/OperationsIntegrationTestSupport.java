@@ -101,6 +101,7 @@ abstract class OperationsIntegrationTestSupport {
     static final String WALLET_COMMANDS = "wallet.wallet.commands.v1";
     static final String RESULT_EVENTS = "operations.result.events.v1";
     static final String MARKET_EVENTS = "operations.market.events.v1";
+    static final String RESEARCH_EVENTS = "research.research.events.v1";
     static final long STARTING_CASH = 5_000_000;
     static final Instant GAME_EPOCH = Instant.parse("2026-12-14T00:00:00Z");
     /** Every day at 23:59: a route opened any time of a day flies that day. */
@@ -154,6 +155,11 @@ abstract class OperationsIntegrationTestSupport {
         @Bean
         NewTopic worldEventsTopic() {
             return TopicBuilder.name(WORLD_EVENTS).partitions(1).replicas(1).build();
+        }
+
+        @Bean
+        NewTopic researchEventsTopic() {
+            return TopicBuilder.name(RESEARCH_EVENTS).partitions(3).replicas(1).build();
         }
     }
 

@@ -5,6 +5,7 @@ import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.fleet.application.port.out.AircraftModelCatalogue;
 import com.airlinemanager.fleet.application.port.out.AircraftRepository;
 import com.airlinemanager.fleet.application.port.out.GameClockRepository;
+import com.airlinemanager.fleet.application.port.out.ModelUnlocks;
 import com.airlinemanager.fleet.application.port.out.ProcessedEvents;
 import com.airlinemanager.fleet.application.port.out.RouteReplica;
 import com.airlinemanager.fleet.application.port.out.RunwayCategories;
@@ -253,6 +254,21 @@ public final class InMemoryFakes {
         @Override
         public void save(GameClock clock) {
             this.clock = clock;
+        }
+    }
+
+    /** {@code player_unlocked_model} in memory: the PK {@code (player, model)} decides, as in the database. */
+    public static class InMemoryModelUnlocks implements ModelUnlocks {
+        public final Map<PlayerId, Set<AircraftModelId>> unlocked = new LinkedHashMap<>();
+
+        @Override
+        public Set<AircraftModelId> unlockedBy(PlayerId playerId) {
+            return Set.copyOf(unlocked.getOrDefault(playerId, Set.of()));
+        }
+
+        @Override
+        public boolean unlock(PlayerId playerId, AircraftModelId modelId, String researchId, Instant unlockedAt) {
+            return unlocked.computeIfAbsent(playerId, p -> new HashSet<>()).add(modelId);
         }
     }
 

@@ -212,7 +212,7 @@ class CashFlowIntegrationTest {
         assertThat(summary.get("income").asLong()).isEqualTo(income);
         assertThat(summary.get("expenses").asLong()).isEqualTo(expenses);
         assertThat(summary.get("net").asLong()).isEqualTo(income - expenses);
-        assertThat(summary.get("byCategory")).hasSize(7);
+        assertThat(summary.get("byCategory")).hasSize(9); // seven, plus loans and research (round 8)
         summary.get("byCategory").forEach(c -> {
             long[] expected = byCategory.getOrDefault(c.get("category").asText(), new long[3]);
             assertThat(c.get("income").asLong()).as(c.toString()).isEqualTo(expected[0]);
@@ -262,6 +262,54 @@ class CashFlowIntegrationTest {
         JsonNode network = summary.get("byCategory").get(3);
         assertThat(network.get("category").asText()).isEqualTo("network");
         assertThat(network.get("count").asLong()).isEqualTo(1);
+    }
+
+    /** Round 8 (brief section C.3, ADR 0028): loan and research reasons land in their own categories. */
+    @Test
+    void loanAndResearchMovementsHaveTheirOwnCategories() {
+        PlayerId player = openWalletNow();
+        credit(player, Currency.CASH, 1_000_000, "loan.disbursement");
+        debit(player, Currency.CASH, 100_000, "loan.installment");
+        debit(player, Currency.CASH, 50_000, "loan.repayment");
+        credit(player, Currency.CASH, 70_000, "lab.convert");
+        credit(player, Currency.RESEARCH_POINTS, 200_000, "research.budget");
+        debit(player, Currency.RESEARCH_POINTS, 150_000, "research.purchase");
+        credit(player, Currency.RESEARCH_POINTS, 150_000, "research.refund");
+
+        Map<String, String> cash = new HashMap<>();
+        allPages(player, 50).forEach(i -> cash.put(i.get("reason").asText(), i.get("category").asText()));
+        assertThat(cash).containsEntry("loan.disbursement", "loans").containsEntry("loan.installment", "loans")
+                .containsEntry("loan.repayment", "loans").containsEntry("lab.convert", "research");
+
+        JsonNode summary = get(player, "/api/wallets/me/summary", Map.of()).getBody();
+        Map<String, JsonNode> byCategory = new HashMap<>();
+        summary.get("byCategory").forEach(c -> byCategory.put(c.get("category").asText(), c));
+        assertThat(byCategory.get("loans").get("income").asLong()).isEqualTo(1_000_000);
+        assertThat(byCategory.get("loans").get("expenses").asLong()).isEqualTo(150_000);
+        assertThat(byCategory.get("loans").get("count").asLong()).isEqualTo(3);
+        assertThat(byCategory.get("research").get("income").asLong()).isEqualTo(70_000);
+        assertThat(byCategory.get("refunds").get("count").asLong()).isZero();
+
+        JsonNode rp = get(player, "/api/wallets/me/summary", Map.of("currency", "RESEARCH_POINTS")).getBody();
+        rp.get("byCategory").forEach(c -> {
+            if ("research".equals(c.get("category").asText())) {
+                assertThat(c.get("count").asLong()).isEqualTo(3);
+                assertThat(c.get("income").asLong()).isEqualTo(350_000);
+                assertThat(c.get("expenses").asLong()).isEqualTo(150_000);
+            } else {
+                assertThat(c.get("count").asLong()).as(c.toString()).isZero();
+            }
+        });
+    }
+
+    private void credit(PlayerId player, Currency currency, long amount, String reason) {
+        assertThat(creditWallet.credit(new CreditWalletCommand(UUID.randomUUID(), new RequestId(UUID.randomUUID()),
+                player, new Money(currency, amount), new Reason(reason)))).isEqualTo(CreditWalletUseCase.Outcome.CREDITED);
+    }
+
+    private void debit(PlayerId player, Currency currency, long amount, String reason) {
+        assertThat(debitWallet.debit(new DebitWalletCommand(UUID.randomUUID(), new RequestId(UUID.randomUUID()),
+                player, new Money(currency, amount), new Reason(reason)))).isEqualTo(DebitWalletUseCase.Outcome.DEBITED);
     }
 
     @Test

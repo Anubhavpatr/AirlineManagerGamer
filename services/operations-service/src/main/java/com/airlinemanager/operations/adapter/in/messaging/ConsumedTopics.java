@@ -19,6 +19,12 @@ public final class ConsumedTopics {
     public static final String AIRCRAFT_ASSIGNED = "fleet.AircraftAssigned";
     public static final String AIRCRAFT_UNASSIGNED = "fleet.AircraftUnassigned";
 
+    /** Round 8 (ADR 0028): {@code ResearchCompleted} v1, study discount effects. */
+    public static final String RESEARCH_EVENTS = "research.research.events.v1";
+    public static final String RESEARCH_COMPLETED = "research.ResearchCompleted";
+    public static final String AUDIT_DISCOUNT_PERCENT = "AUDIT_DISCOUNT_PERCENT";
+    public static final String SIMULATION_DISCOUNT_PERCENT = "SIMULATION_DISCOUNT_PERCENT";
+
     public static final String WORLD_EVENTS = "world.world.events.v1";
     public static final String GAME_WORLD_STARTED = "world.GameWorldStarted";
 

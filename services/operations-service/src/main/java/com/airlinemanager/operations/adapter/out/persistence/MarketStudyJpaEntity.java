@@ -58,6 +58,13 @@ class MarketStudyJpaEntity implements Persistable<UUID> {
     @Column(name = "cost", nullable = false)
     private long cost;
 
+    /** Round 8 (V2): the fee before the research discount, and the discount. */
+    @Column(name = "base_cost", nullable = false)
+    private long baseCost;
+
+    @Column(name = "discount_percent", nullable = false)
+    private short discountPercent;
+
     @Column(name = "debit_request_id", nullable = false)
     private UUID debitRequestId;
 
@@ -94,8 +101,8 @@ class MarketStudyJpaEntity implements Persistable<UUID> {
 
     static MarketStudyJpaEntity newRow(UUID studyId, UUID playerId, String kind, UUID routeId, String fromIata,
                                        String toIata, long distanceKm, int fromSize, int toSize, Long economyFare,
-                                       Long businessFare, Long firstFare, long cost, UUID debitRequestId,
-                                       Instant requestedAt) {
+                                       Long businessFare, Long firstFare, long cost, long baseCost,
+                                       int discountPercent, UUID debitRequestId, Instant requestedAt) {
         MarketStudyJpaEntity e = new MarketStudyJpaEntity();
         e.studyId = studyId;
         e.playerId = playerId;
@@ -110,6 +117,8 @@ class MarketStudyJpaEntity implements Persistable<UUID> {
         e.businessFare = businessFare;
         e.firstFare = firstFare;
         e.cost = cost;
+        e.baseCost = baseCost;
+        e.discountPercent = (short) discountPercent;
         e.debitRequestId = debitRequestId;
         e.requestedAt = requestedAt;
         e.isNew = true;
@@ -145,6 +154,8 @@ class MarketStudyJpaEntity implements Persistable<UUID> {
     Long getBusinessFare() { return businessFare; }
     Long getFirstFare() { return firstFare; }
     long getCost() { return cost; }
+    long getBaseCost() { return baseCost; }
+    short getDiscountPercent() { return discountPercent; }
     UUID getDebitRequestId() { return debitRequestId; }
     String getStatus() { return status; }
     String getCancelReason() { return cancelReason; }

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.TestTemplate;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -81,5 +82,57 @@ class FleetMessagePactProviderTest {
     MessageAndMetadata aircraftRefund() {
         return WIRE.message(new AircraftRefundRequested(id(), AT, AircraftId.newId(), PLAYER, REQUEST, AMOUNT,
                 RequestId.newId()));
+    }
+
+    // operations-service and home-view-service: aircraft events
+
+    static final PlayerId FLEET_PLAYER = PlayerId.of("cccccccc-dddd-eeee-ffff-000000000000");
+    static final AircraftId AIRCRAFT = AircraftId.of("dddddddd-eeee-ffff-0000-111111111111");
+    static final RouteId ROUTE = RouteId.of("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+    static final AircraftModelId MODEL = new AircraftModelId("MR-170");
+    static final Registration REGISTRATION = new Registration("AM-K7Q2");
+
+    static MessageAndMetadata assigned() {
+        return WIRE.message(new AircraftAssigned(id(), AT, AIRCRAFT, FLEET_PLAYER, ROUTE, 2, List.of(480, 5520),
+                new CabinLayout(150, 20, 0), 850, 900, 5837));
+    }
+
+    @PactVerifyProvider("fleet.AircraftAssigned v1")
+    MessageAndMetadata aircraftAssigned() {
+        return assigned();
+    }
+
+    @PactVerifyProvider("fleet.AircraftAssigned v1: full supply fields")
+    MessageAndMetadata aircraftAssignedWithSupply() {
+        return assigned();
+    }
+
+    /** No current AircraftAssigned lacks a supply field (round 7 made them all mandatory): the full event passes. */
+    @PactVerifyProvider("fleet.AircraftAssigned v1: a field missing")
+    MessageAndMetadata aircraftAssignedWithoutSupply() {
+        return assigned();
+    }
+
+    @PactVerifyProvider("fleet.AircraftUnassigned v1")
+    MessageAndMetadata aircraftUnassigned() {
+        return WIRE.message(new AircraftUnassigned(id(), AT, AIRCRAFT, FLEET_PLAYER, ROUTE, UnassignReason.PLAYER));
+    }
+
+    @PactVerifyProvider("fleet.AircraftDeliveryScheduled v1")
+    MessageAndMetadata aircraftDeliveryScheduled() {
+        return WIRE.message(new AircraftDeliveryScheduled(id(), AT, AIRCRAFT, FLEET_PLAYER, MODEL, REGISTRATION,
+                Instant.parse("2026-12-15T10:00:00Z")));
+    }
+
+    @PactVerifyProvider("fleet.AircraftDelivered v1")
+    MessageAndMetadata aircraftDelivered() {
+        return WIRE.message(new AircraftDelivered(id(), AT, AIRCRAFT, FLEET_PLAYER, MODEL, "MR 170", REGISTRATION,
+                new CabinLayout(150, 20, 0)));
+    }
+
+    @PactVerifyProvider("fleet.AircraftSold v1")
+    MessageAndMetadata aircraftSold() {
+        return WIRE.message(new AircraftSold(id(), AT, AIRCRAFT, FLEET_PLAYER, MODEL, REGISTRATION,
+                Money.cash(4_000_000), REQUEST));
     }
 }

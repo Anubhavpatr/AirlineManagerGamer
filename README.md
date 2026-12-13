@@ -6,7 +6,39 @@ all runnable with Docker Compose.
 
 **Read [`ARCHITECTURE.md`](ARCHITECTURE.md) before changing code.** It defines the bounded
 contexts, package layout, messaging rules and the Home screen read model. Decisions are recorded
-in [`docs/adr/`](docs/adr/).
+in [`docs/adr/`](docs/adr/):
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-pessimistic-locking.md) | Pessimistic locking |
+| [0002](docs/adr/0002-player-context.md) | Player context |
+| [0003](docs/adr/0003-wallet-context.md) | Wallet context |
+| [0004](docs/adr/0004-home-view.md) | Home view |
+| [0005](docs/adr/0005-world-context.md) | World context |
+| [0006](docs/adr/0006-wallet-credit-debit.md) | Wallet credit and debit |
+| [0007](docs/adr/0007-frontend-routing-and-profile.md) | Frontend routing and profile |
+| [0008](docs/adr/0008-network-context.md) | Network context |
+| [0009](docs/adr/0009-home-routes-projection.md) | Home routes projection |
+| [0010](docs/adr/0010-frontend-network.md) | Frontend network |
+| [0011](docs/adr/0011-fleet-context.md) | Fleet context |
+| [0012](docs/adr/0012-runway-category-and-home-fleet.md) | Runway category and Home fleet |
+| [0013](docs/adr/0013-frontend-fleet.md) | Frontend fleet |
+| [0014](docs/adr/0014-airport-markets-and-home-hubs.md) | Airport markets and Home hubs |
+| [0015](docs/adr/0015-network-hubs-audits-and-pricing.md) | Network hubs, audits and pricing |
+| [0016](docs/adr/0016-frontend-hubs-and-airport-browser.md) | Frontend hubs and airport browser |
+| [0017](docs/adr/0017-operations-context.md) | Operations context |
+| [0018](docs/adr/0018-outbox-relay-mini-transactions.md) | Outbox relay with mini transactions |
+| [0019](docs/adr/0019-database-coordination-and-job-leases.md) | Database coordination and job leases (lock inventory) |
+| [0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md) | Delivery delay and selling aircraft |
+| [0021](docs/adr/0021-weekly-calendar.md) | Weekly calendar |
+| [0022](docs/adr/0022-frontend-delivery-sale-calendar.md) | Frontend delivery, sale and calendar |
+| [0023](docs/adr/0023-operations-upstream-and-home.md) | Operations upstream and Home |
+| [0024](docs/adr/0024-frontend-operations.md) | Frontend operations |
+| [0025](docs/adr/0025-wallet-cash-flow.md) | Wallet cash flow |
+| [0026](docs/adr/0026-research-context.md) | Research context |
+| [0027](docs/adr/0027-banking-context.md) | Banking context |
+| [0028](docs/adr/0028-research-upstream-unlocks-and-discounts.md) | Research upstream: aircraft unlocks and study discounts |
+| [0029](docs/adr/0029-frontend-research-and-bank.md) | Frontend research and bank |
 
 ## Layout
 
@@ -152,6 +184,9 @@ docker compose -f docker-compose-small.yml down      # keeps the data
 - Reset all data (database and Kafka topics): `docker compose -f docker-compose-small.yml down -v`.
 - Both compose files publish 5433 and 9092: stop one stack before starting the other. Their
   containers and volumes are separate (project `airline-manager-small`).
+- `start-all.ps1` starts research (8090) and banking (8091) with the others (`-Only research,banking`
+  for just those two). Researches run in real time (5 min to 3 h); to try the tree quickly, set
+  `RESEARCH_DURATION_DIVISOR=60` in `.env` (every duration divided by 60, never below 1 s).
 
 Run one service alone, for example to debug it:
 

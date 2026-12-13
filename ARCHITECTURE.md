@@ -229,8 +229,9 @@ Every service may run as many replicas. These rules hold for all code:
   `idle_in_transaction_session_timeout = 30s` (Hikari `connection-init-sql`). A lock or statement
   timeout becomes HTTP 503 `system.busy` with `Retry-After`, and a retry (then DLT) for Kafka
   listeners.
-- The lock inventory (every lock site, what it protects and why) is in ADR 0019; add a row when
-  you add a lock.
+- The lock inventory (every lock site, what it protects and why) and the jobs table are in ADR 0019
+  (up to date through round 8: research, banking, the fleet unlock replica and the operations study
+  discounts); add a row when you add a lock or a job.
 
 ### Value objects
 - Java `record`s, validated in the compact constructor, immutable, no identity.
@@ -676,7 +677,9 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   Banking-service sends `wallet.CreditRequested` (reasons `loan.disbursement`, `loan.refund`) and
   `wallet.DebitRequested` (reasons `loan.installment`, `loan.repayment`) through its own outbox; each
   `requestId` is a UUID v5 of `loan:<loanId>:disburse`, `…:installment:<n>`, `…:repay:<n>` or
-  `…:refund:<requestId>` ([ADR 0027](docs/adr/0027-banking-context.md)).
+  `…:refund:<requestId>` ([ADR 0027](docs/adr/0027-banking-context.md)). No service consumes it
+  yet; the progression service (round 9) will read `LoanDisbursed.weeklyPayment` and the closing
+  events to charge one seventh of the weekly payment per game day against the structural profit.
 - `research.research.events.v1` (key `playerId`): all of one player's research events in order
   (`ResearchStarted`, `ResearchCompleted`). Research-service sends `wallet.CreditRequested` (reasons
   `research.budget` and `research.refund` in `RESEARCH_POINTS`, `lab.convert` in `CASH`) and
@@ -896,6 +899,17 @@ starts with a failing test. Do not mock domain objects.
 5. Add `ArchitectureTest` (copy from `auth-service`).
 6. Define topic(s) and event payload records; document them in section 7 / the ADR.
 7. Add consumers in `home-view-service` if the Home screen shows the new data.
+8. Wire it everywhere, as `research-service` (8090) and `banking-service` (8091) were in round 8:
+   the service and the gateway's `depends_on` in `docker-compose.yml`; the gateway's Java routes
+   (`GatewayProperties`, `WebClientConfig`, `ProxyController`, `ProxyControllerTest`) and its three
+   ymls; the CI image matrix in `.github/workflows/ci.yml`; `scripts/local/start-all.ps1` and
+   `status.ps1`; `.env.example` (DB URL with its schema, gateway route URL); the README port table,
+   service tree and schema list. Its V1 also holds `job_lease` when it has jobs.
+9. Its `application.yml` sets the DB timeouts (section 5), and its tests include
+   `ArchitectureTest`, `NoRemoteCallInTransactionRulesTest` and `CoordinationSourceRulesTest`.
+10. From round 9 on, every event or HTTP endpoint it produces or consumes ships with a Pact
+    contract (consumer test writes `contracts/pacts/<consumer>-<provider>.json`, provider test
+    verifies it), in the same round ([round 9 brief](docs/next/round-9-brief.md), Part 1).
 
 ---
 
@@ -958,5 +972,6 @@ When you work in this repository:
 | 6b | Delivery delay, selling aircraft, weekly calendar (round 6; [ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md), [0021](docs/adr/0021-weekly-calendar.md), [0022](docs/adr/0022-frontend-delivery-sale-calendar.md); [brief](docs/next/round-6-brief.md)) | done (merged; builders' fast checks green; Testcontainers suites and the extended `e2e` pending in CI) |
 | 7 | Operations and revenue (round 7): `operations-service` with demand, fares, flights from the weekly calendar, daily settlement through the wallet, paid simulations and audits ([ADR 0017](docs/adr/0017-operations-context.md)); market sizes on `RouteOpened`, supply fields on `AircraftAssigned`, Home daily result ([ADR 0023](docs/adr/0023-operations-upstream-and-home.md)); `/operations` page and Home profit chip ([ADR 0024](docs/adr/0024-frontend-operations.md)); [brief](docs/next/round-7-brief.md) | done (merged; builders' fast checks green; Testcontainers suites and the extended `e2e` pending in CI) |
 | 7c | Wallet cash flow: history of the player's money movements (keyset pages, categories) and a period summary, read-only over `wallet_request` ([ADR 0025](docs/adr/0025-wallet-cash-flow.md)); game-day grouping, forecast and frontend page deferred | done (wallet fast checks green; `CashFlowIntegrationTest` pending in CI) |
-| 8 | Progression (round 8): stars from the 7-day average result, passenger characteristics, the expenses setting, ranking; [brief](docs/next/round-8-brief.md) | next (brief) |
+| 8 | Research and loans (round 8): `research-service` (R&D tree, daily R$ budget, the Lab; [ADR 0026](docs/adr/0026-research-context.md)), `banking-service` (five banks, daily rates, express loans, weekly installments; [ADR 0027](docs/adr/0027-banking-context.md)), aircraft unlocks in fleet and study discounts in operations, wallet categories `loans` and `research` ([ADR 0028](docs/adr/0028-research-upstream-unlocks-and-discounts.md)); `/research` and `/bank` pages ([ADR 0029](docs/adr/0029-frontend-research-and-bank.md)); [brief](docs/next/round-8-research-loans-brief.md) | done (merged; builders' fast checks green; Testcontainers suites and the extended `e2e` pending in CI) |
+| 9 | Pact contracts between the services (file-based, no broker) and progression: stars, characteristics (incl. research bonus points), spending level, ranking, loan installments in the structural profit; [brief](docs/next/round-9-brief.md) | next (brief) |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

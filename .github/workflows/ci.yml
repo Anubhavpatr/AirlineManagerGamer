@@ -151,6 +151,7 @@ jobs:
           - { image: network-service,   context: .,            dockerfile: services/network-service/Dockerfile }
           - { image: fleet-service,     context: .,            dockerfile: services/fleet-service/Dockerfile }
           - { image: operations-service, context: .,           dockerfile: services/operations-service/Dockerfile }
+          - { image: research-service,  context: .,            dockerfile: services/research-service/Dockerfile }
           - { image: banking-service,   context: .,            dockerfile: services/banking-service/Dockerfile }
           - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
     steps:

@@ -62,7 +62,7 @@ class ProxyControllerTest {
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) {
         String url = "http://localhost:" + downstream.getAddress().getPort();
-        for (String service : new String[]{"auth", "player", "wallet", "home-view", "world", "network", "fleet", "operations", "banking"}) {
+        for (String service : new String[]{"auth", "player", "wallet", "home-view", "world", "network", "fleet", "operations", "research", "banking"}) {
             registry.add("app.routes." + service + "-service-url", () -> url);
         }
     }
@@ -109,7 +109,8 @@ class ProxyControllerTest {
                 "/api/world/clock", "/api/world/airports/DXB", "/api/network/routes",
                 "/api/network/routes/0b8f6a7e-1111-2222-3333-444455556666", "/api/fleet/models",
                 "/api/fleet/aircraft/0b8f6a7e-1111-2222-3333-444455556666", "/api/operations/routes",
-                "/api/operations/results?days=7", "/api/banking/banks", "/api/banking/loans"}) {
+                "/api/operations/results?days=7", "/api/research", "/api/research/GEN-LAB-1",
+                "/api/research/lab", "/api/banking/banks", "/api/banking/loans"}) {
             client.get().uri(path).header("Authorization", token).exchange()
                     .expectStatus().isOk()
                     .expectBody().jsonPath("$.path").isEqualTo(path);

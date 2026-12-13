@@ -69,7 +69,7 @@ class ScheduleAircraftUseCaseTest {
     final UnassignAircraftService unassign = new UnassignAircraftService(aircraft, clocks, events, clock);
     final GetFleetService fleet = new GetFleetService(aircraft, clocks, clock);
     final OrderAircraftService order = new OrderAircraftService(new InMemoryModelCatalogue(LONG, SMALL), aircraft,
-            events, new Random(1), clock);
+            new InMemoryFakes.InMemoryModelUnlocks(), events, new Random(1), clock);
     /** Zero delivery time; the delivery job (DeliveryService) moves the paid aircraft into service (ADR 0020). */
     final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock,
             INSTANT_DELIVERY);

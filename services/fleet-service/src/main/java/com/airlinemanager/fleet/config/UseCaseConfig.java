@@ -1,5 +1,8 @@
 package com.airlinemanager.fleet.config;
 
+import com.airlinemanager.fleet.application.service.UnlockModelsService;
+import com.airlinemanager.fleet.application.port.in.UnlockModelsUseCase;
+import com.airlinemanager.fleet.application.port.out.ModelUnlocks;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.fleet.application.port.in.CacheGameClockUseCase;
 import com.airlinemanager.fleet.application.port.in.ConfigureCabinUseCase;
@@ -81,15 +84,21 @@ class UseCaseConfig {
     }
 
     @Bean
-    GetModelsQuery getModelsQuery(AircraftModelCatalogue catalogue, RouteResolver routes) {
-        return new GetModelsService(catalogue, routes);
+    GetModelsQuery getModelsQuery(AircraftModelCatalogue catalogue, RouteResolver routes, ModelUnlocks unlocks) {
+        return new GetModelsService(catalogue, routes, unlocks);
+    }
+
+    @Bean
+    UnlockModelsUseCase unlockModelsUseCase(AircraftModelCatalogue catalogue, ModelUnlocks unlocks,
+                                            ProcessedEvents processedEvents) {
+        return new UnlockModelsService(catalogue, unlocks, processedEvents);
     }
 
     @Bean
     OrderAircraftUseCase orderAircraftUseCase(AircraftModelCatalogue catalogue, AircraftRepository aircraft,
-                                              DomainEventPublisher publisher, RandomGenerator registrationRandom,
-                                              Clock clock) {
-        return new OrderAircraftService(catalogue, aircraft, publisher, registrationRandom, clock);
+                                              ModelUnlocks unlocks, DomainEventPublisher publisher,
+                                              RandomGenerator registrationRandom, Clock clock) {
+        return new OrderAircraftService(catalogue, aircraft, unlocks, publisher, registrationRandom, clock);
     }
 
     @Bean

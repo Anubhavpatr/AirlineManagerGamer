@@ -49,6 +49,10 @@ class AircraftModelJpaEntity {
     @Column(name = "check_d_cost", nullable = false)
     private long checkDCost;
 
+    /** Round 8 (V7): {@code AIR-<modelId>} for a gated model, else null. */
+    @Column(name = "unlock_research_id")
+    private String unlockResearchId;
+
     protected AircraftModelJpaEntity() {
     }
 
@@ -64,4 +68,5 @@ class AircraftModelJpaEntity {
     long getPrice() { return price; }
     long getCheckACost() { return checkACost; }
     long getCheckDCost() { return checkDCost; }
+    String getUnlockResearchId() { return unlockResearchId; }
 }

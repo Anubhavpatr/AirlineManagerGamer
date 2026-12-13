@@ -102,6 +102,7 @@ class FleetServiceIntegrationTest {
     static final String WALLET_COMMANDS = "wallet.wallet.commands.v1";
     static final String ROUTE_TOPIC = "network.route.events.v1";
     static final String WORLD_TOPIC = "world.world.events.v1";
+    static final String RESEARCH_TOPIC = "research.research.events.v1";
     static final String ROUTE_DLT = "network.route.events.v1.fleet-service.dlt";
     static final long STARTING_CASH = 50_000_000;
 
@@ -147,6 +148,11 @@ class FleetServiceIntegrationTest {
         NewTopic worldEventsTopic() {
             return TopicBuilder.name(WORLD_TOPIC).partitions(1).replicas(1).build();
         }
+
+        @Bean
+        NewTopic researchEventsTopic() {
+            return TopicBuilder.name(RESEARCH_TOPIC).partitions(3).replicas(1).build();
+        }
     }
 
     @Autowired TestRestTemplate http;
@@ -185,6 +191,47 @@ class FleetServiceIntegrationTest {
     }
 
     // --- tests ---------------------------------------------------------------------------------
+
+    /**
+     * Round 8 (brief section C.1, ADR 0028): a gated model is refused with {@code fleet.model_locked} and shown
+     * locked; research-service's exact {@code ResearchCompleted} JSON (with an unknown kind and a null entry)
+     * unlocks it for that player only, and the order then goes through.
+     */
+    @Test
+    void aResearchUnlockLetsThePlayerOrderAGatedModel() throws Exception {
+        String player = UUID.randomUUID().toString();
+        ResponseEntity<JsonNode> refused = order(player, "MR-170", 150, 15, 0);
+        assertThat(refused.getStatusCode().value()).isEqualTo(409);
+        assertThat(refused.getBody().get("code").asText()).isEqualTo("fleet.model_locked");
+        assertThat(refused.getBody().get("unlockResearchId").asText()).isEqualTo("AIR-MR-170");
+        assertThat(lockedModel(player, "MR-170")).isTrue();
+        assertThat(get(player, "/api/fleet/models").getBody().findValuesAsText("unlockResearchId"))
+                .contains("AIR-MR-170");
+
+        WALLET.send(RESEARCH_TOPIC, player, envelope("research.ResearchCompleted", "PlayerResearch", player, """
+                {"playerId":"%s","researchId":"AIR-MR-170","track":"AIRCRAFT","level":1,"completedAt":"%s",\
+                "effects":[{"kind":"AIRCRAFT_UNLOCK","ref":"MR-170","value":null},null,\
+                {"kind":"SOMETHING_NEW","ref":"X","value":3}]}""".formatted(player, Instant.now())));
+        await("MR-170 to be unlocked", () -> !lockedModel(player, "MR-170"));
+
+        ResponseEntity<JsonNode> ordered = order(player, "MR-170", 150, 15, 0);
+        assertThat(ordered.getStatusCode().value()).isEqualTo(202);
+        assertThat(ordered.getBody().get("price").asLong()).isEqualTo(4_800_000);
+
+        String other = UUID.randomUUID().toString();
+        assertThat(lockedModel(other, "MR-170")).isTrue();
+        assertThat(order(other, "MR-170", 150, 15, 0).getStatusCode().value()).isEqualTo(409);
+        assertThat(lockedModel(player, "KS-40")).isFalse();
+    }
+
+    boolean lockedModel(String player, String modelId) {
+        for (JsonNode model : get(player, "/api/fleet/models").getBody()) {
+            if (modelId.equals(model.get("modelId").asText())) {
+                return model.get("locked").asBoolean();
+            }
+        }
+        throw new AssertionError("No model " + modelId);
+    }
 
     @Test
     void paidPurchaseIsDeliveredAndPublished() throws Exception {

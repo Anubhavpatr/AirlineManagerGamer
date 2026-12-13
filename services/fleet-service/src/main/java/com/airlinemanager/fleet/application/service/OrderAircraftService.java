@@ -6,6 +6,7 @@ import com.airlinemanager.fleet.application.port.in.OrderAircraftCommand;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftUseCase;
 import com.airlinemanager.fleet.application.port.out.AircraftModelCatalogue;
 import com.airlinemanager.fleet.application.port.out.AircraftRepository;
+import com.airlinemanager.fleet.application.port.out.ModelUnlocks;
 import com.airlinemanager.fleet.domain.exception.ModelNotFoundException;
 import com.airlinemanager.fleet.domain.model.Aircraft;
 import com.airlinemanager.fleet.domain.model.AircraftId;
@@ -21,8 +22,12 @@ import java.time.Instant;
 import java.util.random.RandomGenerator;
 
 /**
- * Orders an aircraft: registration lock, unique registration, new aircraft and its two outbox rows
- * ({@code fleet.AircraftOrdered} and {@code wallet.DebitRequested}), all in one transaction.
+ * Orders an aircraft: research gate, registration lock, unique registration, new aircraft and its two outbox
+ * rows ({@code fleet.AircraftOrdered} and {@code wallet.DebitRequested}), all in one transaction.
+ *
+ * <p>The research gate (round 8, ADR 0028) reads fleet's own replica {@code player_unlocked_model} inside this
+ * transaction: no remote call (R2). It takes no lock: unlocks are only ever added, so a read that misses an
+ * unlock committed a moment later only refuses an order the player can retry.
  */
 public class OrderAircraftService implements OrderAircraftUseCase {
 
@@ -30,14 +35,16 @@ public class OrderAircraftService implements OrderAircraftUseCase {
 
     private final AircraftModelCatalogue catalogue;
     private final AircraftRepository aircraft;
+    private final ModelUnlocks unlocks;
     private final DomainEventPublisher eventPublisher;
     private final RandomGenerator random;
     private final Clock clock;
 
-    public OrderAircraftService(AircraftModelCatalogue catalogue, AircraftRepository aircraft,
+    public OrderAircraftService(AircraftModelCatalogue catalogue, AircraftRepository aircraft, ModelUnlocks unlocks,
                                 DomainEventPublisher eventPublisher, RandomGenerator random, Clock clock) {
         this.catalogue = catalogue;
         this.aircraft = aircraft;
+        this.unlocks = unlocks;
         this.eventPublisher = eventPublisher;
         this.random = random;
         this.clock = clock;
@@ -49,6 +56,9 @@ public class OrderAircraftService implements OrderAircraftUseCase {
         AircraftModel model = catalogue.findById(command.modelId())
                 .orElseThrow(() -> new ModelNotFoundException("No aircraft model " + command.modelId()));
         command.cabin().requireFits(model.snapshot()); // fail before taking the lock
+        if (model.isGated()) {
+            model.requireUnlockedFor(unlocks.unlockedBy(command.playerId())); // fleet.model_locked (409)
+        }
 
         // Lock first: a concurrent order of the same player waits here until this one commits,
         // then sees its registration in the check below.

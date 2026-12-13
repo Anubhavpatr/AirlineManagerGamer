@@ -10,6 +10,7 @@ import com.airlinemanager.fleet.domain.exception.AirportsUnavailableException;
 import com.airlinemanager.fleet.domain.exception.CheckNotNeededException;
 import com.airlinemanager.fleet.domain.exception.InvalidCabinException;
 import com.airlinemanager.fleet.domain.exception.InvalidScheduleException;
+import com.airlinemanager.fleet.domain.exception.ModelLockedException;
 import com.airlinemanager.fleet.domain.exception.ModelNotFoundException;
 import com.airlinemanager.fleet.domain.exception.OutOfRangeException;
 import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
@@ -47,6 +48,7 @@ class ApiExceptionHandler {
             Map.entry(InvalidScheduleException.class, HttpStatus.BAD_REQUEST),
             Map.entry(ScheduleOverlapException.class, HttpStatus.CONFLICT),
             Map.entry(ModelNotFoundException.class, HttpStatus.NOT_FOUND),
+            Map.entry(ModelLockedException.class, HttpStatus.CONFLICT),
             Map.entry(AircraftNotFoundException.class, HttpStatus.NOT_FOUND),
             Map.entry(OutOfRangeException.class, HttpStatus.CONFLICT),
             Map.entry(RunwayTooShortException.class, HttpStatus.CONFLICT),
@@ -62,7 +64,12 @@ class ApiExceptionHandler {
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomain(DomainException e) {
-        return problem(STATUS.getOrDefault(e.getClass(), HttpStatus.UNPROCESSABLE_ENTITY), e.code(), e.getMessage());
+        ProblemDetail problem = problem(STATUS.getOrDefault(e.getClass(), HttpStatus.UNPROCESSABLE_ENTITY), e.code(),
+                e.getMessage());
+        if (e instanceof ModelLockedException locked) {
+            problem.setProperty("unlockResearchId", locked.unlockResearchId());
+        }
+        return problem;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

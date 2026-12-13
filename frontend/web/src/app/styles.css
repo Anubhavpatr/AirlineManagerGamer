@@ -44,7 +44,7 @@ a { color: var(--accent); }
 .auth__submit { padding: 0.7rem; border: 0; border-radius: 8px; background: var(--accent); color: #1c1400; font-weight: 600; }
 
 /* home layout */
-.home { min-height: 100vh; display: grid; grid-template-rows: auto 1fr auto; gap: 1rem; padding: 1rem; }
+.home { min-height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; gap: 1rem; padding: 1rem; }
 .home--centered { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; }
 .home__status { color: var(--muted); }
 .home__top { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; }
@@ -505,3 +505,69 @@ a.button { display: inline-block; text-decoration: none; text-align: center; }
 .model-card--locked { border-style: dashed; }
 .model-card__lock { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .study-fee__base { color: var(--muted); }
+
+/* standing, ranking, research points, characteristics (round 9, ADR 0032) */
+.home-standing { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
+.home-standing__link { display: inline-flex; align-items: center; gap: 0.75rem; padding: 0.35rem 0.75rem; border-radius: 999px;
+  background: var(--panel); border: 1px solid var(--panel-edge); color: var(--text); text-decoration: none; }
+.home-standing__link:hover { border-color: var(--accent); }
+.home-standing__rank { display: inline-flex; align-items: baseline; gap: 0.4rem; font-variant-numeric: tabular-nums; }
+.home-standing__strip { display: inline-flex; align-items: center; gap: 0.5rem; }
+.home-standing__caption { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.stars-badge { display: inline-flex; align-items: baseline; gap: 0.45rem; white-space: nowrap; }
+.stars-badge__stars { font-weight: 700; color: var(--accent); }
+.stars-badge--none .stars-badge__stars { font-weight: 400; color: var(--muted); }
+.stars-badge__tier { padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em;
+  border: 1px solid var(--panel-edge); color: var(--muted); }
+.stars-badge--continental .stars-badge__tier { border-color: rgba(255, 207, 90, 0.5); color: var(--accent); }
+.stars-badge--global .stars-badge__tier { border-color: var(--accent); background: rgba(255, 207, 90, 0.15); color: var(--accent); }
+.trend { font-size: 0.8rem; font-weight: 700; }
+.trend--up { color: var(--gain); }
+.trend--down { color: var(--danger); }
+.trend--same { color: var(--muted); }
+.profit-strip { position: relative; display: flex; align-items: stretch; gap: 4px; height: 72px; width: 100%; max-width: 420px; }
+.profit-strip--compact { height: 32px; width: 140px; gap: 3px; }
+.profit-strip__baseline { position: absolute; left: 0; right: 0; height: 1px; background: var(--panel-edge); }
+.profit-strip__day { position: relative; flex: 1; }
+.profit-strip__bar { position: absolute; left: 0; right: 0; min-height: 1px; border-radius: 2px; }
+.profit-strip__bar--gain { background: var(--gain); }
+.profit-strip__bar--loss { background: var(--danger); }
+.profit-strip__bar--even { background: var(--muted); }
+.profit-strip__bar--missing { top: 0; bottom: 0; border: 1px dashed var(--panel-edge); background: transparent; }
+.profit-strip__marker { position: absolute; left: -2px; right: -2px; height: 2px; margin-bottom: -1px; background: var(--text); }
+.standing { display: flex; flex-direction: column; gap: 0.8rem; }
+.standing__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; font-size: 1.1rem; }
+.standing__average, .standing__next { margin: 0; }
+.ranking { display: flex; flex-direction: column; gap: 0.8rem; }
+.ranking__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.ranking__filter-label { font-size: 0.85rem; color: var(--muted); }
+.ranking__day { margin-left: auto; font-size: 0.85rem; color: var(--muted); }
+.ranking__row--own { background: rgba(255, 207, 90, 0.1); }
+.ranking__row--own th { color: var(--accent); }
+.ranking__you { font-weight: 400; color: var(--muted); }
+.ranking__gap td { color: var(--muted); text-align: center; }
+.ranking__pages { display: flex; align-items: center; gap: 0.75rem; }
+.points { display: flex; flex-direction: column; gap: 0.8rem; }
+.points__pool { margin: 0; }
+.points__pool strong { color: var(--accent); }
+.points__meter { width: 120px; }
+.points__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1.25rem; }
+.points__form .field { min-width: 180px; }
+.points__final { color: var(--danger); font-weight: 600; }
+.characteristics { display: flex; flex-direction: column; gap: 0.9rem; }
+.characteristics__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.75rem; }
+.characteristic { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.7rem 0.8rem; border-radius: 10px;
+  background: rgba(14, 32, 54, 0.7); border: 1px solid var(--panel-edge); }
+.characteristic__head { display: flex; justify-content: space-between; gap: 0.5rem; }
+.characteristic__name { font-weight: 600; }
+.characteristic__value { font-weight: 700; font-variant-numeric: tabular-nums; }
+.characteristic--good .characteristic__value { color: var(--gain); }
+.characteristic--poor .characteristic__value { color: var(--danger); }
+.characteristic__track { position: relative; height: 6px; border-radius: 999px; background: rgba(120, 180, 230, 0.12); overflow: hidden; }
+.characteristic__fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--muted); }
+.characteristic--good .characteristic__fill { background: var(--gain); }
+.characteristic--poor .characteristic__fill { background: var(--danger); }
+.characteristic__research { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); opacity: 0.85; }
+.characteristic__bonus, .characteristic__share { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.spending { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1.25rem; }
+.spending .field { min-width: 220px; flex: 1; }

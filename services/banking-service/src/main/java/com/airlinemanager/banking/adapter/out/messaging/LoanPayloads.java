@@ -29,4 +29,12 @@ public final class LoanPayloads {
     /** {@code banking.LoanDefaulted} v1. */
     public record LoanDefaultedPayloadV1(String loanId, String playerId, long remaining) {
     }
+
+    /**
+     * {@code banking.LoanTermsChanged} v1 (round 9 brief, B2): the weekly payment of a disbursed loan changed;
+     * {@code reason} one of {@code REPAYMENT}, {@code SHORTEN}, {@code PENALTY}; {@code changedAt} ISO instant.
+     */
+    public record LoanTermsChangedPayloadV1(String loanId, String playerId, long weeklyPayment, int weeksLeft,
+                                            long remaining, String reason, String changedAt) {
+    }
 }

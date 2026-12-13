@@ -58,4 +58,17 @@ class OutboxDomainEventPublisherTest {
         assertThat(refunded.payload()).isEqualTo(new MoneyRequestPayloadV1(refund.toString(), PLAYER.toString(),
                 "CASH", 5_000, "loan.refund"));
     }
+
+    @Test
+    void loanTermsChangedGoesToTheLoanTopicWithReasonAndChangedAt() {
+        OutboxMessage m = OutboxDomainEventPublisher.toOutboxMessage(new com.airlinemanager.banking.domain.event
+                .LoanTermsChanged(UUID.randomUUID(), AT, LOAN, PLAYER, 7_500, 8, 60_000,
+                com.airlinemanager.banking.domain.model.LoanTermsChangeReason.REPAYMENT, AT));
+        assertThat(m.topic()).isEqualTo("banking.loan.events.v1");
+        assertThat(m.eventType()).isEqualTo("banking.LoanTermsChanged");
+        assertThat(m.eventVersion()).isEqualTo(1);
+        assertThat(m.aggregateId()).isEqualTo(PLAYER.toString());
+        assertThat(m.payload()).isEqualTo(new LoanPayloads.LoanTermsChangedPayloadV1(LOAN.toString(),
+                PLAYER.toString(), 7_500, 8, 60_000, "REPAYMENT", "2026-12-11T10:00:00Z"));
+    }
 }

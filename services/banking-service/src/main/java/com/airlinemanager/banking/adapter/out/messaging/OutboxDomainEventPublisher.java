@@ -5,6 +5,7 @@ import com.airlinemanager.banking.adapter.out.messaging.LoanPayloads.LoanDisburs
 import com.airlinemanager.banking.adapter.out.messaging.LoanPayloads.LoanInstallmentMissedPayloadV1;
 import com.airlinemanager.banking.adapter.out.messaging.LoanPayloads.LoanInstallmentPaidPayloadV1;
 import com.airlinemanager.banking.adapter.out.messaging.LoanPayloads.LoanRepaidPayloadV1;
+import com.airlinemanager.banking.adapter.out.messaging.LoanPayloads.LoanTermsChangedPayloadV1;
 import com.airlinemanager.banking.domain.event.DisbursementRequested;
 import com.airlinemanager.banking.domain.event.InstallmentRequested;
 import com.airlinemanager.banking.domain.event.LoanDefaulted;
@@ -12,6 +13,7 @@ import com.airlinemanager.banking.domain.event.LoanDisbursed;
 import com.airlinemanager.banking.domain.event.LoanInstallmentMissed;
 import com.airlinemanager.banking.domain.event.LoanInstallmentPaid;
 import com.airlinemanager.banking.domain.event.LoanRepaid;
+import com.airlinemanager.banking.domain.event.LoanTermsChanged;
 import com.airlinemanager.banking.domain.event.RefundRequested;
 import com.airlinemanager.banking.domain.event.RepaymentRequested;
 import com.airlinemanager.banking.domain.model.PlayerId;
@@ -38,6 +40,7 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
     static final String LOAN_INSTALLMENT_MISSED = "banking.LoanInstallmentMissed";
     static final String LOAN_REPAID = "banking.LoanRepaid";
     static final String LOAN_DEFAULTED = "banking.LoanDefaulted";
+    static final String LOAN_TERMS_CHANGED = "banking.LoanTermsChanged";
     static final String DEBIT_REQUESTED = "wallet.DebitRequested";
     static final String CREDIT_REQUESTED = "wallet.CreditRequested";
     static final String DISBURSEMENT_REASON = "loan.disbursement";
@@ -72,6 +75,9 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
                     new LoanRepaidPayloadV1(e.loanId().toString(), e.playerId().toString()));
             case LoanDefaulted e -> loanEvent(e, e.playerId(), LOAN_DEFAULTED,
                     new LoanDefaultedPayloadV1(e.loanId().toString(), e.playerId().toString(), e.remaining()));
+            case LoanTermsChanged e -> loanEvent(e, e.playerId(), LOAN_TERMS_CHANGED,
+                    new LoanTermsChangedPayloadV1(e.loanId().toString(), e.playerId().toString(), e.weeklyPayment(),
+                            e.weeksLeft(), e.remaining(), e.reason().name(), e.changedAt().toString()));
             case DisbursementRequested e -> walletCommand(e, e.playerId(), CREDIT_REQUESTED,
                     new MoneyRequestPayloadV1(e.requestId().toString(), e.playerId().toString(), CASH, e.amount(),
                             DISBURSEMENT_REASON));

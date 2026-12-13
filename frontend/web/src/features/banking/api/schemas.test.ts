@@ -28,8 +28,22 @@ describe("banking response schemas", () => {
   it("accepts a loan without the fields the brief does not freeze, and with them null", () => {
     const { remaining: _r, weeksLeft: _w, consecutiveMisses: _c, paymentPending: _p, ...bare } = loan();
     expect(LoanSchema.safeParse(bare).success).toBe(true);
-    expect(LoanSchema.safeParse({ ...bare, remaining: null, weeksLeft: null, installments: null, nextInstallmentAt: null }).success).toBe(true);
+    expect(LoanSchema.safeParse({ ...bare, remaining: null, weeksLeft: null, installments: null, nextDueAt: null }).success).toBe(true);
     const { unlockResearchId: _u, ...starter } = bank();
     expect(BankListSchema.safeParse([starter]).success).toBe(true);
+  });
+
+  it("keeps the instants under the names banking-service's LoanResponse sends", () => {
+    const parsed = LoanSchema.parse({
+      ...loan(),
+      nextDueAt: "2026-12-20T00:00:00Z",
+      requestedAt: "2026-12-13T00:00:00Z",
+      disbursedAt: "2026-12-13T00:00:01Z",
+      repayments: [],
+      installments: [{ installment: 1, amount: 252_308, penalty: 0, status: "PAID", dueAt: "2026-12-20T00:00:00Z", requestedAt: "2026-12-20T00:00:05Z", resolvedAt: "2026-12-20T00:00:06Z" }]
+    });
+    expect(parsed.nextDueAt).toBe("2026-12-20T00:00:00Z");
+    expect(parsed.requestedAt).toBe("2026-12-13T00:00:00Z");
+    expect(parsed.installments?.[0]?.resolvedAt).toBe("2026-12-20T00:00:06Z");
   });
 });

@@ -69,9 +69,11 @@ export const InstallmentSchema = z.object({
   amount: amount,
   status: z.string(),
   penalty: amount.nullable().optional(),
-  /** ISO instants (game or real time, display only). */
+  /** ISO instants (display only), named as banking-service's `LoanResponse.InstallmentDto`. */
   dueAt: z.string().nullable().optional(),
-  paidAt: z.string().nullable().optional()
+  requestedAt: z.string().nullable().optional(),
+  /** When the wallet answered (paid or missed); null while the debit is pending. */
+  resolvedAt: z.string().nullable().optional()
 });
 export type Installment = z.infer<typeof InstallmentSchema>;
 
@@ -94,9 +96,10 @@ export const LoanSchema = z.object({
   consecutiveMisses: opt(whole.min(0)),
   /** A repayment debit waits for the wallet (decision 9). */
   paymentPending: opt(z.boolean()),
-  /** ISO instant of the next installment. */
-  nextInstallmentAt: opt(z.string()),
-  createdAt: opt(z.string()),
+  /** ISO instant of the next installment attempt; null unless ACTIVE (Java `LoanResponse.nextDueAt`). */
+  nextDueAt: opt(z.string()),
+  /** ISO instant the loan was asked for (Java `LoanResponse.requestedAt`). */
+  requestedAt: opt(z.string()),
   /** On `GET /loans/{id}`; the list may leave it out. */
   installments: opt(z.array(InstallmentSchema))
 });

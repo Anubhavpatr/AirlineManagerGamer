@@ -74,12 +74,12 @@ class WalletMessagePactProviderTest {
     @PactVerifyProvider("wallet.WalletDebited v1")
     MessageAndMetadata walletDebited() {
         return WIRE.message(new WalletDebited(UUID.randomUUID(), AT, PLAYER, REQUEST, AMOUNT,
-                new Reason("route.opening"), balances(1_250_000)));
+                new Reason("route.open"), balances(1_250_000)));
     }
 
     @PactVerifyProvider("wallet.WalletDebitRejected v1")
     MessageAndMetadata walletDebitRejected() {
         return WIRE.message(new WalletDebitRejected(UUID.randomUUID(), AT, PLAYER, REQUEST, AMOUNT,
-                new Reason("route.opening"), balances(100_000), WalletDebitRejected.INSUFFICIENT_FUNDS));
+                new Reason("route.open"), balances(100_000), WalletDebitRejected.INSUFFICIENT_FUNDS));
     }
 }

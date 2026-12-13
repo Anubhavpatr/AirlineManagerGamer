@@ -9,10 +9,17 @@ import au.com.dius.pact.provider.junitsupport.Provider;
 import au.com.dius.pact.provider.junitsupport.loader.PactFolder;
 import com.airlinemanager.contracttesting.PactDirs;
 import com.airlinemanager.contracttesting.WireEnvelopes;
+import com.airlinemanager.research.domain.event.BudgetCreditRequested;
+import com.airlinemanager.research.domain.event.LabCreditRequested;
+import com.airlinemanager.research.domain.event.LabDebitRequested;
 import com.airlinemanager.research.domain.event.ResearchCompleted;
+import com.airlinemanager.research.domain.event.ResearchPaymentRequested;
+import com.airlinemanager.research.domain.event.ResearchRefundRequested;
+import com.airlinemanager.research.domain.model.ConversionId;
 import com.airlinemanager.research.domain.model.Effect;
 import com.airlinemanager.research.domain.model.EffectKind;
 import com.airlinemanager.research.domain.model.PlayerId;
+import com.airlinemanager.research.domain.model.RequestId;
 import com.airlinemanager.research.domain.model.ResearchId;
 import com.airlinemanager.research.domain.model.Track;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +28,7 @@ import org.junit.jupiter.api.TestTemplate;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -68,5 +76,41 @@ class ResearchMessagePactProviderTest {
     @PactVerifyProvider("research.ResearchCompleted v1: unknown kind")
     MessageAndMetadata unknownKind() {
         return completed("GEN-CARGO-1", Track.GENERAL, 1, Effect.of(EffectKind.CARGO_UNLOCKED, null, null));
+    }
+
+    // wallet-service: money requests (one interaction per reason and currency). research.refund in R$ is also sent
+    // by LabRefundRequested with the same payload shape; one interaction covers both.
+
+    static final PlayerId MONEY_PLAYER = PlayerId.of("55555555-6666-7777-8888-999999999999");
+    static final RequestId REQUEST = RequestId.of("66666666-7777-8888-9999-aaaaaaaaaaaa");
+
+    @PactVerifyProvider("wallet.CreditRequested v1: research.budget in RESEARCH_POINTS")
+    MessageAndMetadata researchBudget() {
+        return WIRE.message(new BudgetCreditRequested(UUID.randomUUID(), AT, MONEY_PLAYER, LocalDate.of(2026, 12, 14),
+                REQUEST, 125_000));
+    }
+
+    @PactVerifyProvider("wallet.DebitRequested v1: research.purchase in RESEARCH_POINTS")
+    MessageAndMetadata researchPurchase() {
+        return WIRE.message(new ResearchPaymentRequested(UUID.randomUUID(), AT, MONEY_PLAYER,
+                ResearchId.of("AIR-MR-170"), REQUEST, 125_000));
+    }
+
+    @PactVerifyProvider("wallet.CreditRequested v1: research.refund in RESEARCH_POINTS")
+    MessageAndMetadata researchRefund() {
+        return WIRE.message(new ResearchRefundRequested(UUID.randomUUID(), AT, MONEY_PLAYER,
+                ResearchId.of("AIR-MR-170"), REQUEST, 125_000));
+    }
+
+    @PactVerifyProvider("wallet.DebitRequested v1: lab.convert in RESEARCH_POINTS")
+    MessageAndMetadata labConvertDebit() {
+        return WIRE.message(new LabDebitRequested(UUID.randomUUID(), AT, ConversionId.newId(), MONEY_PLAYER, REQUEST,
+                125_000));
+    }
+
+    @PactVerifyProvider("wallet.CreditRequested v1: lab.convert in CASH")
+    MessageAndMetadata labConvertCredit() {
+        return WIRE.message(new LabCreditRequested(UUID.randomUUID(), AT, ConversionId.newId(), MONEY_PLAYER, REQUEST,
+                125_000));
     }
 }

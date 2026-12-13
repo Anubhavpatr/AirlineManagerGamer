@@ -1,9 +1,14 @@
-/** An HTTP error from the API, carrying the stable `code` of the server's ProblemDetail. */
+/**
+ * An HTTP error from the API, carrying the stable `code` of the server's ProblemDetail and, in
+ * `properties`, its other members (e.g. `changeableAt` of a cooldown; round 9, ADR 0032). Read a
+ * property with a type guard: the server may not send it.
+ */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    readonly detail: string
+    readonly detail: string,
+    readonly properties: Readonly<Record<string, unknown>> = {}
   ) {
     super(detail);
     this.name = "ApiError";

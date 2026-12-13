@@ -78,6 +78,22 @@ class ResearchMessagePactProviderTest {
         return completed("GEN-CARGO-1", Track.GENERAL, 1, Effect.of(EffectKind.CARGO_UNLOCKED, null, null));
     }
 
+    @PactVerifyProvider("research.ResearchCompleted v1: audit discount")
+    MessageAndMetadata auditDiscount() {
+        return completed("GEN-TEAM-2", Track.GENERAL, 2, Effect.of(EffectKind.AUDIT_DISCOUNT_PERCENT, null, 20L));
+    }
+
+    @PactVerifyProvider("research.ResearchCompleted v1: simulation discount")
+    MessageAndMetadata simulationDiscount() {
+        return completed("GEN-OFFICE-1", Track.GENERAL, 1,
+                Effect.of(EffectKind.SIMULATION_DISCOUNT_PERCENT, null, 15L));
+    }
+
+    @PactVerifyProvider("research.ResearchCompleted v1: bank unlock")
+    MessageAndMetadata bankUnlock() {
+        return completed("GEN-BANK-1", Track.GENERAL, 1, Effect.of(EffectKind.BANK_UNLOCK, "HARBOUR", null));
+    }
+
     // wallet-service: money requests (one interaction per reason and currency). research.refund in R$ is also sent
     // by LabRefundRequested with the same payload shape; one interaction covers both.
 

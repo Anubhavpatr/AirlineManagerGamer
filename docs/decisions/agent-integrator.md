@@ -413,3 +413,124 @@ numbers are corrected.
 - **Cashflow agent:** `CashFlowIntegrationTest` (keyset paging over 1,000 rows, the summary equals
   the items, a rejected debit, the V4 index); Hibernate's `UUID <` comparison in JPQL.
 - **Integrator:** the two frontend fixes and the extended e2e were never compiled or run.
+
+## Round 8 (finish)
+
+Integrator run of 2026-12-14 on `main`. Contract: `docs/next/round-8-research-loans-brief.md`
+(frozen). Standing rule: no questions to the user; every choice is the recommended one and is logged
+here. **Nothing was built or run** (no Gradle, npm, Docker or Testcontainers): every check below is
+a reading of the merged text, and every fix was read twice.
+
+### Step 1 and 2. Wait and merge
+
+- `feature/round8-finish:docs/decisions/DONE-finish.md` existed at the first check: no polling needed.
+- `git merge --no-ff feature/round8-finish` → `d028391`, **no conflicts** (93 files). The merged
+  result was read twice where it touched shared lists (compose, gateway, CI, scripts, README).
+- The finisher's own decisions (`agent-finish.md`) are accepted, including decision 12
+  (`loan.refund` and `research.refund` under their own categories, not `refunds`).
+
+### Step 3. Contract check (by reading the merged code against the brief)
+
+| # | Check | Verdict |
+|---|---|---|
+| a1 | Migrations: research `V1__create_research.sql`, banking `V1__create_banking.sql`, fleet `V7__aircraft_model_unlock.sql`, operations `V2__study_discounts.sql`, exactly these numbers; `git diff --diff-filter=MDR 333a0c2 HEAD -- '*.sql'` is empty (no applied migration changed) | PASS |
+| a2 | Both services in `settings.gradle.kts`, `docker-compose.yml` (8090, 8091, gateway `depends_on`), gateway `application.yml` / `-local` / `-docker`, `GatewayProperties`, `WebClientConfig`, `ProxyController`; `ci.yml` image matrix; `scripts/local/start-all.ps1` and `status.ps1`; `.env.example`; README ports, tree, routes and schemas | PASS |
+| a3 | DB timeouts (`lock_timeout`, `statement_timeout`, `idle_in_transaction_session_timeout`) in both `application.yml`; `ArchitectureTest`, `NoRemoteCallInTransactionRulesTest`, `CoordinationSourceRulesTest` in both services | PASS |
+| b1 | Research V1 general seed: 4 kinds × 4 levels, costs and durations (5/20/60/180 min), `GEN-CARGO-1` 800,000 / 10 min, bonus free / 1 min with `50 × n` points, discount totals 10/20/30/40 and 15/30/45/60, chains per kind, level rule (3 non-bonus items of level n−1), bonus needs every other item of its level, bank ids | PASS |
+| b2 | Nine `AIR-*` items: cost `floor(price × 0.25)` recomputed from fleet V2 prices (900,000 … 7,250,000), durations by category (6: 15 min, 7: 30, 8: 60, 9: 120, 10: 180), chains WEST `AL-140 → AL-330` and EAST `MR-170 → … → MR-500`, general level for categories 8/9/10 | PASS |
+| b3 | Fleet V7 `unlock_research_id = 'AIR-' || model_id` for exactly the nine gated models, NULL for KS-40, KS-70, AL-100 | PASS |
+| c1 | `ResearchCompletedPayloadV1(playerId, researchId, track, int level, completedAt, effects[kind, ref, Long value])` vs banking, fleet and operations listener records: names match; consumers read `value` as `JsonNode` (lenient), drop `null` entries, ignore unknown kinds, accept absent `effects`; operations falls back to `occurredAt` for a missing `completedAt`; topic `research.research.events.v1`, event type `research.ResearchCompleted`, key `playerId`; totals semantics (larger total wins, older ignored); ARCHITECTURE section 7 rows present | PASS |
+| d1 | Research rules: budget `200,000 + 100,000 × labLevel`, cursor job 30 s with 7 days catch-up, one active research (partial unique index + row lock), late debit refund, real-time duration (with `duration-divisor`), Lab rate `500 + FNV-1a(day) mod 501`, range 100,000 to `1,000,000 × (1 + labLevel)`, one conversion per game day, debit then CASH credit | PASS |
+| d2 | Banking rules: five banks and bands as the brief, stateless daily rate (3-day smoothed FNV hash), term surcharge 20 bp/week beyond 4 capped at max + 400 bp, `charges = floor(p × bp × weeks / (10,000 × 52))`, `weeklyPayment = ceil(total / weeks)`, minimum 10,000, limit per bank, penalty 5 %, default after 3 misses, no loan while defaulted, game weeks | PASS |
+| e1 | Fleet: gate checked inside `OrderAircraftService.order` (`@Transactional`) from the local replica, no remote call; catalogue `locked`, `unlockResearchId`; owned aircraft untouched (V7 only adds) | PASS |
+| e2 | Operations: `fee = floorDiv(base × (100 − d), 100)`, stored `cost` discounted, `baseCost` and `discountPercent` on both study responses; wallet `LOANS` / `RESEARCH` categories with every reason of the brief | PASS |
+| f1 | Research HTTP: paths, 202s, error codes and statuses, JWT player only, malformed ids → 404 | PASS (extra additive fields `requiresGeneral`, `characteristicPoints`, `gameDay`, `cancelReason`; free research answers `requestId null`) |
+| f2 | Banking HTTP: paths, 202/200, error codes and statuses | PASS (extra `banking.bank_not_found` 404, `banking.loan_not_active` 409) |
+| f3 | Research zod vs Java records | PASS |
+| f4 | Banking zod vs Java records: `LoanSchema` guessed `nextInstallmentAt`, `createdAt`, installment `paidAt`; Java sends `nextDueAt`, `requestedAt`, `resolvedAt` (all optional, so they parsed but were always dropped) | **FAIL, then fixed** (`8007151`) |
+| f5 | Fleet `ModelResponse` and operations study responses vs zod | PASS |
+| g1 | Round 5 rules over all main code changed since `333a0c2` (295 files): no `synchronized`, `java.util.concurrent.locks`, `@Version` (only in comments), session advisory locks, `ConcurrentHashMap`/atomics; `KafkaTemplate` only in the DLT error-handler config; HTTP clients only in the gateway; no bare `@Scheduled` | PASS |
+| g2 | ADR 0019: jobs rows for `research.budget`, `research.completion`, `research.payment-timeout`, `banking.installments`, `banking.payment-timeout`; inventory rows for every research and banking lock site, fleet `player_unlocked_model`, operations `player_study_discount` | PASS |
+| h1 | Frontend: `researchKeys`, `bankingKeys`, zod for every response, `usePollUntilSettled` in `useResearch`, `useLab`, `useLoans`; locked-model UI and `fleet.model_locked` message; discounted fee display; routes `/research`, `/bank`, dock links | PASS |
+| i1 | ADR 0026, 0027, 0028, 0029 exist once each; no duplicate ADR number in `docs/adr` | PASS |
+
+### Fix commits
+
+- `8007151` fix(web): loan schema reads `nextDueAt`, `requestedAt` and installment `resolvedAt` as
+  banking-service sends them (plus a test with the real shape).
+
+### Step 4. Docs and housekeeping
+
+- `4563894` docs: ARCHITECTURE section 5 (inventory pointer up to round 8), 7 (`banking.loan.events.v1`
+  has no consumer until round 9), 12 (full wiring checklist, the three rule tests, the Pact rule from
+  round 9), 14 (round 8 done, round 9 next); README ADR index (every ADR linked) and local research
+  tips; `.env.example` lists `RESEARCH_DURATION_DIVISOR=1`.
+- `DONE-research.md` and `DONE-banking.md` exist (written by the finisher, merged): checked.
+- `b8bfec1` test(e2e): round 8 smoke with a **second fresh player** (so the first player's flights do
+  not move its cash): MINIBANK quote, loan, cash + 1,000,000, `loan.disbursement` in category `loans`,
+  HARBOUR `banking.bank_locked`; AL-140 locked and `fleet.model_locked`; `research.locked` for
+  `GEN-BANK-2`; R$ budget reaches 900,000 (about five game days, wait up to 300 s); `AIR-AL-140`
+  start, `research.busy` for a second start, `DONE`; R$ movements in category `research`; AL-140
+  unlocked and ordered. CI sets `RESEARCH_DURATION_DIVISOR=300` (the service already had the
+  property: no new configuration was needed) and the e2e job timeout goes from 35 to 40 minutes.
+- `docs/next/round-8-brief.md` → `docs/next/round-9-brief.md` (`git mv`), rewritten (step 5).
+  **Decision:** the name is `round-9-brief.md` as this run's instructions say, not
+  `round-9-progression-brief.md` as the round 8 brief's renumbering note said; `progression-brief.md`
+  now points to it.
+- `docs/next/feature-inventory.md`: rows 16, 18, 19, 20 updated; rows 30 to 42 added (research tree,
+  banks, express loans, aircraft unlocks, study discounts done; services, staff, cargo, multiple
+  purchase, Lab bonus currency, market loans, forecast and crisis management deferred; loan charges
+  in round 9).
+
+### Step 5. Round 9 brief decisions
+
+1. **ADR numbers:** progression 0030, 0031, 0032 (as the round 8 brief's renumbering already froze),
+   Pact **0033**. The instructions asked both for "Pact after the progression ones" and "progression
+   after round 8 and the Pact ADR"; both cannot hold, so the earlier frozen 0030–0032 are kept and
+   Pact takes the next number.
+2. **Operations migrations:** `V3__spending_level_and_round_trips.sql` (renumbered from V2) and a new
+   `V4__loan_charges_and_characteristic_points.sql` for the two new replicas; home-view `V9` is still
+   free (head is `V8__home_operations.sql`).
+3. **Loan charges live in Operations, not Progression:** the daily result is Operations'; it gains
+   `loanCharges` and `structuralProfit` (additive) and keeps `profit` with its round 7 meaning, so no
+   v1 meaning changes. The charge is accounting only, never a wallet movement (banking already
+   debits the installment weekly).
+4. **New event `banking.LoanTermsChanged` v1:** without it a consumer cannot follow `weeklyPayment`
+   after a partial repayment, a shortening or a penalty (no round 8 event carries the new value).
+5. **Characteristic points:** progression consumes `CHARACTERISTIC_POINTS` into a pool; the player
+   allocates them (steps of 10, cap 300 per characteristic, final) and progression publishes
+   `CharacteristicPointsAllocated` with the new total, which Operations adds to the characteristic.
+   Keeps the round 8 brief's rule that Operations owns the characteristics.
+6. **Pact layout:** files written straight into `contracts/pacts` by `pact.rootDir`, merged across a
+   module's test classes, and the module's own `<consumer>-*.json` deleted before each regeneration,
+   so removed interactions disappear and the CI drift check (`git status` and `git diff` on the folder)
+   is exact. Consumer tests are excluded from `test` (they write into the source tree); provider
+   tests run in `test`.
+7. **Shared module `libs/contract-testing`: yes**, to avoid eleven copies of the envelope builder; the
+   relay's envelope serialization is extracted to one public method so production and provider tests
+   share it.
+8. **Nulls and optional fields:** expressed as separate interactions per variant (Pact has no optional
+   or "or null" matcher by design, per docs.pact.io); fields a consumer does not read stay out of its
+   pact.
+9. **HTTP provider tests** for world-service are `@WebMvcTest` + `MockMvcTestTarget` with `@State`
+   stubs, so they run in `./gradlew build` without Docker; the gateway gets no pact.
+10. **pact-js** for the frontend is round 10, not round 9 (the instructions call it a separate later
+    task); until then the frontend keeps zod tests and the integrator's field check.
+11. **Builders:** three (Pact, progression, frontend). The progression agent also owns the banking
+    `LoanTermsChanged` change and the pacts of every new contract of the round; it merges the Pact
+    branch once `READY-pact-foundation.md` exists.
+12. **Help Center re-read** (six pages, all HTTP 200): new facts used are the seven characteristics
+    (with expenses), the loan repayment one-seventh rule, and Home's 7-day profit and structural
+    profit. **Discrepancy found:** the bank page describes **extending** a loan term in one-week steps;
+    round 8 built **shortening** (the round 8 brief misread it). Not changed here: recorded as an open
+    point for round 10 in the round 9 brief and the feature inventory.
+
+### Not verified locally (CI must prove)
+
+- Everything in `DONE-finish.md`'s CI table: `ResearchIntegrationTest`,
+  `FleetServiceIntegrationTest.aResearchUnlockLetsThePlayerOrderAGatedModel`, `ModelUnlockMigrationTest`,
+  `StudyDiscountsIntegrationTest`, `StudyDiscountMigrationTest`, `CashFlowIntegrationTest` (loans and
+  research categories), plus banking's own Testcontainers suites from `DONE-banking.md`.
+- The integrator's frontend fix (`8007151`) was never compiled or run (`npm test`).
+- The extended e2e (`b8bfec1`) was never run: timing of the R$ budget (about five game days at
+  `WORLD_SPEED=2880`), the loan disbursement and the AL-140 unlock through Kafka.

@@ -10,7 +10,12 @@ import java.util.Map;
  *
  * <p>The mapping is stable: a reason keeps its category forever. A new reason is added to
  * {@link #KNOWN}. Until then it is {@link #OTHER}, never an error. The declaration order is the order
- * of the summary's {@code byCategory} list.
+ * of the summary's {@code byCategory} list; a new category goes just before {@link #OTHER}, so the existing
+ * ones keep their positions.
+ *
+ * <p>Round 8 (ADR 0028) adds {@link #LOANS} and {@link #RESEARCH}. Their refunds ({@code loan.refund},
+ * {@code research.refund}) are listed by exact code and so belong to their own context's category, not to
+ * {@link #REFUNDS}: both reasons are new in round 8, so no movement changes category.
  */
 public enum CashFlowCategory {
 
@@ -24,14 +29,18 @@ public enum CashFlowCategory {
     NETWORK("network"),
     /** Paid audits and studies: {@code route.audit}, {@code route.study}. */
     STUDIES("studies"),
-    /** Money given back for a payment that arrived too late: every {@code <x>.refund}. */
+    /** Money given back for a payment that arrived too late: every {@code <x>.refund} not listed elsewhere. */
     REFUNDS("refunds"),
+    /** Bank loans (round 8): {@code loan.disbursement}, {@code loan.installment}, {@code loan.repayment}, {@code loan.refund}. */
+    LOANS("loans"),
+    /** Research (round 8): {@code research.budget}, {@code research.purchase}, {@code research.refund}, {@code lab.convert}. */
+    RESEARCH("research"),
     /** Anything else, including reasons this version does not know yet. */
     OTHER("other");
 
     static final String REFUND_SUFFIX = ".refund";
 
-    /** Every reason an asker sends today (fleet, network, operations), by exact code. */
+    /** Every reason an asker sends today (fleet, network, operations, banking, research), by exact code. */
     static final Map<String, CashFlowCategory> KNOWN = Map.ofEntries(
             Map.entry("flight.revenue", FLIGHTS),
             Map.entry("flight.loss", FLIGHTS),
@@ -47,7 +56,15 @@ public enum CashFlowCategory {
             Map.entry("route.refund", REFUNDS),
             Map.entry("hub.refund", REFUNDS),
             Map.entry("audit.refund", REFUNDS),
-            Map.entry("study.refund", REFUNDS));
+            Map.entry("study.refund", REFUNDS),
+            Map.entry("loan.disbursement", LOANS),
+            Map.entry("loan.installment", LOANS),
+            Map.entry("loan.repayment", LOANS),
+            Map.entry("loan.refund", LOANS),
+            Map.entry("research.budget", RESEARCH),
+            Map.entry("research.purchase", RESEARCH),
+            Map.entry("research.refund", RESEARCH),
+            Map.entry("lab.convert", RESEARCH));
 
     private final String code;
 

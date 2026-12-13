@@ -56,7 +56,7 @@ class MarketStudyPersistenceAdapter implements MarketStudyRepository {
                     s.routeId().map(RouteId::value).orElse(null), s.from().code(), s.to().code(),
                     s.terms().distanceKm(), s.terms().fromSize().value(), s.terms().toSize().value(),
                     f == null ? null : f.economy(), f == null ? null : f.business(), f == null ? null : f.first(),
-                    s.cost(), s.debitRequestId().value(), s.requestedAt());
+                    s.cost(), s.baseCost(), s.discountPercent(), s.debitRequestId().value(), s.requestedAt());
         });
         entity.apply(s.status().name(), s.cancelReason().orElse(null),
                 s.refundRequestId().map(RequestId::value).orElse(null), s.completedAt().orElse(null),
@@ -92,7 +92,8 @@ class MarketStudyPersistenceAdapter implements MarketStudyRepository {
                 e.getRouteId() == null ? null : new RouteId(e.getRouteId()), new Iata(e.getFromIata()),
                 new Iata(e.getToIata()),
                 new MarketTerms(e.getDistanceKm(), new MarketSize(e.getFromSize()), new MarketSize(e.getToSize())),
-                fares, e.getCost(), new RequestId(e.getDebitRequestId()), StudyStatus.valueOf(e.getStatus()),
+                fares, e.getCost(), e.getBaseCost(), e.getDiscountPercent(), new RequestId(e.getDebitRequestId()),
+                StudyStatus.valueOf(e.getStatus()),
                 e.getCancelReason(), e.getRefundRequestId() == null ? null : new RequestId(e.getRefundRequestId()),
                 e.getRequestedAt(), e.getCompletedAt(), e.getCancelledAt(), e.getGameDay(),
                 fromJson(kind, e.getResult()));

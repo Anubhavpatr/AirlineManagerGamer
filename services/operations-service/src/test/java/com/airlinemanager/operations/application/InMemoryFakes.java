@@ -10,6 +10,8 @@ import com.airlinemanager.operations.application.port.out.MarketStudyRepository;
 import com.airlinemanager.operations.application.port.out.ProcessedEvents;
 import com.airlinemanager.operations.application.port.out.RouteMarketRepository;
 import com.airlinemanager.operations.application.port.out.SettlementCursors;
+import com.airlinemanager.operations.application.port.out.StudyDiscountRepository;
+import com.airlinemanager.operations.domain.model.StudyDiscounts;
 import com.airlinemanager.operations.domain.model.AircraftId;
 import com.airlinemanager.operations.domain.model.AirportSnapshot;
 import com.airlinemanager.operations.domain.model.DailyResult;
@@ -65,6 +67,26 @@ final class InMemoryFakes {
 
         void clear() {
             published.clear();
+        }
+    }
+
+    /** {@code player_study_discount} in memory; {@code lockOrCreate} inserts the zero row like the database. */
+    static final class Discounts implements StudyDiscountRepository {
+        final Map<PlayerId, StudyDiscounts> rows = new HashMap<>();
+
+        @Override
+        public Optional<StudyDiscounts> find(PlayerId playerId) {
+            return Optional.ofNullable(rows.get(playerId));
+        }
+
+        @Override
+        public StudyDiscounts lockOrCreate(PlayerId playerId) {
+            return rows.computeIfAbsent(playerId, StudyDiscounts::none);
+        }
+
+        @Override
+        public void save(StudyDiscounts discounts) {
+            rows.put(discounts.playerId(), discounts);
         }
     }
 

@@ -41,6 +41,8 @@ public final class MarketStudy extends AggregateRoot<StudyId> {
     private final MarketTerms terms;
     private final Fares fares;
     private final long cost;
+    private final long baseCost;
+    private final int discountPercent;
     private final RequestId debitRequestId;
     private final Instant requestedAt;
     private StudyStatus status;
@@ -52,9 +54,10 @@ public final class MarketStudy extends AggregateRoot<StudyId> {
     private StudyResult result;
 
     private MarketStudy(StudyId id, PlayerId playerId, StudyKind kind, RouteId routeId, Iata from, Iata to,
-                        MarketTerms terms, Fares fares, long cost, RequestId debitRequestId, StudyStatus status,
-                        String cancelReason, RequestId refundRequestId, Instant requestedAt, Instant completedAt,
-                        Instant cancelledAt, LocalDate gameDay, StudyResult result) {
+                        MarketTerms terms, Fares fares, long cost, long baseCost, int discountPercent,
+                        RequestId debitRequestId, StudyStatus status, String cancelReason, RequestId refundRequestId,
+                        Instant requestedAt, Instant completedAt, Instant cancelledAt, LocalDate gameDay,
+                        StudyResult result) {
         this.id = Preconditions.requireNonNull(id, INVALID, "id is required");
         this.playerId = Preconditions.requireNonNull(playerId, INVALID, "playerId is required");
         this.kind = Preconditions.requireNonNull(kind, INVALID, "kind is required");
@@ -64,6 +67,8 @@ public final class MarketStudy extends AggregateRoot<StudyId> {
         Preconditions.require((kind == StudyKind.SIMULATION) == (routeId != null && fares != null), INVALID,
                 "Exactly the simulations have a route and fares");
         Preconditions.require(cost > 0, INVALID, "A study costs more than nothing");
+        Preconditions.require(baseCost >= cost, INVALID, "The fee before the discount is at least the fee");
+        Preconditions.require(discountPercent >= 0 && discountPercent <= 100, INVALID, "A discount is 0 to 100 %");
         this.debitRequestId = Preconditions.requireNonNull(debitRequestId, INVALID, "debitRequestId is required");
         this.status = Preconditions.requireNonNull(status, INVALID, "status is required");
         this.requestedAt = Preconditions.requireNonNull(requestedAt, INVALID, "requestedAt is required");
@@ -78,6 +83,8 @@ public final class MarketStudy extends AggregateRoot<StudyId> {
         this.routeId = routeId;
         this.fares = fares;
         this.cost = cost;
+        this.baseCost = baseCost;
+        this.discountPercent = discountPercent;
         this.cancelReason = cancelReason;
         this.refundRequestId = refundRequestId;
         this.completedAt = completedAt;
@@ -89,12 +96,21 @@ public final class MarketStudy extends AggregateRoot<StudyId> {
     /** A simulation of {@code fares} on the player's open route; the fares must be within their bounds. */
     public static MarketStudy requestSimulation(StudyId id, RouteMarket market, Fares fares, DemandModel demand,
                                                 StudyPricing pricing, RequestId debitRequestId, Instant now) {
+        return requestSimulation(id, market, fares, demand, pricing, StudyDiscount.NONE, debitRequestId, now);
+    }
+
+    /** As above, with the player's research {@code discount} on the fee (round 8, ADR 0028). */
+    public static MarketStudy requestSimulation(StudyId id, RouteMarket market, Fares fares, DemandModel demand,
+                                                StudyPricing pricing, StudyDiscount discount, RequestId debitRequestId,
+                                                Instant now) {
         Preconditions.requireNonNull(market, INVALID, "market is required");
+        Preconditions.requireNonNull(discount, INVALID, "discount is required");
         market.requireOpen();
         DemandModel.requireWithinBounds(fares, market.referenceFares(demand));
+        long baseFee = pricing.simulationFee();
         MarketStudy study = new MarketStudy(id, market.playerId(), StudyKind.SIMULATION, market.routeId(), market.from(),
-                market.to(), market.terms(), fares, pricing.simulationFee(), debitRequestId, StudyStatus.PENDING_PAYMENT,
-                null, null, now, null, null, null, null);
+                market.to(), market.terms(), fares, discount.apply(baseFee), baseFee, discount.percent(), debitRequestId,
+                StudyStatus.PENDING_PAYMENT, null, null, now, null, null, null, null);
         study.requestPayment(now);
         return study;
     }
@@ -102,27 +118,47 @@ public final class MarketStudy extends AggregateRoot<StudyId> {
     /** An audit of the pair {@code from → to}, from the World's airport data taken now. */
     public static MarketStudy requestAudit(StudyId id, PlayerId playerId, AirportSnapshot from, AirportSnapshot to,
                                            StudyPricing pricing, RequestId debitRequestId, Instant now) {
+        return requestAudit(id, playerId, from, to, pricing, StudyDiscount.NONE, debitRequestId, now);
+    }
+
+    /** As above, with the player's research {@code discount} on the fee (round 8, ADR 0028). */
+    public static MarketStudy requestAudit(StudyId id, PlayerId playerId, AirportSnapshot from, AirportSnapshot to,
+                                           StudyPricing pricing, StudyDiscount discount, RequestId debitRequestId,
+                                           Instant now) {
+        Preconditions.requireNonNull(discount, INVALID, "discount is required");
         Preconditions.requireNonNull(from, INVALID, "from is required");
         Preconditions.requireNonNull(to, INVALID, "to is required");
         if (from.iata().equals(to.iata())) {
             throw new com.airlinemanager.operations.domain.exception.SameAirportException(from.iata());
         }
         MarketTerms terms = new MarketTerms(from.distanceKmTo(to), from.marketSize(), to.marketSize());
+        long baseFee = pricing.auditFee(to.trafficStars());
         MarketStudy study = new MarketStudy(id, playerId, StudyKind.AUDIT, null, from.iata(), to.iata(), terms, null,
-                pricing.auditFee(to.trafficStars()), debitRequestId, StudyStatus.PENDING_PAYMENT, null, null, now,
-                null, null, null, null);
+                discount.apply(baseFee), baseFee, discount.percent(), debitRequestId, StudyStatus.PENDING_PAYMENT, null,
+                null, now, null, null, null, null);
         study.requestPayment(now);
         return study;
     }
 
-    /** Rehydrates from persistence. Records no events. */
+    /** Rehydrates from persistence without a discount ({@code baseCost = cost}). Records no events. */
     public static MarketStudy restore(StudyId id, PlayerId playerId, StudyKind kind, RouteId routeId, Iata from, Iata to,
                                       MarketTerms terms, Fares fares, long cost, RequestId debitRequestId,
                                       StudyStatus status, String cancelReason, RequestId refundRequestId,
                                       Instant requestedAt, Instant completedAt, Instant cancelledAt, LocalDate gameDay,
                                       StudyResult result) {
-        return new MarketStudy(id, playerId, kind, routeId, from, to, terms, fares, cost, debitRequestId, status,
+        return restore(id, playerId, kind, routeId, from, to, terms, fares, cost, cost, 0, debitRequestId, status,
                 cancelReason, refundRequestId, requestedAt, completedAt, cancelledAt, gameDay, result);
+    }
+
+    /** Rehydrates from persistence. Records no events. */
+    public static MarketStudy restore(StudyId id, PlayerId playerId, StudyKind kind, RouteId routeId, Iata from, Iata to,
+                                      MarketTerms terms, Fares fares, long cost, long baseCost, int discountPercent,
+                                      RequestId debitRequestId, StudyStatus status, String cancelReason,
+                                      RequestId refundRequestId, Instant requestedAt, Instant completedAt,
+                                      Instant cancelledAt, LocalDate gameDay, StudyResult result) {
+        return new MarketStudy(id, playerId, kind, routeId, from, to, terms, fares, cost, baseCost, discountPercent,
+                debitRequestId, status, cancelReason, refundRequestId, requestedAt, completedAt, cancelledAt, gameDay,
+                result);
     }
 
     private void requestPayment(Instant now) {
@@ -221,7 +257,12 @@ public final class MarketStudy extends AggregateRoot<StudyId> {
     public Iata to() { return to; }
     public MarketTerms terms() { return terms; }
     public Optional<Fares> fares() { return Optional.ofNullable(fares); }
+    /** The fee debited (and refunded): the base fee less the research discount. */
     public long cost() { return cost; }
+    /** The fee before the research discount. */
+    public long baseCost() { return baseCost; }
+    /** The research discount the fee got, in whole percent (0 when none). */
+    public int discountPercent() { return discountPercent; }
     public RequestId debitRequestId() { return debitRequestId; }
     public StudyStatus status() { return status; }
     public Optional<String> cancelReason() { return Optional.ofNullable(cancelReason); }

@@ -173,10 +173,35 @@ class OperationsControllerTest {
         mvc.perform(post("/api/operations/routes/" + ROUTE + "/simulations").with(player())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"economy\":100,\"business\":300,\"first\":500}"))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$.length()").value(5))
                 .andExpect(jsonPath("$.studyId").value(study.id().toString()))
                 .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
-                .andExpect(jsonPath("$.cost").value(5000));
+                .andExpect(jsonPath("$.cost").value(5000))
+                .andExpect(jsonPath("$.baseCost").value(5000))
+                .andExpect(jsonPath("$.discountPercent").value(0));
+    }
+
+    /** Round 8 (ADR 0028): the 202 and the study show the fee before the research discount and the discount. */
+    @Test
+    void aDiscountedSimulationShowsBaseCostAndPercent() throws Exception {
+        MarketStudy study = MarketStudy.requestSimulation(StudyId.newId(), openMarket(MONDAY_10),
+                new Fares(100, 300, 500), DEMAND, PRICING,
+                new com.airlinemanager.operations.domain.model.StudyDiscount(45), RequestId.newId(), NOW);
+        given(requestSimulation.requestSimulation(PLAYER, ROUTE, new Fares(100, 300, 500)))
+                .willReturn(StudyView.of(study, MONDAY));
+        given(getStudy.getStudy(PLAYER, study.id())).willReturn(StudyView.of(study, MONDAY));
+
+        mvc.perform(post("/api/operations/routes/" + ROUTE + "/simulations").with(player())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"economy\":100,\"business\":300,\"first\":500}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.cost").value(2750))
+                .andExpect(jsonPath("$.baseCost").value(5000))
+                .andExpect(jsonPath("$.discountPercent").value(45));
+        mvc.perform(get("/api/operations/studies/" + study.id()).with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cost").value(2750))
+                .andExpect(jsonPath("$.baseCost").value(5000))
+                .andExpect(jsonPath("$.discountPercent").value(45));
     }
 
     @Test

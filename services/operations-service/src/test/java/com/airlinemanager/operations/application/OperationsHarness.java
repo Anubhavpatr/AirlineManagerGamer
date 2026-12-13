@@ -65,6 +65,7 @@ final class OperationsHarness {
     final InMemoryFakes.Results results = new InMemoryFakes.Results();
     final InMemoryFakes.Studies studies = new InMemoryFakes.Studies();
     final InMemoryFakes.Airports airports = new InMemoryFakes.Airports();
+    final InMemoryFakes.Discounts discounts = new InMemoryFakes.Discounts();
 
     final ReplicateRoutesService replicateRoutes = new ReplicateRoutesService(markets, cursors, clocks, inbox, DEMAND);
     final ReplicateFlownAircraftService replicateAircraft = new ReplicateFlownAircraftService(replica, clocks, inbox);
@@ -74,9 +75,11 @@ final class OperationsHarness {
     final ChangeFaresService changeFares = new ChangeFaresService(markets, views, events, clocks, DEMAND, COOLDOWN,
             clock);
     final RequestSimulationService requestSimulation = new RequestSimulationService(markets, studies, events, clocks,
-            DEMAND, PRICING, clock);
+            discounts, DEMAND, PRICING, clock);
     final RequestAuditService requestAudit = new RequestAuditService(airports,
-            new AuditRequester(studies, events, clocks, PRICING, clock));
+            new AuditRequester(studies, events, clocks, discounts, PRICING, clock));
+    final com.airlinemanager.operations.application.service.ApplyStudyDiscountsService applyDiscounts =
+            new com.airlinemanager.operations.application.service.ApplyStudyDiscountsService(discounts, inbox);
     final GetStudyService getStudy = new GetStudyService(studies, clocks, clock);
     final StudyTimeoutService studyTimeout = new StudyTimeoutService(studies, events, clock, PAYMENT_TIMEOUT);
     final GetResultsService getResults = new GetResultsService(results);

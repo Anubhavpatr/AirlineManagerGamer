@@ -19,8 +19,11 @@ import com.airlinemanager.operations.application.port.out.FlownAircraftReplica;
 import com.airlinemanager.operations.application.port.out.GameClockRepository;
 import com.airlinemanager.operations.application.port.out.MarketStudyRepository;
 import com.airlinemanager.operations.application.port.out.ProcessedEvents;
+import com.airlinemanager.operations.application.port.out.StudyDiscountRepository;
+import com.airlinemanager.operations.application.port.in.ApplyStudyDiscountsUseCase;
 import com.airlinemanager.operations.application.port.out.RouteMarketRepository;
 import com.airlinemanager.operations.application.port.out.SettlementCursors;
+import com.airlinemanager.operations.application.service.ApplyStudyDiscountsService;
 import com.airlinemanager.operations.application.service.AuditRequester;
 import com.airlinemanager.operations.application.service.CacheGameClockService;
 import com.airlinemanager.operations.application.service.ChangeFaresService;
@@ -137,14 +140,22 @@ class UseCaseConfig {
     @Bean
     RequestSimulationUseCase requestSimulationUseCase(RouteMarketRepository markets, MarketStudyRepository studies,
                                                       DomainEventPublisher eventPublisher, GameClockRepository clocks,
-                                                      DemandModel demand, StudyPricing pricing, Clock clock) {
-        return new RequestSimulationService(markets, studies, eventPublisher, clocks, demand, pricing, clock);
+                                                      StudyDiscountRepository discounts, DemandModel demand,
+                                                      StudyPricing pricing, Clock clock) {
+        return new RequestSimulationService(markets, studies, eventPublisher, clocks, discounts, demand, pricing, clock);
     }
 
     @Bean
     AuditRequester auditRequester(MarketStudyRepository studies, DomainEventPublisher eventPublisher,
-                                  GameClockRepository clocks, StudyPricing pricing, Clock clock) {
-        return new AuditRequester(studies, eventPublisher, clocks, pricing, clock);
+                                  GameClockRepository clocks, StudyDiscountRepository discounts,
+                                  StudyPricing pricing, Clock clock) {
+        return new AuditRequester(studies, eventPublisher, clocks, discounts, pricing, clock);
+    }
+
+    @Bean
+    ApplyStudyDiscountsUseCase applyStudyDiscountsUseCase(StudyDiscountRepository discounts,
+                                                          ProcessedEvents processedEvents) {
+        return new ApplyStudyDiscountsService(discounts, processedEvents);
     }
 
     @Bean

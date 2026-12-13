@@ -40,7 +40,7 @@ public class ProxyController {
     @RequestMapping(
             value = {"/api/auth/**", "/api/players/**", "/api/wallets/**", "/api/home/**", "/api/world/**",
                     "/api/network/**", "/api/fleet/**", "/api/operations/**",
-                    "/api/research/**", "/api/banking/**"},
+                    "/api/research/**", "/api/banking/**", "/api/progression/**"},
             method = {RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE}
     )
     public Mono<ResponseEntity<byte[]>> proxy(ServerHttpRequest request,

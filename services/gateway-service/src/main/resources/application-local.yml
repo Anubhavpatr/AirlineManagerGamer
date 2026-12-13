@@ -10,3 +10,4 @@ app:
     operations-service-url: http://localhost:8088
     research-service-url: http://localhost:8090
     banking-service-url: http://localhost:8091
+    progression-service-url: http://localhost:8089

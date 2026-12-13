@@ -80,3 +80,36 @@ value (an effect `kind`, a `reason`, a `currency`), the pact uses a regex matche
 `MR-170`), "no aircraft effect" (`GEN-TEAM-1`, `AUDIT_DISCOUNT_PERCENT` value 10), "unknown kind"
 (`GEN-CARGO-1`, `CARGO_UNLOCKED`, a kind fleet does not know). Real catalogue ids from research's `V1`.
 A negative check (provider sending `BANK_UNLOCK` for the aircraft interaction) fails verification.
+
+## Progress and findings (Step 2, interrupted by the usage limit)
+
+**Done (each its own commit, every pact file generated and committed, every provider verification green):**
+auth→player; player→wallet, research, home-view; world→fleet, operations, banking, research, home-view
+(messages); wallet events→network, fleet, operations, banking, research, home-view; money requests of network,
+fleet, operations, research, banking→wallet (one interaction per command, reason and currency); network route/hub
+events→fleet, operations, home-view; fleet aircraft events→operations, home-view; operations results→home-view;
+research→fleet, operations, banking. Helpers added: `RecordingPort` (D11).
+
+**D11. RecordingPort.** Input ports with several methods: a JDK proxy that records calls and answers with a fixed
+value; `only(method, type)` returns the one argument.
+
+**D12. Wallet commands in one `@Pact` method per provider.** The test receives
+`List<V4Interaction.AsynchronousMessage>` and checks each; descriptions `"<command> v1: <reason> in <CURRENCY>"`.
+
+**Differences between the P-c table and the code (for ADR 0033):**
+- home-view does **not** handle `network.HubPurchaseCancelled` (`HubEventsListener.HANDLED` = `HubOpened` only): no interaction.
+- home-view reads only `amount` of `operations.DailyResultUnpaid` v1; the event has no revenue/costs today, so the
+  "[revenue and costs null]" variant is one plain interaction until the progression agent adds the fields (B1/B6).
+- banking does not read `rejectionCode` of `wallet.WalletDebitRejected`; network and fleet do not handle `WalletCredited`.
+- `fleet.AircraftAssigned` "a field missing" and `network.RouteOpened` "without market sizes" are consumer
+  robustness cases (older events); the current provider always sends the fields, so the full event verifies them.
+- `research.refund` in R$ is sent by two domain events with one payload shape: one interaction.
+- operations reads the nullable `hubId` of `RouteOpened`: extra interaction "hubId null".
+- No mismatch found: no `fix:` commit was needed.
+
+**Not done yet (a re-run continues here):** P-d.1 HTTP pacts (network, fleet, operations → world
+`GET /api/world/airports/{iata}`: 200, 404 `AirportNotFoundException`, 503 `PessimisticLockingFailureException`;
+the request carries the forwarded `Authorization: Bearer` header; world provider test `WorldHttpPactProviderTest`
+with `@WebMvcTest(WorldController)`, `@Import(SecurityConfig)`, `@MockBean JwtDecoder` and query ports, `@State`,
+`@PactFilter("Synchronous/HTTP")`); Step 3 (CI `contracts` job, ADR 0033, ARCHITECTURE sections 10 and 13);
+Step 4 (full build, determinism run, `DONE-pact.md`).

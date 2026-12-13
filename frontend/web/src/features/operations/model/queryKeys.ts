@@ -17,11 +17,14 @@ export const operationsKeys = {
   results: {
     all: ["operations", "results"] as const,
     list: (days: number) => ["operations", "results", "list", days] as const
-  }
+  },
+  /** Round 9: values, research points, bonuses and the spending level (one read model). */
+  characteristics: () => ["operations", "characteristics"] as const
 };
 
 /** Mutation keys, for `useMutationState` (which routes have a fare change or a study in flight). */
 export const operationsMutations = {
   setFares: ["operations", "routes", "fares"] as const,
-  requestStudy: ["operations", "studies", "request"] as const
+  requestStudy: ["operations", "studies", "request"] as const,
+  setSpending: ["operations", "spending"] as const
 };

@@ -1,4 +1,4 @@
-import { DailyResult, RouteMarket, RouteMarketDetail, Study } from "../api/operationsApi";
+import { Characteristics, DailyResult, RouteMarket, RouteMarketDetail, Study } from "../api/operationsApi";
 
 /** Test data for the operations tests only. */
 export function market(overrides: Partial<RouteMarket> = {}): RouteMarket {
@@ -46,6 +46,19 @@ export function dailyResult(overrides: Partial<DailyResult> = {}): DailyResult {
     profit: 125_000,
     status: "SETTLED",
     lines: [{ routeId: "r-1", passengers: 680, revenue: 500_000, costs: 375_000 }],
+    ...overrides
+  };
+}
+
+/** Round 9: the characteristics read model. */
+export function characteristics(overrides: Partial<Characteristics> = {}): Characteristics {
+  return {
+    gameDay: "2066-09-11",
+    spendingLevel: 0,
+    spendingChangeableAt: null,
+    values: { VALUE_FOR_MONEY: 640, COMFORT: 380, RELIABILITY: 500, ONBOARD_EXPERIENCE: 560, EXTRAS: 750, SAFETY: 500 },
+    researchPoints: { VALUE_FOR_MONEY: 120, COMFORT: 0, RELIABILITY: 0, ONBOARD_EXPERIENCE: 60, EXTRAS: 0 },
+    bonuses: { economyShortHaulPercent: 2.24, premiumPercent: -2.4, economyBusinessPercent: 0, longHaulPercent: 0.96, extrasPerPassenger: 2, costPercent: 0 },
     ...overrides
   };
 }

@@ -5,7 +5,7 @@ import { ApiError } from "../../../shared/api/ApiError";
 import { renderWithClient } from "../../../shared/testing/render";
 import * as homeApi from "../../home/api/homeApi";
 import * as api from "../api/operationsApi";
-import { dailyResult, market, study } from "../testing/fixtures";
+import { characteristics, dailyResult, market, study } from "../testing/fixtures";
 import { OperationsPage } from "./OperationsPage";
 
 const SLOW = { timeout: 10_000 };
@@ -30,6 +30,7 @@ const home = (gameNow: string | null) => ({
 beforeEach(() => {
   vi.spyOn(homeApi, "getHomeDashboard").mockResolvedValue(home("2066-09-12T10:00:00Z"));
   vi.spyOn(api, "listResults").mockResolvedValue([]);
+  vi.spyOn(api, "getCharacteristics").mockResolvedValue(characteristics());
 });
 afterEach(() => {
   cleanup();

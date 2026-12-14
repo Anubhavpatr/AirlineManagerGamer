@@ -8,6 +8,7 @@ import { FirstHubCallToAction } from "./FirstHubCallToAction";
 import { GameClock } from "./GameClock";
 import { PlayerBadge } from "./PlayerBadge";
 import { RouteGlobe } from "./RouteGlobe";
+import { StandingWidget } from "./StandingWidget";
 
 interface Props {
   onLogout: () => void;
@@ -55,6 +56,7 @@ export function HomePage({ onLogout, recentProfile = null, routeExpectation = nu
           </button>
         </div>
       </header>
+      <StandingWidget standing={dashboard.standing} lastSevenDays={dashboard.operations?.lastSevenDays} />
       <div className="home__stage">
         <RouteGlobe routes={dashboard.routes} />
         <FirstHubCallToAction hubs={dashboard.hubs} />

@@ -88,12 +88,14 @@ async function call(method: Method, path: string, body: unknown): Promise<Respon
 
 async function readProblem(response: Response): Promise<ApiError> {
   try {
-    const json = (await response.json()) as { code?: unknown; detail?: unknown; title?: unknown };
+    const json = (await response.json()) as { code?: unknown; detail?: unknown; title?: unknown } | null;
+    if (json === null || typeof json !== "object") throw new Error("not a problem");
     const text = (value: unknown) => (typeof value === "string" && value.length > 0 ? value : undefined);
     return new ApiError(
       response.status,
       text(json.code) ?? `http.${response.status}`,
-      text(json.detail) ?? text(json.title) ?? `Request failed (${response.status})`
+      text(json.detail) ?? text(json.title) ?? `Request failed (${response.status})`,
+      json as Record<string, unknown>
     );
   } catch {
     return new ApiError(response.status, `http.${response.status}`, `Request failed (${response.status})`);

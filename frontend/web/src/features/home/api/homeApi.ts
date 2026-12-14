@@ -63,14 +63,44 @@ export type HomeHub = z.infer<typeof HomeHubSchema>;
  * On an unpaid day home-view sends `revenue` and `costs` as null (DailyResultUnpaid carries only the
  * amount, ADR 0023): they are nullable, or the whole Home response would fail to parse.
  */
+/**
+ * One of the last seven game days (round 9, brief B6), oldest first: the flown `profit` and the
+ * `structuralProfit` (null for round 7/8 events). Every field null-tolerant (brief section C).
+ */
+export const HomeResultDaySchema = z.object({
+  gameDay: z.string(),
+  profit: z.number().int().nullable().optional(),
+  structuralProfit: z.number().int().nullable().optional()
+});
+export type HomeResultDay = z.infer<typeof HomeResultDaySchema>;
+
 export const HomeOperationsSchema = z.object({
   gameDay: z.string(),
   revenue: z.number().int().nullable(),
   costs: z.number().int().nullable(),
   profit: z.number().int(),
-  unpaid: z.union([z.boolean(), z.number().int().min(0)])
+  unpaid: z.union([z.boolean(), z.number().int().min(0)]),
+  /** Additive (round 9): the last seven game days; missing or null = no strip. */
+  lastSevenDays: z.array(HomeResultDaySchema).nullable().optional()
 });
 export type HomeOperations = z.infer<typeof HomeOperationsSchema>;
+
+/**
+ * Stars and ranking (round 9, brief B6, ADR 0032): null until the first progression event;
+ * `position` and `players` null until the first ranking. Every field optional and nullable
+ * (brief section C), so a partial block still parses.
+ */
+export const HomeStandingSchema = z.object({
+  stars: z.number().int().min(0).max(10).nullable().optional(),
+  /** A string, not the enum: an unknown tier must not fail the whole Home read (the badge then derives it from the stars). */
+  tier: z.string().nullable().optional(),
+  sevenDayAverage: z.number().int().nullable().optional(),
+  gameDay: z.string().nullable().optional(),
+  position: z.number().int().min(1).nullable().optional(),
+  players: z.number().int().min(0).nullable().optional(),
+  positions: z.array(z.object({ gameDay: z.string(), position: z.number().int().min(1).nullable().optional() })).nullable().optional()
+});
+export type HomeStanding = z.infer<typeof HomeStandingSchema>;
 
 export const HomeDashboardV1Schema = z.object({
   player: PlayerSchema.nullable(),
@@ -94,7 +124,9 @@ export const HomeDashboardV1Schema = z.object({
    * Additive v1 field (round 7, brief section A point 4): null until the first daily result.
    * Optional so a home-view without it still parses (treated like null: no profit chip).
    */
-  operations: HomeOperationsSchema.nullable().optional()
+  operations: HomeOperationsSchema.nullable().optional(),
+  /** Additive v1 field (round 9): null until the first progression event; missing = not known (same as null). */
+  standing: HomeStandingSchema.nullable().optional()
 });
 export type HomeDashboardV1 = z.infer<typeof HomeDashboardV1Schema>;
 

@@ -8,6 +8,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   [OPERATIONS_ERRORS.routeMarketNotFound]: "This route has no market yet. It may still be opening: try again in a moment.",
   [OPERATIONS_ERRORS.routeClosed]: "This route is closed: its fares can no longer change.",
   [OPERATIONS_ERRORS.studyNotFound]: "This study could not be found.",
+  [OPERATIONS_ERRORS.spendingChangeCooldown]: "The spending level was changed recently. Wait until the next game day.",
+  [OPERATIONS_ERRORS.spendingOutOfRange]: "The spending level must be between −500 and +500.",
   "network.unreachable": "The server could not be reached. Check your connection and try again."
 };
 

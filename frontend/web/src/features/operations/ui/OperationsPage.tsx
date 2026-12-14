@@ -4,8 +4,11 @@ import { paths } from "../../../shared/routing/paths";
 import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { Fares } from "../api/operationsApi";
 import { errorMessage } from "../model/messages";
+import { cooldownFrom } from "../model/characteristics";
+import { useCharacteristics, useSetSpending } from "../model/useCharacteristics";
 import { useGameClock, useResults, useRouteMarkets, useSetFares } from "../model/useOperations";
 import { useStudies } from "../model/useStudies";
+import { CharacteristicsPanel } from "./CharacteristicsPanel";
 import { ResultsTable } from "./ResultsTable";
 import { RouteMarketCard } from "./RouteMarketCard";
 
@@ -29,6 +32,19 @@ export function OperationsPage({ pollOptions }: Props) {
   const studies = useStudies(pollOptions);
   const [fareErrors, setFareErrors] = useState<Record<string, string>>({});
   const { save } = fares;
+  const characteristics = useCharacteristics();
+  const spending = useSetSpending();
+  const [spendingRejection, setSpendingRejection] = useState<{ message: string; until: string | null } | null>(null);
+  const { save: saveLevel } = spending;
+
+  const saveSpending = useCallback(
+    async (level: number) => {
+      setSpendingRejection(null);
+      const error = await saveLevel(level);
+      if (error) setSpendingRejection({ message: errorMessage(error), until: cooldownFrom(error) });
+    },
+    [saveLevel]
+  );
 
   useEffect(() => {
     document.getElementById("operations-title")?.focus();
@@ -102,6 +118,37 @@ export function OperationsPage({ pollOptions }: Props) {
               />
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className="network__card" aria-labelledby="operations-characteristics-title">
+        <h2 id="operations-characteristics-title" className="network__section-title">
+          Passenger characteristics and spending
+        </h2>
+        {characteristics.status === "loading" && (
+          <p className="network__status" role="status">
+            Loading the characteristics…
+          </p>
+        )}
+        {characteristics.status === "error" && (
+          <div className="network__status">
+            <p className="network__error" role="alert">
+              {errorMessage(characteristics.error)}
+            </p>
+            <button type="button" className="button button--secondary button--small" onClick={characteristics.reload}>
+              Try again
+            </button>
+          </div>
+        )}
+        {characteristics.status === "ready" && (
+          <CharacteristicsPanel
+            characteristics={characteristics.data}
+            gameClock={gameClock}
+            saving={spending.saving}
+            spendingError={spendingRejection?.message ?? null}
+            rejectedUntil={spendingRejection?.until ?? null}
+            onSaveSpending={(level) => void saveSpending(level)}
+          />
         )}
       </section>
 

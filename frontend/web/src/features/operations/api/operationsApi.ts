@@ -161,7 +161,11 @@ export const DailyResultSchema = z.object({
   costs: wholeAmount,
   profit: wholeAmount,
   status: ResultStatusSchema,
-  lines: z.array(ResultLineSchema)
+  lines: z.array(ResultLineSchema),
+  /** Additive (round 9, brief B1): one seventh of the weekly loan payments, accounting only. Missing / null: not known. */
+  loanCharges: wholeAmount.nullable().optional(),
+  /** Additive (round 9): `revenue − costs − loanCharges`. Missing / null: not known. */
+  structuralProfit: wholeAmount.nullable().optional()
 });
 export type DailyResult = z.infer<typeof DailyResultSchema>;
 
@@ -173,8 +177,50 @@ export const OPERATIONS_ERRORS = {
   fareChangeCooldown: "operations.fare_change_cooldown",
   routeMarketNotFound: "operations.route_market_not_found",
   routeClosed: "operations.route_closed",
-  studyNotFound: "operations.study_not_found"
+  studyNotFound: "operations.study_not_found",
+  spendingChangeCooldown: "operations.spending_change_cooldown",
+  spendingOutOfRange: "operations.spending_out_of_range"
 } as const;
+
+/** The six passenger characteristics (brief B4); research points go to all but SAFETY. */
+export const CHARACTERISTICS = ["VALUE_FOR_MONEY", "COMFORT", "RELIABILITY", "ONBOARD_EXPERIENCE", "EXTRAS", "SAFETY"] as const;
+export type Characteristic = (typeof CHARACTERISTICS)[number];
+
+const characteristicValue = z.number().min(0).max(1000);
+const researchTotal = z.number().int().min(0);
+
+/** Bonuses in force, percentages up to 2 decimals (negative for a malus); `extrasPerPassenger` in CASH. */
+export const CharacteristicBonusesSchema = z.object({
+  economyShortHaulPercent: z.number(),
+  premiumPercent: z.number(),
+  economyBusinessPercent: z.number(),
+  longHaulPercent: z.number(),
+  extrasPerPassenger: z.number(),
+  costPercent: z.number()
+});
+export type CharacteristicBonuses = z.infer<typeof CharacteristicBonusesSchema>;
+
+/**
+ * `GET /operations/characteristics` (round 9, brief B5): the six values 0..1000, the allocated
+ * research points behind five of them, the bonuses, and the spending level −500..+500 with the game
+ * instant from which it may change again (null: now).
+ */
+export const CharacteristicsSchema = z.object({
+  gameDay: z.string().nullable(),
+  spendingLevel: z.number().int().min(-500).max(500),
+  spendingChangeableAt: z.string().nullable(),
+  values: z.object({
+    VALUE_FOR_MONEY: characteristicValue,
+    COMFORT: characteristicValue,
+    RELIABILITY: characteristicValue,
+    ONBOARD_EXPERIENCE: characteristicValue,
+    EXTRAS: characteristicValue,
+    SAFETY: characteristicValue
+  }),
+  researchPoints: z.object({ VALUE_FOR_MONEY: researchTotal, COMFORT: researchTotal, RELIABILITY: researchTotal, ONBOARD_EXPERIENCE: researchTotal, EXTRAS: researchTotal }),
+  bonuses: CharacteristicBonusesSchema
+});
+export type Characteristics = z.infer<typeof CharacteristicsSchema>;
 
 export function listRouteMarkets(): Promise<RouteMarket[]> {
   return httpGet("/operations/routes", RouteMarketListSchema);
@@ -206,4 +252,13 @@ export function getStudy(studyId: string): Promise<Study> {
 /** The last `days` game days, newest first. */
 export function listResults(days: number): Promise<DailyResult[]> {
   return httpGet(`/operations/results?days=${days}`, DailyResultListSchema);
+}
+
+export function getCharacteristics(): Promise<Characteristics> {
+  return httpGet("/operations/characteristics", CharacteristicsSchema);
+}
+
+/** `200` with the characteristics; the level applies from the next game day. */
+export function setSpending(level: number): Promise<Characteristics> {
+  return httpPut("/operations/spending", { level }, CharacteristicsSchema);
 }

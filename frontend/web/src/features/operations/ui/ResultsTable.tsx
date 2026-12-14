@@ -10,8 +10,22 @@ interface Props {
   routeNames: ReadonlyMap<string, string>;
 }
 
+/** Round 9: the loan charges and structural profit columns appear once any day carries them (decision 14). */
+export function hasStructuralFigures(results: ReadonlyArray<DailyResult>): boolean {
+  return results.some((d) => d.loanCharges != null || d.structuralProfit != null);
+}
+
+const dash = (
+  <>
+    <span aria-hidden="true">—</span>
+    <span className="visually-hidden">not known</span>
+  </>
+);
+
 /** The last game days, newest first; each day opens to its per-route lines. Props only. */
 export function ResultsTable({ results, routeNames }: Props) {
+  const structural = hasStructuralFigures(results);
+  const columns = structural ? 8 : 6;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (day: string) =>
     setOpen((o) => {
@@ -31,6 +45,8 @@ export function ResultsTable({ results, routeNames }: Props) {
           <th scope="col">Revenue</th>
           <th scope="col">Costs</th>
           <th scope="col">Profit</th>
+          {structural && <th scope="col">Loan charges</th>}
+          {structural && <th scope="col">Structural profit</th>}
           <th scope="col">Status</th>
           <th scope="col">
             <span className="visually-hidden">Routes</span>
@@ -48,6 +64,12 @@ export function ResultsTable({ results, routeNames }: Props) {
                 <td>{formatAmount(day.revenue)}</td>
                 <td>{formatAmount(day.costs)}</td>
                 <td className={`profit profit--${profitTone(day.profit)}`}>{signedAmount(day.profit)}</td>
+                {structural && <td>{day.loanCharges != null ? formatAmount(day.loanCharges) : dash}</td>}
+                {structural && (
+                  <td className={day.structuralProfit != null ? `profit profit--${profitTone(day.structuralProfit)}` : undefined}>
+                    {day.structuralProfit != null ? signedAmount(day.structuralProfit) : dash}
+                  </td>
+                )}
                 <td>
                   <span className={`result-status result-status--${day.status.toLowerCase().replace("_", "-")}`}>{RESULT_STATUS_LABELS[day.status]}</span>
                 </td>
@@ -67,7 +89,7 @@ export function ResultsTable({ results, routeNames }: Props) {
               </tr>
               {expanded && (
                 <tr id={linesId} className="results-table__lines">
-                  <td colSpan={6}>
+                  <td colSpan={columns}>
                     <table className="demand-table">
                       <caption className="visually-hidden">Routes of {day.gameDay}</caption>
                       <thead>

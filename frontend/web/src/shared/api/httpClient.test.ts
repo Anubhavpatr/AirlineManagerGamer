@@ -72,6 +72,24 @@ describe("httpClient", () => {
     expect(error).toMatchObject({ status: 404, code: "home.not_ready", detail: "not ready" });
   });
 
+  it("keeps the ProblemDetail's other members as properties (round 9)", async () => {
+    vi.stubGlobal("fetch", respond(409, { title: "Conflict", detail: "cooldown", code: "operations.spending_change_cooldown", changeableAt: "2066-09-13T00:00:00Z" }));
+    configureHttpClient({ token: () => "abc", onUnauthorized: () => {} });
+
+    const error = (await httpPut("/operations/spending", { level: 1 }, Ok).catch((e) => e)) as ApiError;
+    expect(error.code).toBe("operations.spending_change_cooldown");
+    expect(error.properties.changeableAt).toBe("2066-09-13T00:00:00Z");
+  });
+
+  it("gives an empty property set when the error body is not an object", async () => {
+    vi.stubGlobal("fetch", respond(500, null));
+    configureHttpClient({ token: () => "abc", onUnauthorized: () => {} });
+
+    const error = (await httpGet("/x", Ok).catch((e) => e)) as ApiError;
+    expect(error).toMatchObject({ status: 500, code: "http.500" });
+    expect(error.properties).toEqual({});
+  });
+
   it("logs out on 401 when a token was sent", async () => {
     vi.stubGlobal("fetch", respond(401, {}));
     const onUnauthorized = vi.fn();

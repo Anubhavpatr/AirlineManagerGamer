@@ -23,7 +23,8 @@ import {
 /**
  * Consumer pact `web` -> `world-service` (ADR 0034): airport search, one airport, and the airport
  * browser (continents, countries, a country's airports with every market field). Errors: the two
- * the browser maps to words (`world.continent_not_found`, `world.country_not_found`).
+ * the browser maps to words (`world.airport_not_found`, `world.continent_not_found`,
+ * `world.country_not_found`).
  * The world data is reference data: the only state is the login (plus the airport the
  * service-to-service pacts already name).
  */
@@ -81,6 +82,19 @@ describe("web -> world-service", () => {
         expect(airport).toMatchObject({ iata: "DXB", countryName: "United Arab Emirates", continent: "AS", trafficStars: 5 });
       }
     );
+  });
+
+  it("GET airport: world.airport_not_found", async () => {
+    await pact
+      .addInteraction()
+      .given("airport ZZZ does not exist")
+      .uponReceiving("GET /api/world/airports/{iata}: world.airport_not_found")
+      .withRequest("GET", "/api/world/airports/ZZZ", (b) => b.headers(authHeaders()))
+      .willRespondWith(404, (b) => b.headers(PROBLEM_HEADERS).jsonBody(problem(WORLD_ERRORS.airportNotFound)))
+      .executeTest(async (server) => {
+        useMockServer(server);
+        await expect(getAirport("ZZZ")).rejects.toMatchObject({ status: 404, code: WORLD_ERRORS.airportNotFound });
+      });
   });
 
   it("GET continents", async () => {

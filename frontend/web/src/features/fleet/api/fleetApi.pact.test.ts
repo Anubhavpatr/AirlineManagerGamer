@@ -15,9 +15,12 @@ import {
   buyAircraft,
   FLEET_ERRORS,
   getAircraft,
+  getOrder,
+  getOrderQuote,
   getSaleQuote,
   listAircraft,
   listModels,
+  placeOrder,
   reconfigureCabin,
   requestCheck,
   sellAircraft,
@@ -31,6 +34,11 @@ import {
  * `assignment` null; cancelled: `cancelReason` set), cabin, assignment, schedule, checks and the
  * sale. Each of the sixteen error codes the fleet messages map is one interaction, on the endpoint
  * that answers it.
+ *
+ * Round 11 (brief F-c, F-d): the multiple-purchase quote, an order accepted, the order read in each
+ * status value, and the order codes the page maps (`fleet.invalid_quantity`, `fleet.invalid_cabin`,
+ * `fleet.model_locked`, `fleet.order_not_found`) on the frozen provider states. Fleet's provider echoes
+ * any order id and prices from the request, so the examples here are ours.
  */
 const { boolean, eachLike, integer, number, regex, string } = MatchersV3;
 const pact = webPact("fleet-service");
@@ -314,4 +322,92 @@ describe("web -> fleet-service: checks and sale", () => {
     it(`POST sale: ${e.code}`, () =>
       failure("cannot change some things on its aircraft", "POST /api/fleet/aircraft/{aircraftId}/sale", "POST", `${aircraftPath}/sale`, 409, e.code, () => sellAircraft(AIRCRAFT_ID, e.minValue), { body: { minValue: e.minValue } }));
   }
+});
+
+describe("web -> fleet-service: multiple-aircraft orders (round 11)", () => {
+  const ORDER_ID = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66";
+  const AIRCRAFT_IDS = ["0193b2a4-7c1e-5d55-9f0e-2a0d6c3b9e01"];
+  const ORDER_STATUS = (s: string) => regex("PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT", s);
+  const CATALOGUE = "sees the catalogue";
+  const LOCKED = "sees a model locked by research";
+  const CANNOT = "cannot order some aircraft";
+  const BEING_PAID = "has an order being paid";
+  const COMPLETED = "has a completed order";
+
+  // KS-40 at 1,200,000 cash, 3 aircraft, base cap 600 bp: 300 bp, 1,164,000 each, 3,492,000 in all.
+  const quoteBody = { modelId: string("KS-40"), quantity: integer(3), listPrice: integer(1200000), discountBp: integer(300), unitPrice: integer(1164000), total: integer(3492000), capBp: integer(600) };
+  const orderBody = (status: string, created: number, aircraftIds: unknown) => ({
+    orderId: string(ORDER_ID),
+    modelId: string("KS-40"),
+    quantity: integer(3),
+    unitPrice: integer(1164000),
+    discountBp: integer(300),
+    total: integer(3492000),
+    status: ORDER_STATUS(status),
+    created: integer(created),
+    aircraftIds
+  });
+  const quoteQuery = (quantity: number, modelId = "KS-40") => ({ query: { modelId, quantity: String(quantity) } });
+
+  it("GET orders/quote", () =>
+    ok(CATALOGUE, "GET /api/fleet/orders/quote", "GET", "/api/fleet/orders/quote", 200, quoteBody, async () => {
+      expect(await getOrderQuote("KS-40", 3)).toEqual({ modelId: "KS-40", quantity: 3, listPrice: 1200000, discountBp: 300, unitPrice: 1164000, total: 3492000, capBp: 600 });
+    }, quoteQuery(3)));
+
+  it(`GET orders/quote: ${FLEET_ERRORS.invalidQuantity}`, () =>
+    failure(CANNOT, "GET /api/fleet/orders/quote", "GET", "/api/fleet/orders/quote", 400, FLEET_ERRORS.invalidQuantity, () => getOrderQuote("KS-40", 11), quoteQuery(11)));
+
+  it(`GET orders/quote: ${FLEET_ERRORS.modelLocked}`, () =>
+    failure(LOCKED, "GET /api/fleet/orders/quote", "GET", "/api/fleet/orders/quote", 409, FLEET_ERRORS.modelLocked, () => getOrderQuote("NS-260", 3), quoteQuery(3, "NS-260")));
+
+  const request = { modelId: "KS-40", economy: 30, business: 6, first: 0, quantity: 3 };
+  it("POST orders", () =>
+    ok(CATALOGUE, "POST /api/fleet/orders", "POST", "/api/fleet/orders", 202, orderBody("PAYMENT_PENDING", 0, []), async () => {
+      expect(await placeOrder(request)).toEqual({
+        orderId: ORDER_ID,
+        modelId: "KS-40",
+        quantity: 3,
+        unitPrice: 1164000,
+        discountBp: 300,
+        total: 3492000,
+        status: "PAYMENT_PENDING",
+        created: 0,
+        aircraftIds: []
+      });
+    }, { body: request }));
+
+  const placeErrors = [
+    { state: CANNOT, code: FLEET_ERRORS.invalidQuantity, status: 400, body: { ...request, quantity: 11 } },
+    { state: CANNOT, code: FLEET_ERRORS.invalidCabin, status: 400, body: { ...request, economy: 300 } },
+    { state: LOCKED, code: FLEET_ERRORS.modelLocked, status: 409, body: { ...request, modelId: "NS-260" } }
+  ];
+  for (const e of placeErrors) {
+    it(`POST orders: ${e.code}`, () =>
+      failure(e.state, "POST /api/fleet/orders", "POST", "/api/fleet/orders", e.status, e.code, () => placeOrder(e.body), { body: e.body }));
+  }
+
+  const orderPath = `/api/fleet/orders/${ORDER_ID}`;
+  it("GET orders/{id}: PAYMENT_PENDING", () =>
+    ok(BEING_PAID, "GET /api/fleet/orders/{orderId}: PAYMENT_PENDING", "GET", orderPath, 200, orderBody("PAYMENT_PENDING", 0, []), async () => {
+      expect(await getOrder(ORDER_ID)).toMatchObject({ status: "PAYMENT_PENDING", created: 0, aircraftIds: [] });
+    }));
+
+  // PAID, REJECTED and TIMED_OUT have no provider state of their own (F-d freezes two): each pins its
+  // status value through the status regex on the "being paid" state (decision 15 of agent-servicesui.md).
+  for (const status of ["PAID", "REJECTED", "TIMED_OUT"]) {
+    it(`GET orders/{id}: ${status}`, () =>
+      ok(BEING_PAID, `GET /api/fleet/orders/{orderId}: ${status}`, "GET", orderPath, 200, orderBody(status, 0, []), async () => {
+        expect((await getOrder(ORDER_ID)).status).toBe(status);
+      }));
+  }
+
+  it("GET orders/{id}: COMPLETED", () =>
+    ok(COMPLETED, "GET /api/fleet/orders/{orderId}: COMPLETED", "GET", orderPath, 200, orderBody("COMPLETED", 3, eachLike(string(AIRCRAFT_IDS[0]), 1)), async () => {
+      expect(await getOrder(ORDER_ID)).toMatchObject({ status: "COMPLETED", created: 3, aircraftIds: AIRCRAFT_IDS });
+    }));
+
+  it(`GET orders/{id}: ${FLEET_ERRORS.orderNotFound}`, () => {
+    const missing = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e99";
+    return failure(CATALOGUE, "GET /api/fleet/orders/{orderId}", "GET", `/api/fleet/orders/${missing}`, 404, FLEET_ERRORS.orderNotFound, () => getOrder(missing));
+  });
 });

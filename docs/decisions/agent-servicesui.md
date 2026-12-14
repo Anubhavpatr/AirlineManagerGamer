@@ -90,3 +90,28 @@ Part 1 S-a and S-d, S-e web row, Part 2 F-c and F-d web row, Part 3). ADR:
     borrow to bridge the gap (Bank), hire agency workers permanently (Staff), research to unlock
     cheaper and better options (Research), move services to their budget side for a while (Services).
     Each tip links to its page.
+14. **Services pact: `eachLike` for the default state, `arrayContaining` for the others.** The default
+    state lists twelve services with nothing pending, so one template with `nextSetting`,
+    `effectiveFrom` and `changeableAt` null (minimum twelve) pins it. In the other three states the
+    provider sets one service (pending, unlocked, changed today) and leaves the rest neutral, and the
+    brief does not freeze which one is pending in "has services with a pending change": those
+    interactions use `arrayContaining` (Pact V4 "array contains") with the one service the screen
+    reads, by type for the pending state and `LOUNGES` exactly for the other two. The PUT success
+    uses "has default services" and `PUT LOUNGES {setting: 1}` (the e2e step of the brief). The
+    cooldown's ProblemDetail pins `changeableAt` (the page shows it). `gameDay` null has no frozen
+    provider state: covered by the schema test only.
+15. **Order status per value.** F-d freezes two order states ("being paid", "completed"). PAID,
+    REJECTED and TIMED_OUT are pinned through the status regex on the "being paid" state (the staff
+    hiring pattern of round 10): the provider answers PAYMENT_PENDING, which the regex accepts, and the
+    consumer test proves the page parses each value. `fleet.model_not_found` is not pinned for orders:
+    no frozen state answers it on the order endpoints (fleet's "cannot order some aircraft" prices an
+    unknown model as KS-40, checked on `feature/fleet-orders`); the code keeps its words and its
+    existing interaction on `POST /api/fleet/aircraft`.
+16. **Negative `sevenDayAverage` on Home.** Not pinned before. home-view has no state with a loss on
+    average and no backend change is allowed this round, so the interaction uses the existing
+    "has an unpaid last day" state with `integer(-4100)`: the provider's 20,000 matches the type, and
+    the consumer test runs `shouldShowCrisisCard` on the parsed answer.
+17. **Order and quote examples.** Order id `0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66` (the id fleet's
+    provider answers for an accepted order), KS-40 with 30/6/0 seats, 3 aircraft: 300 bp, 1,164,000
+    each, 3,492,000 in all, cap 600 (F-a with the base cap). An unknown order id `…9e99` answers
+    `fleet.order_not_found` in "sees the catalogue".

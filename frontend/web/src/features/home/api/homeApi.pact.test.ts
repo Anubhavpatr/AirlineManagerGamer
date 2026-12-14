@@ -12,6 +12,7 @@ import {
   webPact
 } from "../../../shared/testing/pact/webPact";
 import { getHomeDashboard, NOT_READY } from "./homeApi";
+import { shouldShowCrisisCard } from "../model/crisis";
 
 /**
  * Consumer pact `web` -> `home-view-service` (ADR 0034): the Home read model. The full dashboard,
@@ -159,6 +160,21 @@ describe("web -> home-view-service", () => {
       const { standing: result } = await getHomeDashboard();
       expect(result?.position).toBeNull();
       expect(result?.players).toBeNull();
+    });
+  });
+
+  // Round 11 (brief Part 3): the crisis card reads a negative `standing.sevenDayAverage`. home-view has no
+  // state with a loss on average and no backend change this round, so the interaction uses the unpaid-day
+  // state and pins the field as a signed integer (decision 16 of agent-servicesui.md).
+  it("GET home: standing.sevenDayAverage negative", async () => {
+    await home("has an unpaid last day", "GET /api/home/me: standing.sevenDayAverage negative", {
+      ...full,
+      standing: { ...standing, sevenDayAverage: integer(-4100) }
+    }).executeTest(async (server) => {
+      useMockServer(server);
+      const dashboard = await getHomeDashboard();
+      expect(dashboard.standing?.sevenDayAverage).toBe(-4100);
+      expect(shouldShowCrisisCard(dashboard)).toBe(true);
     });
   });
 

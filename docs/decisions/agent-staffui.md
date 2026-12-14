@@ -88,3 +88,17 @@ the user; every (Recommended) option taken; each decision logged here.
     the page; `staff` → "Staff". Tested.
 14. **No new dependencies** (package.json belongs to the Pact agent). Tests use `fireEvent` as the
     existing ones do.
+15. **Extend 404:** `banking.loan_not_found` removes the loan from the list (existing `useLoans`
+    rule), so the dialog cannot stay open: it closes and the words show as the page notice. The
+    other three errors stay in the dialog.
+16. **`invalid_term` has two meanings:** the loan form keeps "This bank does not offer that term";
+    the extension uses `extendErrorMessage` ("extend by at least 1 week and no longer than the bank's
+    longest term"), so an existing test and wording do not change.
+17. **Commit note:** the cash-flow labels (`features/wallet/model/cashFlow.ts` and its test) went
+    into the commit "payroll column and structural profit note"; no history rewrite (unpushed, but
+    new commits are preferred).
+
+## Verification
+
+- `npm ci` ; `npm test` (82 files, 815 tests green) ; `npm run build` (tsc + vite, green; the
+  existing > 500 kB chunk warning is unchanged).

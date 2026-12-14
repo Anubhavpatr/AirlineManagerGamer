@@ -9,17 +9,22 @@ import au.com.dius.pact.provider.junitsupport.loader.PactFilter;
 import au.com.dius.pact.provider.junitsupport.loader.PactFolder;
 import au.com.dius.pact.provider.spring.junit5.MockMvcTestTarget;
 import com.airlinemanager.contracttesting.PactDirs;
+import com.airlinemanager.fleet.application.port.in.AircraftOrderView;
 import com.airlinemanager.fleet.application.port.in.AircraftView;
 import com.airlinemanager.fleet.application.port.in.AssignAircraftCommand;
 import com.airlinemanager.fleet.application.port.in.AssignAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.CheckRequestedView;
 import com.airlinemanager.fleet.application.port.in.ConfigureCabinUseCase;
+import com.airlinemanager.fleet.application.port.in.GetAircraftOrderQuery;
 import com.airlinemanager.fleet.application.port.in.GetFleetQuery;
 import com.airlinemanager.fleet.application.port.in.GetModelsQuery;
+import com.airlinemanager.fleet.application.port.in.GetOrderQuoteQuery;
 import com.airlinemanager.fleet.application.port.in.GetSaleQuoteQuery;
 import com.airlinemanager.fleet.application.port.in.ModelView;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftCommand;
 import com.airlinemanager.fleet.application.port.in.OrderAircraftUseCase;
+import com.airlinemanager.fleet.application.port.in.PlaceAircraftOrderCommand;
+import com.airlinemanager.fleet.application.port.in.PlaceAircraftOrderUseCase;
 import com.airlinemanager.fleet.application.port.in.RequestCheckUseCase;
 import com.airlinemanager.fleet.application.port.in.SaleQuoteView;
 import com.airlinemanager.fleet.application.port.in.SaleView;
@@ -36,9 +41,11 @@ import com.airlinemanager.fleet.domain.exception.AircraftNotInServiceException;
 import com.airlinemanager.fleet.domain.exception.AircraftWornOutException;
 import com.airlinemanager.fleet.domain.exception.CheckNotNeededException;
 import com.airlinemanager.fleet.domain.exception.InvalidCabinException;
+import com.airlinemanager.fleet.domain.exception.InvalidQuantityException;
 import com.airlinemanager.fleet.domain.exception.InvalidScheduleException;
 import com.airlinemanager.fleet.domain.exception.ModelLockedException;
 import com.airlinemanager.fleet.domain.exception.ModelNotFoundException;
+import com.airlinemanager.fleet.domain.exception.OrderNotFoundException;
 import com.airlinemanager.fleet.domain.exception.OutOfRangeException;
 import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
 import com.airlinemanager.fleet.domain.exception.RouteNotActiveException;
@@ -49,9 +56,14 @@ import com.airlinemanager.fleet.domain.exception.WeeklyHoursExceededException;
 import com.airlinemanager.fleet.domain.model.AircraftId;
 import com.airlinemanager.fleet.domain.model.AircraftModel;
 import com.airlinemanager.fleet.domain.model.AircraftModelId;
+import com.airlinemanager.fleet.domain.model.AircraftOrder;
+import com.airlinemanager.fleet.domain.model.AircraftOrderId;
 import com.airlinemanager.fleet.domain.model.AircraftStatus;
 import com.airlinemanager.fleet.domain.model.CabinLayout;
 import com.airlinemanager.fleet.domain.model.CheckType;
+import com.airlinemanager.fleet.domain.model.OrderQuote;
+import com.airlinemanager.fleet.domain.model.OrderStatus;
+import com.airlinemanager.fleet.domain.model.PurchaseDiscount;
 import com.airlinemanager.fleet.domain.model.PlayerId;
 import com.airlinemanager.fleet.domain.model.RequestId;
 import com.airlinemanager.fleet.domain.model.RouteId;
@@ -70,13 +82,20 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 
 /**
  * Provider verification of the frontend's pact {@code web-fleet-service.json} (ADR 0034, round 10 brief P10-b):
  * the real {@code FleetController}, {@code AircraftSaleController}, {@code ApiExceptionHandler} and security in a
  * {@code @WebMvcTest}, the ports stubbed for the state's player with fixed views (models from {@code Fixtures}).
+ *
+ * <p>Orders (round 11, ADR 0039): the frontend agent chooses the example values, so the order ports answer from
+ * the request's own arguments: a quote and an accepted order are priced by the real {@link OrderQuote} with the
+ * base cap and the {@code Fixtures} model of the id ({@code KS-40} for an unknown one), the order id in a path
+ * is echoed, and the error states throw for the frozen error cases.
  * Message interactions of fleet-service are verified by {@code FleetMessagePactProviderTest}.
  */
 @Tag("pact-provider")
@@ -114,6 +133,9 @@ class WebHttpPactProviderTest {
     @MockBean ScheduleAircraftUseCase schedule;
     @MockBean GetSaleQuoteQuery quotes;
     @MockBean SellAircraftUseCase sell;
+    @MockBean GetOrderQuoteQuery orderQuotes;
+    @MockBean PlaceAircraftOrderUseCase placeOrder;
+    @MockBean GetAircraftOrderQuery orders;
 
     @BeforeEach
     void target(PactVerificationContext context) {
@@ -134,6 +156,10 @@ class WebHttpPactProviderTest {
         given(models.listModelsFor(PLAYER, ROUTE)).willReturn(List.of(new ModelView(Fixtures.SMALL, true, 11)));
         given(order.order(new OrderAircraftCommand(PLAYER, KS40, CABIN))).willReturn(view(AircraftStatus.PENDING_PAYMENT,
                 null, null, null, null));
+        quotesAndOrdersAccepted();
+        given(orders.getOrder(eq(PLAYER), any())).willAnswer(invocation -> {
+            throw new OrderNotFoundException("Order " + invocation.getArgument(1) + " not found");
+        });
     }
 
     @State(LOGGED_IN + " and sees a model locked by research")
@@ -143,6 +169,12 @@ class WebHttpPactProviderTest {
                 m.cabinUnits(), m.maxBusiness(), m.maxFirst(), m.price(), m.checkACost(), m.checkDCost(),
                 "AIR-" + m.id().code());
         given(models.listModels(PLAYER)).willReturn(List.of(new ModelView(gated, null, null, true)));
+        given(orderQuotes.quote(eq(PLAYER), any(), any())).willAnswer(invocation -> {
+            throw locked(invocation.getArgument(1));
+        });
+        given(placeOrder.place(any())).willAnswer(invocation -> {
+            throw locked(invocation.<PlaceAircraftOrderCommand>getArgument(0).modelId());
+        });
     }
 
     @State(LOGGED_IN + " and cannot order some aircraft")
@@ -153,6 +185,31 @@ class WebHttpPactProviderTest {
                 .willThrow(new InvalidCabinException("too many seats"));
         given(order.order(new OrderAircraftCommand(PLAYER, new AircraftModelId("NS-260"), CABIN)))
                 .willThrow(new ModelLockedException("NS-260", "AIR-NS-260"));
+        // Orders: a quantity outside 1..10 (fleet.invalid_quantity), a cabin that does not fit (fleet.invalid_cabin).
+        given(orderQuotes.quote(eq(PLAYER), any(), any())).willAnswer(invocation -> {
+            PurchaseDiscount.requireQuantity(invocation.getArgument(2));
+            return quote(invocation.getArgument(1), invocation.getArgument(2));
+        });
+        given(placeOrder.place(any())).willAnswer(invocation -> {
+            PlaceAircraftOrderCommand c = invocation.getArgument(0);
+            PurchaseDiscount.requireQuantity(c.quantity());
+            c.cabin().requireFits(model(c.modelId()).snapshot());
+            return orderView(c, OrderStatus.PAYMENT_PENDING, 0);
+        });
+    }
+
+    @State(LOGGED_IN + " and has an order being paid")
+    void orderBeingPaid() {
+        quotesAndOrdersAccepted();
+        given(orders.getOrder(eq(PLAYER), any())).willAnswer(invocation ->
+                storedOrder(invocation.getArgument(1), OrderStatus.PAYMENT_PENDING, 0));
+    }
+
+    @State(LOGGED_IN + " and has a completed order")
+    void completedOrder() {
+        quotesAndOrdersAccepted();
+        given(orders.getOrder(eq(PLAYER), any())).willAnswer(invocation ->
+                storedOrder(invocation.getArgument(1), OrderStatus.COMPLETED, ORDER_QUANTITY));
     }
 
     @State(LOGGED_IN + " and has an aircraft in service on route DXB-LHR")
@@ -210,6 +267,56 @@ class WebHttpPactProviderTest {
         given(sell.sell(new SellAircraftCommand(PLAYER, AIRCRAFT, 1))).willThrow(new AircraftAssignedException("flies"));
         given(sell.sell(new SellAircraftCommand(PLAYER, AIRCRAFT, 900_000)))
                 .willThrow(new SaleValueChangedException("value changed"));
+    }
+
+    /** The quantity of the stored example orders of the order states. */
+    static final int ORDER_QUANTITY = 3;
+
+    /** Quotes and orders are accepted and priced from the request (the base cap, as a new player has it). */
+    void quotesAndOrdersAccepted() {
+        given(orderQuotes.quote(eq(PLAYER), any(), any())).willAnswer(invocation ->
+                quote(invocation.getArgument(1), invocation.getArgument(2)));
+        given(placeOrder.place(any())).willAnswer(invocation ->
+                orderView(invocation.getArgument(0), OrderStatus.PAYMENT_PENDING, 0));
+    }
+
+    static AircraftModel model(AircraftModelId id) {
+        return id.equals(Fixtures.LONG.id()) ? Fixtures.LONG : Fixtures.SMALL;
+    }
+
+    static OrderQuote quote(AircraftModelId id, Integer quantity) {
+        AircraftModel m = model(id);
+        return OrderQuote.of(m, PurchaseDiscount.requireQuantity(quantity), PurchaseDiscount.BASE_CAP_BP);
+    }
+
+    static AircraftOrderView orderView(PlaceAircraftOrderCommand c, OrderStatus status, int created) {
+        return order(AircraftOrderId.of("0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66"), c.modelId(), c.cabin(),
+                PurchaseDiscount.requireQuantity(c.quantity()), status, created);
+    }
+
+    static AircraftOrderView storedOrder(AircraftOrderId id, OrderStatus status, int created) {
+        return order(id, KS40, CABIN, ORDER_QUANTITY, status, created);
+    }
+
+    /** A real order moved to {@code status} with {@code created} aircraft (a completed one: all), with its v5 ids. */
+    static AircraftOrderView order(AircraftOrderId id, AircraftModelId modelId, CabinLayout cabin, int quantity,
+                                   OrderStatus status, int created) {
+        AircraftOrder placed = AircraftOrder.place(id, PLAYER, model(modelId), cabin, quantity,
+                PurchaseDiscount.BASE_CAP_BP, RequestId.of("0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e77"), ORDERED);
+        boolean answered = status != OrderStatus.PAYMENT_PENDING;
+        AircraftOrder o = AircraftOrder.restore(placed.id(), PLAYER, placed.modelId(), placed.cabin(), quantity,
+                placed.unitPrice(), placed.discountBp(), placed.total(), placed.requestId(),
+                status == OrderStatus.COMPLETED ? OrderStatus.PAID : status, 0, ORDERED,
+                answered ? ORDERED.plusSeconds(5) : null, null);
+        int aircraft = status == OrderStatus.COMPLETED ? quantity : created;
+        for (int n = 0; n < aircraft; n++) {
+            o.recordAircraftCreated(o.nextAircraftId());
+        }
+        return AircraftOrderView.of(o);
+    }
+
+    static ModelLockedException locked(AircraftModelId id) {
+        return new ModelLockedException(id.code(), "AIR-" + id.code());
     }
 
     static AircraftView view(AircraftStatus status, Instant deliveredAt, String cancelReason, Instant deliveryDueAt,

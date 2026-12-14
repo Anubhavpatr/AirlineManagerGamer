@@ -19,6 +19,13 @@ public interface ExpireOverduePaymentUseCase {
      */
     OverdueBatch expireOverdueBatch(int limit);
 
+    /**
+     * One mini transaction on multiple-aircraft orders (ADR 0039): claims up to {@code limit} (at most
+     * {@link #MAX_BATCH}) orders whose debit is overdue with {@code FOR UPDATE SKIP LOCKED} and times out each
+     * one the domain still finds overdue. The job calls this after the aircraft batches.
+     */
+    OverdueBatch expireOverdueOrderBatch(int limit);
+
     /** @return {@code true} if a request expired */
     boolean expireIfOverdue(AircraftId aircraftId);
 }

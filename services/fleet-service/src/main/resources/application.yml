@@ -73,6 +73,8 @@ app:
       medium: 30m
       heavy: 60m
     delivery-check-interval: PT15S
+    # Multiple-aircraft orders (ADR 0039): how often paid orders get their aircraft, at most 40 per run.
+    order-fulfilment-interval: PT15S
     world-url: ${WORLD_SERVICE_URL:http://localhost:8085}
     world-timeout: PT5S
 

@@ -31,7 +31,7 @@ import java.util.random.RandomGenerator;
  */
 public class OrderAircraftService implements OrderAircraftUseCase {
 
-    static final int MAX_REGISTRATION_ATTEMPTS = 50;
+    static final int MAX_REGISTRATION_ATTEMPTS = Registrations.MAX_ATTEMPTS;
 
     private final AircraftModelCatalogue catalogue;
     private final AircraftRepository aircraft;
@@ -73,12 +73,6 @@ public class OrderAircraftService implements OrderAircraftUseCase {
     }
 
     private Registration freeRegistration(PlayerId playerId) {
-        for (int i = 0; i < MAX_REGISTRATION_ATTEMPTS; i++) {
-            Registration candidate = Registration.random(random);
-            if (!aircraft.registrationExists(playerId, candidate)) {
-                return candidate;
-            }
-        }
-        throw new IllegalStateException("No free registration found for player " + playerId);
+        return Registrations.free(aircraft, playerId, random);
     }
 }

@@ -133,6 +133,37 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         return aircraft;
     }
 
+    /**
+     * One aircraft of a paid multiple-aircraft order (ADR 0039): already paid, so it starts
+     * {@code IN_DELIVERY} until {@code now} plus the delivery time of the model's category (the rule of
+     * {@link #confirmPayment}). Its purchase is recorded as a settled {@link MoneyRequest} under
+     * {@code purchaseRequestId} (derived per aircraft; the wallet never sees it) for {@code unitPrice}.
+     * Records {@link AircraftOrdered} (price {@code unitPrice}, request id {@code orderRequestId}, the order's
+     * debit) then {@link AircraftDeliveryScheduled}: consumers see the usual per-aircraft sequence.
+     *
+     * @throws com.airlinemanager.fleet.domain.exception.InvalidCabinException if the cabin does not fit the model
+     */
+    public static Aircraft fromPaidOrder(AircraftId id, PlayerId playerId, AircraftModel model, CabinLayout cabin,
+                                         Registration registration, Money unitPrice, RequestId orderRequestId,
+                                         RequestId purchaseRequestId, DeliveryTimes deliveryTimes, Instant now) {
+        Preconditions.requireNonNull(model, INVALID, "model is required");
+        Preconditions.requireNonNull(cabin, INVALID, "cabin is required");
+        Preconditions.requireNonNull(orderRequestId, INVALID, "orderRequestId is required");
+        Preconditions.requireNonNull(deliveryTimes, INVALID, "deliveryTimes are required");
+        ModelSnapshot snapshot = model.snapshot();
+        cabin.requireFits(snapshot);
+        MoneyRequest purchase = MoneyRequest.settled(purchaseRequestId, RequestPurpose.PURCHASE, unitPrice, now);
+        Instant dueAt = now.plus(deliveryTimes.durationFor(snapshot.category()));
+        Aircraft aircraft = new Aircraft(id, playerId, snapshot, registration, unitPrice, cabin,
+                AircraftStatus.IN_DELIVERY, null, WearState.newAt(now), List.of(purchase), null, now, null, dueAt,
+                null);
+        aircraft.registerEvent(new AircraftOrdered(UUID.randomUUID(), now, id, playerId, snapshot.modelId(),
+                unitPrice, orderRequestId));
+        aircraft.registerEvent(new AircraftDeliveryScheduled(UUID.randomUUID(), now, id, playerId,
+                snapshot.modelId(), registration, dueAt));
+        return aircraft;
+    }
+
     /** Rehydrates from persistence. Records no events. For an aircraft that is neither in delivery nor sold. */
     public static Aircraft restore(AircraftId id, PlayerId playerId, ModelSnapshot model, Registration registration,
                                    Money price, CabinLayout cabin, AircraftStatus status, Assignment assignment,

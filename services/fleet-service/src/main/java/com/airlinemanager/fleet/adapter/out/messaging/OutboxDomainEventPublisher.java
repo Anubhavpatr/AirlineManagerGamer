@@ -6,6 +6,8 @@ import com.airlinemanager.fleet.domain.event.AircraftAssigned;
 import com.airlinemanager.fleet.domain.event.AircraftDelivered;
 import com.airlinemanager.fleet.domain.event.AircraftDeliveryScheduled;
 import com.airlinemanager.fleet.domain.event.AircraftOrderCancelled;
+import com.airlinemanager.fleet.domain.event.AircraftOrderPaymentRequested;
+import com.airlinemanager.fleet.domain.event.AircraftOrderRefundRequested;
 import com.airlinemanager.fleet.domain.event.AircraftOrdered;
 import com.airlinemanager.fleet.domain.event.AircraftPaymentRequested;
 import com.airlinemanager.fleet.domain.event.AircraftRefundRequested;
@@ -106,6 +108,13 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
                     moneyRequest(e.requestId().toString(), e.playerId(), e.cost(),
                             RequestPurpose.of(e.check()).walletReason()));
             case AircraftRefundRequested e -> walletCommand(e, e.playerId(), CREDIT_REQUESTED,
+                    moneyRequest(e.refundRequestId().toString(), e.playerId(), e.amount(),
+                            RequestPurpose.REFUND_REASON));
+            // Multiple-aircraft orders (round 11, ADR 0039): the same wallet commands and reasons as one aircraft.
+            case AircraftOrderPaymentRequested e -> walletCommand(e, e.playerId(), DEBIT_REQUESTED,
+                    moneyRequest(e.requestId().toString(), e.playerId(), e.amount(),
+                            RequestPurpose.PURCHASE.walletReason()));
+            case AircraftOrderRefundRequested e -> walletCommand(e, e.playerId(), CREDIT_REQUESTED,
                     moneyRequest(e.refundRequestId().toString(), e.playerId(), e.amount(),
                             RequestPurpose.REFUND_REASON));
             case CabinConfigured e -> Optional.empty();

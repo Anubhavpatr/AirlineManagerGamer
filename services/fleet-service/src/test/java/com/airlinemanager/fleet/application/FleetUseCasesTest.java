@@ -107,10 +107,12 @@ class FleetUseCasesTest {
     final GetFleetService fleet = new GetFleetService(aircraft, clocks, clock);
     final GetModelsService models = new GetModelsService(catalogue, resolver, new InMemoryFakes.InMemoryModelUnlocks());
     /** Zero delivery time here: the delivery job (DeliveryService) is what moves the aircraft into service. */
-    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock,
+    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft,
+            new InMemoryFakes.InMemoryAircraftOrderRepository(), inbox, events, clock,
             INSTANT_DELIVERY);
     final DeliveryService delivery = new DeliveryService(aircraft, events, clock);
-    final PaymentTimeoutService timeout = new PaymentTimeoutService(aircraft, events, clock, TIMEOUT);
+    final PaymentTimeoutService timeout = new PaymentTimeoutService(aircraft,
+            new InMemoryFakes.InMemoryAircraftOrderRepository(), events, clock, TIMEOUT);
     final AssignAircraftService assign = new AssignAircraftService(aircraft, resolver,
             new AircraftAssigner(aircraft, replica, clocks, events, clock));
     final UnassignAircraftService unassign = new UnassignAircraftService(aircraft, clocks, events, clock);

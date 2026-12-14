@@ -307,6 +307,25 @@ class OperationsControllerTest {
     }
 
     @Test
+    void characteristicsShowTheServicesPartPerCharacteristic() throws Exception {
+        var base = characteristicsView(-100, null);
+        var services = new com.airlinemanager.operations.domain.model.ServiceSettings(java.util.Map.of(
+                com.airlinemanager.operations.domain.model.ServiceId.LOUNGES, 1)).points();
+        given(getCharacteristics.characteristics(PLAYER)).willReturn(
+                new com.airlinemanager.operations.application.port.in.CharacteristicsView(base.gameDay(),
+                        base.spendingLevel(), null, base.values(), base.researchPoints(), base.effects(), services));
+        mvc.perform(get("/api/operations/characteristics").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.services.COMFORT").value(14))
+                .andExpect(jsonPath("$.services.VALUE_FOR_MONEY").value(-7))
+                .andExpect(jsonPath("$.services.SAFETY").value(0))
+                .andExpect(jsonPath("$.services.EXTRAS").value(0));
+        given(getCharacteristics.characteristics(PLAYER)).willReturn(base);
+        mvc.perform(get("/api/operations/characteristics").with(player()))
+                .andExpect(jsonPath("$.services.COMFORT").value(0));
+    }
+
+    @Test
     void changingTheSpendingLevelAnswersTheCharacteristics() throws Exception {
         given(getCharacteristics.characteristics(PLAYER)).willReturn(characteristicsView(-100, CHANGEABLE));
         mvc.perform(put("/api/operations/spending").with(player()).contentType(MediaType.APPLICATION_JSON)

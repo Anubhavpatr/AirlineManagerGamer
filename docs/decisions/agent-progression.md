@@ -119,3 +119,18 @@ every choice below is the recommended or simplest one consistent with the brief 
   `profit`, else `−amount`.
 - **D28. `standing`**: `StarsChanged` owns stars/tier/average/gameDay; a `RankRecorded` before any `StarsChanged`
   fills them from its own fields; `positions` = the last seven snapshot days. Lock `home.standing:<playerId>`.
+
+### Pacts (after merging `feature/pact-foundation`)
+
+- **D29. Variant names.** The new operations variants are `"operations.DailyResultSettled v1: loan charges"` and
+  `"operations.DailyResultUnpaid v1: day figures"`; the plain `v1` interactions stay as the "without" side (a
+  round 7/8 producer). The provider always sends the additive fields; the "without" pacts just don't read them.
+- **D30. research-service provider** gains two `@PactVerifyProvider` methods (`characteristic points`,
+  `no characteristic points`): the progression ← research pair cannot be verified otherwise. Only that test file
+  of research-service is touched (`contract/pact`, a new contract of this round).
+- **D31. The merged operations provider test** used the round 7 `DailyResultUnpaid` constructor, which B1
+  replaced; it now passes the round 9 fields (`profit = −amount`, no loan charges).
+- **D32. `previousStars` / `previousPosition`** get a `nullValue` interaction although Home does not read
+  them: the round 9 brief lists these variants explicitly (stricter than the README's nullable rule).
+- **D33. Line endings.** On Windows pact-jvm writes CRLF; git normalizes to LF, so the second
+  `pactConsumerTests` run shows no content change (`git diff --ignore-cr-at-eol` empty).

@@ -75,4 +75,28 @@ class BankingMessagePactProviderTest {
         return WIRE.message(new RefundRequested(id(), AT, LOAN, PLAYER, REQUEST,
                 RequestId.of("88888888-9999-aaaa-bbbb-cccccccccccc"), 125_000));
     }
+
+    // operations-service: the loan events behind the daily loan charge (round 9 B3)
+
+    @PactVerifyProvider("banking.LoanDisbursed v1")
+    MessageAndMetadata loanDisbursed() {
+        return WIRE.message(new LoanDisbursed(id(), AT, LOAN, PLAYER, new BankId("HARBOUR"), 125_000, 900, 2_500,
+                152_460, 12_705, 12));
+    }
+
+    @PactVerifyProvider("banking.LoanTermsChanged v1")
+    MessageAndMetadata loanTermsChanged() {
+        return WIRE.message(new LoanTermsChanged(id(), AT, LOAN, PLAYER, 7_497, 9, 67_473,
+                LoanTermsChangeReason.SHORTEN, AT));
+    }
+
+    @PactVerifyProvider("banking.LoanRepaid v1")
+    MessageAndMetadata loanRepaid() {
+        return WIRE.message(new LoanRepaid(id(), AT, LOAN, PLAYER));
+    }
+
+    @PactVerifyProvider("banking.LoanDefaulted v1")
+    MessageAndMetadata loanDefaulted() {
+        return WIRE.message(new LoanDefaulted(id(), AT, LOAN, PLAYER, 60_000));
+    }
 }

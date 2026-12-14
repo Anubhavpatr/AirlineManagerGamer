@@ -121,7 +121,9 @@ cursor advanced. `WalletDebited` → day `PAID`; `WalletDebitRejected` → day `
   callers and tests are unchanged. Additive v1 (brief's versioning choice, ADR 0036).
 - **D14 wallet `CashFlowIntegrationTest` edited (deviation, a file I did not create).** Adding the `staff`
   category grows `byCategory` from 9 to 10 entries in the summary; the integration test's `hasSize(9)` was
-  updated to 10 so CI stays green. No other existing test changed its meaning.
+  updated to 10 so CI stays green; likewise the unit tests `CashFlowControllerTest` (length 10, `staff` at
+  index 8, `other` at 9) and `CashFlowSummaryTest` (a zero `STAFF` total before `OTHER`). No existing test
+  changed its meaning.
 - **D15 pact expectations.** Consumer tests assert the replica facts the listeners hand to the ports (jobs
   per asset computed from the example payloads: route 5,837 km → 9, aircraft 150/20/0 → 10); the upstream
   providers already had `@PactVerifyProvider` methods for every description used, so no provider code

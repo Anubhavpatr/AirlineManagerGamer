@@ -18,13 +18,18 @@ import com.airlinemanager.fleet.application.port.in.ScheduleAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.SellAircraftUseCase;
 import com.airlinemanager.fleet.application.port.in.UnassignAircraftFromClosedRouteUseCase;
 import com.airlinemanager.fleet.application.port.in.UnassignAircraftUseCase;
+import com.airlinemanager.fleet.application.port.in.FulfilOrdersUseCase;
 import com.airlinemanager.fleet.application.port.out.AircraftModelCatalogue;
+import com.airlinemanager.fleet.application.port.out.AircraftOrderRepository;
+import com.airlinemanager.fleet.application.port.out.DiscountCaps;
 import com.airlinemanager.fleet.application.port.out.AircraftRepository;
 import com.airlinemanager.fleet.application.port.out.GameClockRepository;
 import com.airlinemanager.fleet.application.port.out.ProcessedEvents;
 import com.airlinemanager.fleet.application.port.out.RouteReplica;
 import com.airlinemanager.fleet.application.port.out.RunwayCategories;
 import com.airlinemanager.fleet.application.service.AircraftAssigner;
+import com.airlinemanager.fleet.application.service.AircraftOrderService;
+import com.airlinemanager.fleet.application.service.OrderFulfilmentService;
 import com.airlinemanager.fleet.application.service.AssignAircraftService;
 import com.airlinemanager.fleet.application.service.CacheGameClockService;
 import com.airlinemanager.fleet.application.service.ClosedRouteUnassigner;
@@ -89,9 +94,27 @@ class UseCaseConfig {
     }
 
     @Bean
-    UnlockModelsUseCase unlockModelsUseCase(AircraftModelCatalogue catalogue, ModelUnlocks unlocks,
+    UnlockModelsUseCase unlockModelsUseCase(AircraftModelCatalogue catalogue, ModelUnlocks unlocks, DiscountCaps caps,
                                             ProcessedEvents processedEvents) {
-        return new UnlockModelsService(catalogue, unlocks, processedEvents);
+        return new UnlockModelsService(catalogue, unlocks, caps, processedEvents);
+    }
+
+    /** {@code GetOrderQuoteQuery}, {@code PlaceAircraftOrderUseCase} and {@code GetAircraftOrderQuery} (ADR 0039). */
+    @Bean
+    AircraftOrderService aircraftOrderService(AircraftModelCatalogue catalogue, ModelUnlocks unlocks,
+                                              DiscountCaps caps, AircraftOrderRepository orders,
+                                              DomainEventPublisher publisher, Clock clock) {
+        return new AircraftOrderService(catalogue, unlocks, caps, orders, publisher, clock);
+    }
+
+    /** The {@code fleet.order-fulfilment} job's work (ADR 0039). */
+    @Bean
+    FulfilOrdersUseCase fulfilOrdersUseCase(AircraftOrderRepository orders, AircraftRepository aircraft,
+                                            AircraftModelCatalogue catalogue, DomainEventPublisher publisher,
+                                            RandomGenerator registrationRandom, Clock clock,
+                                            FleetProperties properties) {
+        return new OrderFulfilmentService(orders, aircraft, catalogue, publisher, registrationRandom, clock,
+                properties.delivery().toDeliveryTimes());
     }
 
     @Bean
@@ -143,10 +166,11 @@ class UseCaseConfig {
     }
 
     @Bean
-    HandleWalletAnswerUseCase handleWalletAnswerUseCase(AircraftRepository aircraft, ProcessedEvents processedEvents,
+    HandleWalletAnswerUseCase handleWalletAnswerUseCase(AircraftRepository aircraft, AircraftOrderRepository orders,
+                                                        ProcessedEvents processedEvents,
                                                         DomainEventPublisher publisher, Clock clock,
                                                         FleetProperties properties) {
-        return new HandleWalletAnswerService(aircraft, processedEvents, publisher, clock,
+        return new HandleWalletAnswerService(aircraft, orders, processedEvents, publisher, clock,
                 properties.delivery().toDeliveryTimes());
     }
 
@@ -192,9 +216,10 @@ class UseCaseConfig {
 
     /** Both {@code ListOverduePaymentsQuery} and {@code ExpireOverduePaymentUseCase}. */
     @Bean
-    PaymentTimeoutService paymentTimeoutService(AircraftRepository aircraft, DomainEventPublisher publisher, Clock clock,
+    PaymentTimeoutService paymentTimeoutService(AircraftRepository aircraft, AircraftOrderRepository orders,
+                                                DomainEventPublisher publisher, Clock clock,
                                                 FleetProperties properties) {
-        return new PaymentTimeoutService(aircraft, publisher, clock, properties.paymentTimeout());
+        return new PaymentTimeoutService(aircraft, orders, publisher, clock, properties.paymentTimeout());
     }
 
     /** Both {@code ListAssignedAircraftQuery} and {@code UnassignWornOutAircraftUseCase}. */

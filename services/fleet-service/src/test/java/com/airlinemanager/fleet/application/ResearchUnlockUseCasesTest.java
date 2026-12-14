@@ -53,7 +53,8 @@ class ResearchUnlockUseCasesTest {
     final MutableClock clock = new MutableClock(T0);
     final InMemoryRouteReplica replica = new InMemoryRouteReplica();
 
-    final UnlockModelsService unlock = new UnlockModelsService(catalogue, unlocks, inbox);
+    final UnlockModelsService unlock = new UnlockModelsService(catalogue, unlocks,
+            new InMemoryFakes.InMemoryDiscountCaps(), inbox);
     final OrderAircraftService order = new OrderAircraftService(catalogue, aircraft, unlocks, events, new Random(1),
             clock);
     final GetModelsService models = new GetModelsService(catalogue,

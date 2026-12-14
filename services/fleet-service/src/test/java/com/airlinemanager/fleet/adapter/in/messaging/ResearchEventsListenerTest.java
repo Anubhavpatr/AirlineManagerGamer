@@ -106,4 +106,49 @@ class ResearchEventsListenerTest {
                 envelope("research.ResearchCompleted", 2, "{}")))).isInstanceOf(UnprocessableEventException.class);
         assertThat(calls).isEmpty();
     }
+
+    // --- PURCHASE_DISCOUNT_CAP_BP (round 11, ADR 0039) ------------------------------------------------
+
+    @Test
+    void theProducersPurchaseDiscountCapJson() throws Exception {
+        deliver("""
+                {"playerId":"%s","researchId":"GEN-FLEET-1","track":"GENERAL","level":2,\
+                "completedAt":"2026-12-14T10:00:00.123456Z",\
+                "effects":[{"kind":"PURCHASE_DISCOUNT_CAP_BP","ref":null,"value":800}]}""".formatted(PLAYER));
+        assertThat(calls).singleElement().satisfies(f -> {
+            assertThat(f.researchId()).isEqualTo("GEN-FLEET-1");
+            assertThat(f.unlockedModelRefs()).isEmpty();
+            assertThat(f.discountCapBp()).isEqualTo(800);
+        });
+    }
+
+    @Test
+    void theLargestValidCapOfAnEventCountsAndUnlocksStillPassThrough() throws Exception {
+        deliver("""
+                {"playerId":"%s","researchId":"X","track":"SERVICES","effects":[
+                   {"kind":"PURCHASE_DISCOUNT_CAP_BP","value":1000},
+                   {"kind":"PURCHASE_DISCOUNT_CAP_BP","value":1200},
+                   {"kind":"PURCHASE_DISCOUNT_CAP_BP","value":"9999"},
+                   {"kind":"PURCHASE_DISCOUNT_CAP_BP","value":99999},
+                   {"kind":"PURCHASE_DISCOUNT_CAP_BP","value":1300.5},
+                   {"kind":"PURCHASE_DISCOUNT_CAP_BP"},
+                   {"kind":"SERVICE_UNLOCK","ref":"LOUNGES:PREMIUM"},
+                   {"kind":"AIRCRAFT_UNLOCK","ref":"MR-170"}]}""".formatted(PLAYER));
+        assertThat(calls).singleElement().satisfies(f -> {
+            assertThat(f.discountCapBp()).isEqualTo(1200);
+            assertThat(f.unlockedModelRefs()).containsExactly("MR-170");
+        });
+    }
+
+    @Test
+    void aCapWithoutAValidValueAndOtherNewKindsWriteNothing() throws Exception {
+        deliver("""
+                {"playerId":"%s","researchId":"X","effects":[{"kind":"PURCHASE_DISCOUNT_CAP_BP","value":null},
+                 {"kind":"PURCHASE_DISCOUNT_CAP_BP","value":0},{"kind":"PURCHASE_DISCOUNT_CAP_BP","value":-5},
+                 {"kind":"PURCHASE_DISCOUNT_CAP_BP","value":{"bp":800}}]}""".formatted(PLAYER));
+        deliver("""
+                {"playerId":"%s","researchId":"SRV-LOUNGES-PREMIUM","track":"SERVICES","level":1,
+                 "effects":[{"kind":"SERVICE_UNLOCK","ref":"LOUNGES:PREMIUM","value":null}]}""".formatted(PLAYER));
+        assertThat(calls).isEmpty();
+    }
 }

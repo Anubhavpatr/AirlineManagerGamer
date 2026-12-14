@@ -3,6 +3,8 @@ package com.airlinemanager.fleet.application;
 import com.airlinemanager.domaincore.DomainEvent;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.fleet.application.port.out.AircraftModelCatalogue;
+import com.airlinemanager.fleet.application.port.out.AircraftOrderRepository;
+import com.airlinemanager.fleet.application.port.out.DiscountCaps;
 import com.airlinemanager.fleet.application.port.out.AircraftRepository;
 import com.airlinemanager.fleet.application.port.out.GameClockRepository;
 import com.airlinemanager.fleet.application.port.out.ModelUnlocks;
@@ -14,6 +16,10 @@ import com.airlinemanager.fleet.domain.model.Aircraft;
 import com.airlinemanager.fleet.domain.model.AircraftId;
 import com.airlinemanager.fleet.domain.model.AircraftModel;
 import com.airlinemanager.fleet.domain.model.AircraftModelId;
+import com.airlinemanager.fleet.domain.model.AircraftOrder;
+import com.airlinemanager.fleet.domain.model.AircraftOrderId;
+import com.airlinemanager.fleet.domain.model.OrderStatus;
+import com.airlinemanager.fleet.domain.model.PurchaseDiscountCap;
 import com.airlinemanager.fleet.domain.model.AircraftStatus;
 import com.airlinemanager.fleet.domain.model.GameClock;
 import com.airlinemanager.fleet.domain.model.Iata;
@@ -49,7 +55,16 @@ public final class InMemoryFakes {
     /** Stores restored copies, like the real adapter, so a test never shares an instance with the service. */
     public static class InMemoryAircraftRepository implements AircraftRepository {
         private final Map<AircraftId, Aircraft> aircraft = new LinkedHashMap<>();
-        public final List<String> locks = new ArrayList<>();
+        public final List<String> locks;
+
+        public InMemoryAircraftRepository() {
+            this(new ArrayList<>());
+        }
+
+        /** With a lock log shared with other fakes, to check a lock order across repositories. */
+        public InMemoryAircraftRepository(List<String> locks) {
+            this.locks = locks;
+        }
 
         @Override
         public void lockRegistrations(PlayerId playerId) {
@@ -143,6 +158,21 @@ public final class InMemoryFakes {
         public Aircraft save(Aircraft a) {
             aircraft.put(a.id(), copy(a));
             return a;
+        }
+
+        /** Like the primary key: an existing id fails. */
+        @Override
+        public Aircraft insert(Aircraft a) {
+            if (aircraft.containsKey(a.id())) {
+                throw new IllegalStateException("duplicate key aircraft_pkey: " + a.id());
+            }
+            locks.add("insert:" + a.id());
+            aircraft.put(a.id(), copy(a));
+            return a;
+        }
+
+        public List<Aircraft> all() {
+            return aircraft.values().stream().map(InMemoryAircraftRepository::copy).toList();
         }
 
         public Aircraft get(AircraftId id) {
@@ -269,6 +299,102 @@ public final class InMemoryFakes {
         @Override
         public boolean unlock(PlayerId playerId, AircraftModelId modelId, String researchId, Instant unlockedAt) {
             return unlocked.computeIfAbsent(playerId, p -> new HashSet<>()).add(modelId);
+        }
+    }
+
+    /** {@code aircraft_order} in memory; stores restored copies like the real adapter. */
+    public static class InMemoryAircraftOrderRepository implements AircraftOrderRepository {
+        public final Map<AircraftOrderId, AircraftOrder> orders = new LinkedHashMap<>();
+        public final List<String> locks;
+
+        public InMemoryAircraftOrderRepository() {
+            this(new ArrayList<>());
+        }
+
+        /** With a lock log shared with other fakes, to check a lock order across repositories. */
+        public InMemoryAircraftOrderRepository(List<String> locks) {
+            this.locks = locks;
+        }
+        /** Ids in here count as held by another transaction: SKIP LOCKED leaves them out. */
+        public final Set<AircraftOrderId> heldElsewhere = new HashSet<>();
+
+        @Override
+        public Optional<AircraftOrder> findById(AircraftOrderId id) {
+            return Optional.ofNullable(orders.get(id)).map(InMemoryAircraftOrderRepository::copy);
+        }
+
+        @Override
+        public Optional<AircraftOrder> findByIdForUpdateSkipLocked(AircraftOrderId id) {
+            locks.add("skip-locked:" + id);
+            return heldElsewhere.contains(id) ? Optional.empty() : findById(id);
+        }
+
+        @Override
+        public Optional<AircraftOrder> findByRequestIdForUpdate(RequestId requestId) {
+            locks.add("request:" + requestId);
+            return orders.values().stream().filter(o -> o.requestId().equals(requestId)).findFirst()
+                    .map(InMemoryAircraftOrderRepository::copy);
+        }
+
+        @Override
+        public List<AircraftOrderId> claimPaidSkipLocked(AircraftOrderId after, int limit) {
+            return orders.values().stream()
+                    .filter(o -> o.status() == OrderStatus.PAID && !heldElsewhere.contains(o.id()))
+                    .map(AircraftOrder::id)
+                    .sorted(Comparator.comparing(AircraftOrderId::value))
+                    .filter(id -> after == null || id.value().compareTo(after.value()) > 0)
+                    .limit(limit).peek(id -> locks.add("claim:" + id)).toList();
+        }
+
+        @Override
+        public List<AircraftOrder> findOverdueForUpdateSkipLocked(Instant cutoff, int limit) {
+            return orders.values().stream()
+                    .filter(o -> !heldElsewhere.contains(o.id()))
+                    .filter(o -> o.status() == OrderStatus.PAYMENT_PENDING && !o.requestedAt().isAfter(cutoff))
+                    .sorted(Comparator.comparing(AircraftOrder::requestedAt))
+                    .limit(limit).peek(o -> locks.add("skip-locked:" + o.id()))
+                    .map(InMemoryAircraftOrderRepository::copy).toList();
+        }
+
+        @Override
+        public AircraftOrder save(AircraftOrder order) {
+            orders.put(order.id(), copy(order));
+            return order;
+        }
+
+        public AircraftOrder get(AircraftOrderId id) {
+            return copy(orders.get(id));
+        }
+
+        public static AircraftOrder copy(AircraftOrder o) {
+            return AircraftOrder.restore(o.id(), o.playerId(), o.modelId(), o.cabin(), o.quantity(), o.unitPrice(),
+                    o.discountBp(), o.total(), o.requestId(), o.status(), o.created(), o.requestedAt(),
+                    o.resolvedAt().orElse(null), o.refundRequestId().orElse(null));
+        }
+    }
+
+    /** {@code purchase_discount_cap} in memory: insert-if-absent with the base cap, then "lock" and save. */
+    public static class InMemoryDiscountCaps implements DiscountCaps {
+        public final Map<PlayerId, PurchaseDiscountCap> caps = new LinkedHashMap<>();
+        public final List<String> locks = new ArrayList<>();
+
+        @Override
+        public PurchaseDiscountCap find(PlayerId playerId) {
+            return caps.getOrDefault(playerId, PurchaseDiscountCap.base(playerId));
+        }
+
+        @Override
+        public PurchaseDiscountCap lockOrCreate(PlayerId playerId) {
+            locks.add("cap:" + playerId);
+            return caps.computeIfAbsent(playerId, PurchaseDiscountCap::base);
+        }
+
+        @Override
+        public void save(PurchaseDiscountCap cap) {
+            if (!caps.containsKey(cap.playerId())) {
+                throw new IllegalStateException("Save after lockOrCreate only");
+            }
+            caps.put(cap.playerId(), cap);
         }
     }
 

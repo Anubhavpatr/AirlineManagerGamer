@@ -128,6 +128,28 @@ class AircraftPersistenceAdapter implements AircraftRepository {
     @Override
     public Aircraft save(Aircraft aircraft) {
         AircraftJpaEntity entity = repository.findById(aircraft.id().value()).orElseGet(() -> newRow(aircraft));
+        fill(entity, aircraft);
+        try {
+            return toDomain(repository.saveAndFlush(entity));
+        } catch (DataIntegrityViolationException e) {
+            throw translate(e, aircraft);
+        }
+    }
+
+    /**
+     * {@code INSERT} only (persist and flush): an aircraft whose id already exists fails on the primary key
+     * instead of being updated. The order fulfilment's backstop for its v5 ids (ADR 0039).
+     */
+    @Override
+    public Aircraft insert(Aircraft aircraft) {
+        AircraftJpaEntity entity = newRow(aircraft);
+        fill(entity, aircraft);
+        entityManager.persist(entity); // translated to DataIntegrityViolationException by the @Repository proxy
+        entityManager.flush();
+        return aircraft;
+    }
+
+    private static void fill(AircraftJpaEntity entity, Aircraft aircraft) {
         CabinLayout cabin = aircraft.cabin();
         Optional<Assignment> assignment = aircraft.assignment();
         WearState wear = aircraft.wear();
@@ -141,18 +163,17 @@ class AircraftPersistenceAdapter implements AircraftRepository {
                 aircraft.soldAt().orElse(null));
         syncRequests(entity, aircraft.requests());
         syncDepartures(entity, assignment.map(Assignment::departures).orElse(List.of()));
-        try {
-            return toDomain(repository.saveAndFlush(entity));
-        } catch (DataIntegrityViolationException e) {
-            if (mentions(e, PENDING_REQUEST_INDEX)) {
-                throw new PaymentPendingException("Aircraft " + aircraft.registration() + " already waits for a payment");
-            }
-            if (mentions(e, SALE_REQUEST_INDEX)) {
-                // Unreachable under the row lock; the index is the backstop (ADR 0020).
-                throw new AircraftNotInServiceException("Aircraft " + aircraft.registration() + " is already sold");
-            }
-            throw e;
+    }
+
+    private static RuntimeException translate(DataIntegrityViolationException e, Aircraft aircraft) {
+        if (mentions(e, PENDING_REQUEST_INDEX)) {
+            return new PaymentPendingException("Aircraft " + aircraft.registration() + " already waits for a payment");
         }
+        if (mentions(e, SALE_REQUEST_INDEX)) {
+            // Unreachable under the row lock; the index is the backstop (ADR 0020).
+            return new AircraftNotInServiceException("Aircraft " + aircraft.registration() + " is already sold");
+        }
+        return e;
     }
 
     private static void syncRequests(AircraftJpaEntity entity, List<MoneyRequest> requests) {

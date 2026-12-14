@@ -94,6 +94,10 @@ class LoanJpaEntity implements Persistable<UUID> {
     @Column(name = "pending_since")
     private Instant pendingSince;
 
+    /** Round 12: {@code EXPRESS} or {@code MARKET}; written once at insert. */
+    @Column(name = "kind", nullable = false)
+    private String kind = "EXPRESS";
+
     @OneToMany(mappedBy = "loan", cascade = CascadeType.ALL)
     @OrderBy("installmentNo")
     @BatchSize(size = 25)
@@ -125,6 +129,11 @@ class LoanJpaEntity implements Persistable<UUID> {
         e.requestedAt = requestedAt;
         e.isNew = true;
         return e;
+    }
+
+    LoanJpaEntity withKind(String kind) {
+        this.kind = kind;
+        return this;
     }
 
     @SuppressWarnings("java:S107")
@@ -182,6 +191,7 @@ class LoanJpaEntity implements Persistable<UUID> {
     UUID getPendingRequestId() { return pendingRequestId; }
     String getPendingKind() { return pendingKind; }
     Instant getPendingSince() { return pendingSince; }
+    String getKind() { return kind; }
     List<InstallmentJpaEntity> getInstallments() { return installments; }
     List<RepaymentJpaEntity> getRepayments() { return repayments; }
 }

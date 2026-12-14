@@ -33,13 +33,14 @@ class KafkaTopicConfig {
         return topic(BankingTopics.WALLET_COMMANDS);
     }
 
-    /** Dead-letter topics of the three consumed topics; same partition count, so dead letters keep their partition. */
+    /** Dead-letter topics of the four consumed topics; same partition count, so dead letters keep their partition. */
     @Bean
     KafkaAdmin.NewTopics deadLetterTopics(@Value("${spring.kafka.consumer.group-id}") String group) {
         return new KafkaAdmin.NewTopics(
                 topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WALLET_EVENTS, group)),
                 topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.RESEARCH_EVENTS, group)),
-                topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WORLD_EVENTS, group)));
+                topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WORLD_EVENTS, group)),
+                topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.OPERATIONS_RESULT_EVENTS, group)));
     }
 
     private NewTopic topic(String name) {

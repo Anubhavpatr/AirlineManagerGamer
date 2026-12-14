@@ -18,7 +18,18 @@ import com.airlinemanager.banking.application.port.in.ExtendLoanUseCase;
 import com.airlinemanager.banking.application.port.in.ShortenLoanUseCase;
 import com.airlinemanager.banking.application.port.in.TakeLoanCommand;
 import com.airlinemanager.banking.application.port.in.TakeLoanUseCase;
+import com.airlinemanager.banking.application.port.in.GetRatingQuery;
+import com.airlinemanager.banking.application.port.in.QuoteMarketLoanQuery;
+import com.airlinemanager.banking.application.port.in.RatingView;
+import com.airlinemanager.banking.application.port.in.TakeMarketLoanCommand;
+import com.airlinemanager.banking.application.port.in.TakeMarketLoanUseCase;
 import com.airlinemanager.banking.config.SecurityConfig;
+import com.airlinemanager.banking.domain.exception.BankNotFoundException;
+import com.airlinemanager.banking.domain.model.Bank;
+import com.airlinemanager.banking.domain.model.CreditRating;
+import com.airlinemanager.banking.domain.model.MarketQuote;
+import com.airlinemanager.banking.domain.model.MarketStanding;
+import com.airlinemanager.banking.domain.model.Rating;
 import com.airlinemanager.banking.domain.exception.AmountOverLimitException;
 import com.airlinemanager.banking.domain.exception.BankLockedException;
 import com.airlinemanager.banking.domain.exception.DefaultedException;
@@ -50,9 +61,13 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -93,6 +108,9 @@ class WebHttpPactProviderTest {
     @MockBean RepayLoanUseCase repay;
     @MockBean ShortenLoanUseCase shorten;
     @MockBean ExtendLoanUseCase extend;
+    @MockBean GetRatingQuery getRating;
+    @MockBean QuoteMarketLoanQuery marketQuote;
+    @MockBean TakeMarketLoanUseCase takeMarket;
 
     @BeforeEach
     void target(PactVerificationContext context) {
@@ -128,6 +146,12 @@ class WebHttpPactProviderTest {
 
     @State(LOGGED_IN + " and is refused a loan")
     void refused() {
+        // Round 12 part 2: a market loan or quote at a locked bank (any bank but MINIBANK) is bank_locked; at
+        // MINIBANK the player has a defaulted loan.
+        given(takeMarket.take(any())).willAnswer(invocation -> refusedMarket(
+                invocation.getArgument(0, TakeMarketLoanCommand.class).bankId()));
+        given(marketQuote.quote(eq(PLAYER), any(), anyLong(), anyInt()))
+                .willAnswer(invocation -> refusedMarket(invocation.getArgument(1, BankId.class)));
         given(takeLoan.take(new TakeLoanCommand(PLAYER, new BankId("HARBOUR"), 100_000, 8)))
                 .willThrow(new BankLockedException("HARBOUR is locked"));
         given(takeLoan.take(new TakeLoanCommand(PLAYER, MINIBANK, 9_000_000, 8)))
@@ -174,6 +198,111 @@ class WebHttpPactProviderTest {
         given(repay.repay(PLAYER, LOAN, 6_000L)).willThrow(new PaymentPendingException("a payment is pending"));
         given(shorten.shorten(PLAYER, LOAN, 2)).willThrow(new PaymentPendingException("a payment is pending"));
         given(extend.extend(PLAYER, LOAN, 4)).willThrow(new PaymentPendingException("a payment is pending"));
+    }
+
+    // --- round 12 part 2 (finance agent): the credit rating and market loans (brief M-e) -----------------------
+    // The quote and the market loan answer from the real domain (MarketQuote, Loan.takeMarket) for whatever the
+    // request carries: an unknown term is banking.invalid_term, a small principal banking.invalid_amount, a missing or
+    // fractional forecast banking.invalid_forecast.
+
+    static final LocalDate TODAY = LocalDate.of(2031, 1, 1);
+    static final LoanId MARKET_LOAN = LoanId.of("0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66");
+
+    @State(LOGGED_IN + " and has a BB rating and no market loan")
+    void bbRatingNoMarketLoan() {
+        given(getRating.rating(PLAYER)).willReturn(new RatingView(Rating.BB, 25, 0, null, List.of()));
+        quoteFromTheDomain(Rating.BB);
+        given(takeMarket.take(any())).willAnswer(invocation ->
+                marketLoan(invocation.getArgument(0, TakeMarketLoanCommand.class), Rating.BB, true, false));
+    }
+
+    @State(LOGGED_IN + " and has a market loan waiting for its forecast day")
+    void marketLoanWaiting() {
+        Loan loan = activeMarketLoan();
+        given(getRating.rating(PLAYER)).willReturn(new RatingView(Rating.BB, 25, loan.outstanding(),
+                loan.forecast().orElseThrow(), List.of()));
+        quoteFromTheDomain(Rating.BB);
+        given(takeMarket.take(any())).willAnswer(invocation -> marketLoan(
+                invocation.getArgument(0, TakeMarketLoanCommand.class), Rating.BB, true, true));
+        given(getLoans.loans(PLAYER)).willReturn(List.of(loan));
+        given(getLoans.loan(PLAYER, MARKET_LOAN)).willReturn(loan);
+    }
+
+    @State(LOGGED_IN + " and has a judged market loan")
+    void judgedMarketLoan() {
+        judged(260_000L);
+    }
+
+    @State(LOGGED_IN + " and has a judged market loan without a result")
+    void judgedMarketLoanWithoutResult() {
+        judged(null);
+    }
+
+    @State(LOGGED_IN + " and has a C rating")
+    void cRating() {
+        given(getRating.rating(PLAYER)).willReturn(new RatingView(Rating.C, 5, 0, null, List.of()));
+        quoteFromTheDomain(Rating.C);
+        given(takeMarket.take(any())).willAnswer(invocation -> marketLoan(
+                invocation.getArgument(0, TakeMarketLoanCommand.class), Rating.C, true, false));
+    }
+
+    @State(LOGGED_IN + " and has no results yet")
+    void noResultsYet() {
+        given(getRating.rating(PLAYER)).willReturn(new RatingView(Rating.BB, 25, 0, null, List.of()));
+        given(marketQuote.quote(eq(PLAYER), any(), anyLong(), anyInt())).willAnswer(invocation -> {
+            MarketQuote quote = MarketQuote.of(bank(invocation.getArgument(1, BankId.class)), 1000,
+                    invocation.getArgument(2, Long.class), invocation.getArgument(3, Integer.class), Rating.BB, TODAY);
+            new MarketStanding(Rating.BB, 0, false, false).requireQuotable(quote.quote().principal());
+            return quote;
+        });
+        given(takeMarket.take(any())).willAnswer(invocation -> marketLoan(
+                invocation.getArgument(0, TakeMarketLoanCommand.class), Rating.BB, false, false));
+    }
+
+    private void judged(Long actual) {
+        Loan loan = activeMarketLoan();
+        CreditRating rating = CreditRating.start(PLAYER, NOW);
+        rating.judge(loan.forecast().orElseThrow(), actual, NOW.plusSeconds(3_600));
+        given(getRating.rating(PLAYER)).willReturn(new RatingView(rating.rating(), rating.score(), loan.outstanding(),
+                null, CreditRating.history(List.of(loan.forecast().orElseThrow()), GetRatingQuery.MAX_JUDGEMENTS)));
+        quoteFromTheDomain(rating.rating());
+        given(getLoans.loans(PLAYER)).willReturn(List.of(loan));
+        given(getLoans.loan(PLAYER, MARKET_LOAN)).willReturn(loan);
+    }
+
+    private void quoteFromTheDomain(Rating rating) {
+        given(marketQuote.quote(eq(PLAYER), any(), anyLong(), anyInt())).willAnswer(invocation -> {
+            MarketQuote quote = MarketQuote.of(bank(invocation.getArgument(1, BankId.class)), 1000,
+                    invocation.getArgument(2, Long.class), invocation.getArgument(3, Integer.class), rating, TODAY);
+            new MarketStanding(rating, 0, false, true).requireQuotable(quote.quote().principal());
+            return quote;
+        });
+    }
+
+    static Loan marketLoan(TakeMarketLoanCommand c, Rating rating, boolean results, boolean pending) {
+        Bank bank = bank(c.bankId());
+        MarketQuote quote = MarketQuote.of(bank, 1000, c.principal(), c.termWeeks(), rating, TODAY);
+        return Loan.takeMarket(MARKET_LOAN, PLAYER, bank, quote, new BorrowerStanding(true, 0, false),
+                new MarketStanding(rating, 0, pending, results), c.forecast(), NOW);
+    }
+
+    static Loan activeMarketLoan() {
+        Loan loan = marketLoan(new TakeMarketLoanCommand(PLAYER, MINIBANK, 100_000, 4, 250_000L), Rating.BB, true,
+                false);
+        loan.applyAnswer(WalletAnswer.CREDITED, loan.disburseRequestId(), GAME, NOW);
+        return loan;
+    }
+
+    static Bank bank(BankId id) {
+        return BankFixtures.ALL.stream().filter(b -> b.id().equals(id)).findFirst()
+                .orElseThrow(() -> new BankNotFoundException("No bank " + id));
+    }
+
+    static Object refusedMarket(BankId bankId) {
+        if (!MINIBANK.equals(bankId)) {
+            throw new BankLockedException(bankId + " is locked");
+        }
+        throw new DefaultedException("a loan is in default");
     }
 
     static Loan taken() {

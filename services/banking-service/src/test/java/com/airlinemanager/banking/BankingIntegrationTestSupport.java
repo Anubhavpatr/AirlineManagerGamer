@@ -95,6 +95,7 @@ abstract class BankingIntegrationTestSupport {
     static final String WALLET_EVENTS = "wallet.wallet.events.v1";
     static final String WALLET_COMMANDS = "wallet.wallet.commands.v1";
     static final String LOAN_EVENTS = "banking.loan.events.v1";
+    static final String OPERATIONS_RESULT_EVENTS = "operations.result.events.v1";
     static final long STARTING_CASH = 5_000_000;
     static final Instant GAME_EPOCH = Instant.parse("2031-01-01T00:00:00Z");
 
@@ -134,6 +135,12 @@ abstract class BankingIntegrationTestSupport {
         @Bean
         NewTopic researchEventsTopic() {
             return TopicBuilder.name(RESEARCH_EVENTS).partitions(3).replicas(1).build();
+        }
+
+        /** Round 12 part 2: structural profits (operations-owned). */
+        @Bean
+        NewTopic operationsResultEventsTopic() {
+            return TopicBuilder.name(OPERATIONS_RESULT_EVENTS).partitions(3).replicas(1).build();
         }
 
         @Bean
@@ -181,6 +188,15 @@ abstract class BankingIntegrationTestSupport {
         send(RESEARCH_EVENTS, player, envelope("research.ResearchCompleted", "Research", player, clock.instant(), """
                 {"playerId":"%s","researchId":"%s","track":"GENERAL","level":2,"completedAt":"%s","effects":%s}"""
                 .formatted(player, researchId, clock.instant(), effectsJson)));
+    }
+
+    /** Round 12: operations.DailyResultSettled v1 in the producer's payload shape (round 10). */
+    void dailyResultSettled(String player, java.time.LocalDate gameDay, long structuralProfit) {
+        send(OPERATIONS_RESULT_EVENTS, player, envelope("operations.DailyResultSettled", "DailyResult", player,
+                clock.instant(), """
+                {"playerId":"%s","gameDay":"%s","revenue":%d,"costs":0,"profit":%d,"passengers":10,"routes":1,
+                 "loanCharges":0,"structuralProfit":%d,"payroll":0}"""
+                .formatted(player, gameDay, structuralProfit, structuralProfit, structuralProfit)));
     }
 
     static String envelope(String type, String aggregateType, String aggregateId, Instant occurredAt, String payload) {

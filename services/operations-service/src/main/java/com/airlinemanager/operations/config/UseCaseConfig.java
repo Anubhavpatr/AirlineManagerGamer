@@ -70,6 +70,8 @@ import com.airlinemanager.operations.domain.model.CharacteristicsRule;
 import com.airlinemanager.operations.domain.model.GameCalendar;
 import com.airlinemanager.operations.domain.model.CostModel;
 import com.airlinemanager.operations.domain.model.DaySettlement;
+import com.airlinemanager.operations.application.port.in.GetForecastQuery;
+import com.airlinemanager.operations.application.service.GetForecastService;
 import com.airlinemanager.operations.domain.model.DemandModel;
 import com.airlinemanager.operations.domain.model.MarketEstimator;
 import com.airlinemanager.operations.domain.model.RouteDayCalculator;
@@ -180,6 +182,15 @@ class UseCaseConfig {
                                                                   GameClockRepository clocks,
                                                                   ProcessedEvents processedEvents) {
         return new ReplicateTrainingPointsService(history, clocks, processedEvents);
+    }
+
+    // --- structural forecast (round 12 part 2, M-c; finance agent) ---------------------------------
+
+    @Bean
+    GetForecastQuery getForecastQuery(DayCharacteristics dayCharacteristics, DaySettlement daySettlement,
+                                      DailyResultRepository results, LoanChargeReplica loans,
+                                      PayrollRateReplica payroll, GameClockRepository clocks, Clock clock) {
+        return new GetForecastService(dayCharacteristics, daySettlement, results, loans, payroll, clocks, clock);
     }
 
     // --- services (round 11, S-b to S-d) ------------------------------------------------------------

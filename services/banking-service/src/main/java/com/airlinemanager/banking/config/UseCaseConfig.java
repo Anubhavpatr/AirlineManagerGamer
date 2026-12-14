@@ -12,6 +12,19 @@ import com.airlinemanager.banking.application.port.in.ShortenLoanUseCase;
 import com.airlinemanager.banking.application.port.in.ExtendLoanUseCase;
 import com.airlinemanager.banking.application.port.in.TakeLoanUseCase;
 import com.airlinemanager.banking.application.port.in.TimeOutPaymentsUseCase;
+import com.airlinemanager.banking.application.port.in.GetRatingQuery;
+import com.airlinemanager.banking.application.port.in.JudgeForecastsUseCase;
+import com.airlinemanager.banking.application.port.in.QuoteMarketLoanQuery;
+import com.airlinemanager.banking.application.port.in.RecordStructuralProfitUseCase;
+import com.airlinemanager.banking.application.port.in.TakeMarketLoanUseCase;
+import com.airlinemanager.banking.application.port.out.CreditRatings;
+import com.airlinemanager.banking.application.port.out.MarketForecasts;
+import com.airlinemanager.banking.application.port.out.StructuralProfits;
+import com.airlinemanager.banking.application.service.GetRatingService;
+import com.airlinemanager.banking.application.service.JudgeForecastsService;
+import com.airlinemanager.banking.application.service.QuoteMarketLoanService;
+import com.airlinemanager.banking.application.service.RecordStructuralProfitService;
+import com.airlinemanager.banking.application.service.TakeMarketLoanService;
 import com.airlinemanager.banking.application.port.out.BankCatalogue;
 import com.airlinemanager.banking.application.port.out.GameClockRepository;
 import com.airlinemanager.banking.application.port.out.LoanRepository;
@@ -113,5 +126,41 @@ class UseCaseConfig {
                                                   DomainEventPublisher eventPublisher, Clock clock,
                                                   BankingProperties p) {
         return new PaymentTimeoutService(loans, clocks, eventPublisher, clock, p.paymentTimeout());
+    }
+
+    // --- round 12 part 2: market loans, the credit rating, the structural profit replica (ADR 0042) -------
+
+    @Bean
+    GetRatingQuery getRatingQuery(CreditRatings ratings, MarketForecasts forecasts, LoanRepository loans, Clock clock) {
+        return new GetRatingService(ratings, forecasts, loans, clock);
+    }
+
+    @Bean
+    QuoteMarketLoanQuery quoteMarketLoanQuery(BankCatalogue catalogue, UnlockedBanks unlocked, LoanRepository loans,
+                                              CreditRatings ratings, StructuralProfits profits,
+                                              GameClockRepository clocks, Clock clock) {
+        return new QuoteMarketLoanService(catalogue, unlocked, loans, ratings, profits, clocks, clock);
+    }
+
+    @Bean
+    @SuppressWarnings("java:S107")
+    TakeMarketLoanUseCase takeMarketLoanUseCase(BankCatalogue catalogue, UnlockedBanks unlocked, LoanRepository loans,
+                                                CreditRatings ratings, MarketForecasts forecasts,
+                                                StructuralProfits profits, GameClockRepository clocks,
+                                                DomainEventPublisher eventPublisher, Clock clock) {
+        return new TakeMarketLoanService(catalogue, unlocked, loans, ratings, forecasts, profits, clocks,
+                eventPublisher, clock);
+    }
+
+    @Bean
+    RecordStructuralProfitUseCase recordStructuralProfitUseCase(StructuralProfits profits,
+                                                                ProcessedEvents processedEvents) {
+        return new RecordStructuralProfitService(profits, processedEvents);
+    }
+
+    @Bean
+    JudgeForecastsUseCase judgeForecastsUseCase(CreditRatings ratings, MarketForecasts forecasts,
+                                                StructuralProfits profits, Clock clock) {
+        return new JudgeForecastsService(ratings, forecasts, profits, clock);
     }
 }

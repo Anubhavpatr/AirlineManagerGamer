@@ -14,6 +14,7 @@ import com.airlinemanager.banking.application.port.in.GetBanksQuery;
 import com.airlinemanager.banking.application.port.in.GetLoansQuery;
 import com.airlinemanager.banking.application.port.in.QuoteLoanQuery;
 import com.airlinemanager.banking.application.port.in.RepayLoanUseCase;
+import com.airlinemanager.banking.application.port.in.ExtendLoanUseCase;
 import com.airlinemanager.banking.application.port.in.ShortenLoanUseCase;
 import com.airlinemanager.banking.application.port.in.TakeLoanCommand;
 import com.airlinemanager.banking.application.port.in.TakeLoanUseCase;
@@ -23,6 +24,8 @@ import com.airlinemanager.banking.domain.exception.BankLockedException;
 import com.airlinemanager.banking.domain.exception.DefaultedException;
 import com.airlinemanager.banking.domain.exception.InvalidAmountException;
 import com.airlinemanager.banking.domain.exception.InvalidTermException;
+import com.airlinemanager.banking.domain.exception.LoanNotActiveException;
+import com.airlinemanager.banking.domain.exception.LoanNotFoundException;
 import com.airlinemanager.banking.domain.exception.PaymentPendingException;
 import com.airlinemanager.banking.domain.model.BankFixtures;
 import com.airlinemanager.banking.domain.model.BankId;
@@ -89,6 +92,7 @@ class WebHttpPactProviderTest {
     @MockBean GetLoansQuery getLoans;
     @MockBean RepayLoanUseCase repay;
     @MockBean ShortenLoanUseCase shorten;
+    @MockBean ExtendLoanUseCase extend;
 
     @BeforeEach
     void target(PactVerificationContext context) {
@@ -150,12 +154,26 @@ class WebHttpPactProviderTest {
             return shorter;
         });
         given(shorten.shorten(PLAYER, LOAN, 8)).willThrow(new InvalidTermException("not that many weeks left"));
+        given(extend.extend(PLAYER, LOAN, 4)).willAnswer(invocation -> {
+            Loan longer = withPaidInstallment();
+            longer.extend(4, 52, NOW);
+            return longer;
+        });
+        given(extend.extend(PLAYER, LOAN, 99)).willThrow(new InvalidTermException("beyond the longest term"));
+        LoanId missing = LoanId.of("0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e94");
+        given(extend.extend(PLAYER, missing, 4)).willThrow(new LoanNotFoundException("no such loan"));
+    }
+
+    @State(LOGGED_IN + " and has a loan that is no longer active")
+    void loanNotActive() {
+        given(extend.extend(PLAYER, LOAN, 4)).willThrow(new LoanNotActiveException("the loan is closed"));
     }
 
     @State(LOGGED_IN + " and has a loan with a payment pending")
     void paymentPending() {
         given(repay.repay(PLAYER, LOAN, 6_000L)).willThrow(new PaymentPendingException("a payment is pending"));
         given(shorten.shorten(PLAYER, LOAN, 2)).willThrow(new PaymentPendingException("a payment is pending"));
+        given(extend.extend(PLAYER, LOAN, 4)).willThrow(new PaymentPendingException("a payment is pending"));
     }
 
     static Loan taken() {

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { MatchersV3 } from "@pact-foundation/pact";
 import { describe, expect, it } from "vitest";
+import { httpPost } from "../../../shared/api/httpClient";
 import {
   authHeaders,
   JSON_HEADERS,
@@ -15,6 +16,7 @@ import {
   getLoan,
   getLoanQuote,
   listBanks,
+  LoanSchema,
   listLoans,
   repayAll,
   repayLoan,
@@ -26,6 +28,9 @@ import {
  * Consumer pact `web` -> `banking-service` (ADR 0034): the Bank page. Banks (`unlockResearchId`
  * null for the starter bank), a quote, taking a loan, the loan list and detail, repayments and
  * shortening, with each error code the page maps to words where the endpoint can answer it.
+ * Round 10 (Part 2): extending a loan's term, `POST /api/banking/loans/{loanId}/extend`, with its four
+ * error codes. The page's api function comes with feature/staff-ui; until then `extendLoan` below
+ * posts the brief's body and reads the answer with the loan schema.
  */
 const { boolean, eachLike, integer, regex, string } = MatchersV3;
 const pact = webPact("banking-service");
@@ -256,6 +261,41 @@ describe("web -> banking-service", () => {
         .executeTest(async (server) => {
           useMockServer(server);
           await expectError(() => shortenLoan(LOAN_ID, e.weeks), e.status, e.code);
+        });
+    });
+  }
+});
+
+/** Local stand-in for the round 10 api function (READY-staff-api.md): `{ weeks }` in, the loan detail out. */
+function extendLoan(loanId: string, weeks: number) {
+  return httpPost(`/banking/loans/${loanId}/extend`, { weeks }, LoanSchema);
+}
+
+describe("web -> banking-service: extending a loan (round 10)", () => {
+  it("POST extend", async () => {
+    await interaction("has an active loan", "POST /api/banking/loans/{loanId}/extend", "POST", `/api/banking/loans/${LOAN_ID}/extend`, { weeks: 4 })
+      .willRespondWith(200, (b) => b.headers(JSON_HEADERS).jsonBody({ ...loanDetail, termWeeks: integer(12), weeksLeft: integer(11) }))
+      .executeTest(async (server) => {
+        useMockServer(server);
+        const loan = await extendLoan(LOAN_ID, 4);
+        expect(loan.weeksLeft).toBe(11);
+      });
+  });
+
+  const missing = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e94";
+  const extendErrors = [
+    { code: "banking.loan_not_active", status: 409, weeks: 4, loanId: LOAN_ID, state: "has a loan that is no longer active" },
+    { code: BANKING_ERRORS.paymentPending, status: 409, weeks: 4, loanId: LOAN_ID, state: "has a loan with a payment pending" },
+    { code: BANKING_ERRORS.invalidTerm, status: 400, weeks: 99, loanId: LOAN_ID, state: "has an active loan" },
+    { code: BANKING_ERRORS.loanNotFound, status: 404, weeks: 4, loanId: missing, state: "has an active loan" }
+  ];
+  for (const e of extendErrors) {
+    it(`POST extend: ${e.code}`, async () => {
+      await interaction(e.state, `POST /api/banking/loans/{loanId}/extend: ${e.code}`, "POST", `/api/banking/loans/${e.loanId}/extend`, { weeks: e.weeks })
+        .willRespondWith(e.status, (b) => b.headers(PROBLEM_HEADERS).jsonBody(problem(e.code)))
+        .executeTest(async (server) => {
+          useMockServer(server);
+          await expectError(() => extendLoan(e.loanId, e.weeks), e.status, e.code);
         });
     });
   }

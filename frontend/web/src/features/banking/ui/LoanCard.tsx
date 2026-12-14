@@ -2,6 +2,7 @@ import { FormEvent, useId, useState } from "react";
 import { formatAmount } from "../../../shared/lib/format";
 import { Loan } from "../api/bankingApi";
 import { extendBlockedReason, installmentStatusText, isLoanOpen, LOAN_STATUS_LABELS, remainingOf, repaymentDraftError, weeklyPaymentAfterRepayment } from "../model/loans";
+import { LOAN_KIND_LABELS, loanForecastText, loanKindOf } from "../model/rating";
 import { formatRate } from "../model/rates";
 import { InstallmentsState } from "../model/useLoanDetail";
 
@@ -67,6 +68,14 @@ export function LoanCard({ loan, bankName, cash, waiting, slow, busy, installmen
         </h3>
         <span className={`research-status research-status--${STATUS_CLASS[loan.status]}`}>{LOAN_STATUS_LABELS[loan.status]}</span>
       </div>
+      <span className="loan-card__kind" data-testid="loan-kind">
+        {LOAN_KIND_LABELS[loanKindOf(loan.kind)]}
+      </span>
+      {loan.forecast && (
+        <p className="field__hint" data-testid="loan-forecast">
+          {loanForecastText(loan.forecast)}
+        </p>
+      )}
       <dl className="route-card__facts">
         <div>
           <dt>Rate</dt>

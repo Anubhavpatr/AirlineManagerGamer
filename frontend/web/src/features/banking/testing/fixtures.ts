@@ -1,4 +1,4 @@
-import { Bank, Loan } from "../api/bankingApi";
+import { Bank, CreditRating, Loan, MarketQuote } from "../api/bankingApi";
 
 /** Test data for the banking tests only. */
 export function bank(overrides: Partial<Bank> = {}): Bank {
@@ -43,6 +43,37 @@ export function loan(overrides: Partial<Loan> = {}): Loan {
     weeksLeft: 4,
     consecutiveMisses: 0,
     paymentPending: false,
+    ...overrides
+  };
+}
+
+/** Round 12: a BB player with no market loan yet (score 25, capacity 500,000). */
+export function creditRating(overrides: Partial<CreditRating> = {}): CreditRating {
+  return {
+    rating: "BB",
+    score: 25,
+    ratingFloor: 20,
+    nextRatingAt: 30,
+    marketCapacity: 500_000,
+    marketOutstanding: 0,
+    pending: null,
+    judgements: [],
+    ...overrides
+  };
+}
+
+export function marketQuote(overrides: Partial<MarketQuote> = {}): MarketQuote {
+  return {
+    bankId: "MINIBANK",
+    principal: 100_000,
+    termWeeks: 4,
+    annualRateBp: 1300,
+    ratingAdjustmentBp: 100,
+    charges: 1_000,
+    total: 101_000,
+    weeklyPayment: 25_250,
+    rating: "BB",
+    forecastGameDay: "2066-12-23",
     ...overrides
   };
 }

@@ -8,6 +8,8 @@ import { httpGet, httpPost } from "../../../shared/api/httpClient";
  * Rates are basis points (1 % = 100 bp). The brief freezes the bank and quote shapes field by
  * field, but not the loan's: only what it names (status, amounts, term) is required, the rest is
  * `.nullable().optional()` (decision 7), so the app runs against a backend that leaves it out.
+ * Round 12 (docs/next/round-12-brief.md, M-d): the rating, the market quote and market loans; the
+ * loan's `kind` and `forecast` are additive.
  */
 
 const whole = z.number().int();
@@ -79,6 +81,25 @@ export type Installment = z.infer<typeof InstallmentSchema>;
 
 const opt = <T extends z.ZodType>(schema: T) => schema.nullable().optional();
 
+/** Round 12 (brief M-b): an express loan (round 8) or a financial-markets loan with a forecast. */
+export const LoanKindSchema = z.enum(["EXPRESS", "MARKET"]);
+export type LoanKind = z.infer<typeof LoanKindSchema>;
+
+/**
+ * A game day as banking sends it. The brief does not freeze the type: an ISO date (as operations'
+ * `gameDay`) or a day number are both read, as text (decision 6 of agent-trainingui.md).
+ */
+const gameDaySchema = z.union([z.string(), whole]).transform(String);
+
+/** Round 12 (M-d): a market loan's forecast; `actual` and `scoreChange` null until judged. */
+export const LoanForecastSchema = z.object({
+  forecastGameDay: gameDaySchema,
+  forecast: whole,
+  actual: whole.nullable().optional(),
+  scoreChange: whole.nullable().optional()
+});
+export type LoanForecast = z.infer<typeof LoanForecastSchema>;
+
 export const LoanSchema = z.object({
   loanId: z.string(),
   bankId: z.string(),
@@ -101,11 +122,72 @@ export const LoanSchema = z.object({
   /** ISO instant the loan was asked for (Java `LoanResponse.requestedAt`). */
   requestedAt: opt(z.string()),
   /** On `GET /loans/{id}`; the list may leave it out. */
-  installments: opt(z.array(InstallmentSchema))
+  installments: opt(z.array(InstallmentSchema)),
+  /** Additive (round 12, M-d): missing against an older backend means EXPRESS. */
+  kind: opt(LoanKindSchema),
+  /** Additive (round 12, M-d): null for express loans. */
+  forecast: opt(LoanForecastSchema)
 });
 export type Loan = z.infer<typeof LoanSchema>;
 
 export const LoanListSchema = z.array(LoanSchema);
+
+/** Round 12 (M-a): the seven ratings, worst to best. */
+export const RATINGS = ["C", "B", "BB", "BBB", "A", "AA", "AAA"] as const;
+export const RatingSchema = z.enum(RATINGS);
+export type Rating = z.infer<typeof RatingSchema>;
+
+export const JudgementSchema = z.object({
+  loanId: z.string(),
+  forecastGameDay: gameDaySchema,
+  forecast: whole,
+  /** Null when the day had no result (judged as the worst shortfall). */
+  actual: whole.nullable(),
+  scoreChange: whole,
+  ratingAfter: RatingSchema
+});
+export type Judgement = z.infer<typeof JudgementSchema>;
+
+/** `GET /api/banking/rating` (round 12, M-d). */
+export const CreditRatingSchema = z.object({
+  rating: RatingSchema,
+  score: whole.min(0),
+  /** The score where the current rating starts. */
+  ratingFloor: whole.min(0),
+  /** The score of the next rating; null at AAA. */
+  nextRatingAt: whole.min(0).nullable(),
+  marketCapacity: amount,
+  marketOutstanding: amount,
+  /** The market loan whose forecast is not judged yet, or null. */
+  pending: z.object({ loanId: z.string(), forecastGameDay: gameDaySchema, forecast: whole }).nullable(),
+  /** Newest first, at most 10. */
+  judgements: z.array(JudgementSchema)
+});
+export type CreditRating = z.infer<typeof CreditRatingSchema>;
+
+/** `GET /api/banking/market-quote` (round 12, M-d): the bank's rate for the term plus the rating's adjustment. */
+export const MarketQuoteSchema = z.object({
+  bankId: z.string(),
+  principal: amount,
+  termWeeks: whole.positive(),
+  annualRateBp: bp,
+  /** Signed: negative lowers the rate. */
+  ratingAdjustmentBp: whole,
+  charges: amount,
+  total: amount,
+  weeklyPayment: amount,
+  rating: RatingSchema,
+  /** The game day the forecast is for (`today + 8`). */
+  forecastGameDay: gameDaySchema
+});
+export type MarketQuote = z.infer<typeof MarketQuoteSchema>;
+
+/** The 202 of a market loan: the loan body of `POST /loans` plus `kind` and the unjudged forecast. */
+export const MarketLoanAcceptedSchema = LoanAcceptedSchema.extend({
+  kind: LoanKindSchema.optional(),
+  forecast: LoanForecastSchema.nullable().optional()
+});
+export type MarketLoanAccepted = z.infer<typeof MarketLoanAcceptedSchema>;
 
 /** The 202 of a repayment (partial or all). */
 export const RepaymentAcceptedSchema = z.object({ loanId: z.string(), requestId: z.string().nullable().optional() });
@@ -121,7 +203,13 @@ export const BANKING_ERRORS = {
   paymentPending: "banking.payment_pending",
   /** Round 10 (brief B2): extending a loan that is not ACTIVE. */
   loanNotActive: "banking.loan_not_active",
-  loanNotFound: "banking.loan_not_found"
+  loanNotFound: "banking.loan_not_found",
+  /** Round 12 (M-d): market loans. */
+  bankNotFound: "banking.bank_not_found",
+  invalidForecast: "banking.invalid_forecast",
+  forecastPending: "banking.forecast_pending",
+  marketCapacityExceeded: "banking.market_capacity_exceeded",
+  noResultsYet: "banking.no_results_yet"
 } as const;
 export type BankingErrorCode = (typeof BANKING_ERRORS)[keyof typeof BANKING_ERRORS];
 
@@ -129,6 +217,11 @@ export interface LoanRequest {
   bankId: string;
   principal: number;
   termWeeks: number;
+}
+
+/** Round 12 (M-b): a market loan carries the player's structural-profit forecast for `today + 8`. */
+export interface MarketLoanRequest extends LoanRequest {
+  forecast: number;
 }
 
 const loanPath = (id: string) => `/banking/loans/${encodeURIComponent(id)}`;
@@ -176,4 +269,20 @@ export function shortenLoan(loanId: string, weeks: number): Promise<Loan> {
  */
 export function extendLoan(loanId: string, weeks: number): Promise<Loan> {
   return httpPost(`${loanPath(loanId)}/extend`, { weeks }, LoanSchema);
+}
+
+/** Round 12 (M-d): the credit rating, the market capacity, the pending forecast and the last judgements. */
+export function getRating(): Promise<CreditRating> {
+  return httpGet("/banking/rating", CreditRatingSchema);
+}
+
+/** Round 12 (M-d): what a market loan would cost, no side effects. */
+export function getMarketQuote({ bankId, principal, termWeeks }: LoanRequest): Promise<MarketQuote> {
+  const query = new URLSearchParams({ bankId, principal: String(principal), termWeeks: String(termWeeks) });
+  return httpGet(`/banking/market-quote?${query.toString()}`, MarketQuoteSchema);
+}
+
+/** Round 12 (M-d): `202` PENDING_DISBURSEMENT, disbursed through the wallet like an express loan. */
+export function takeMarketLoan(request: MarketLoanRequest): Promise<MarketLoanAccepted> {
+  return httpPost("/banking/market-loans", request, MarketLoanAcceptedSchema);
 }

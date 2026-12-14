@@ -5,9 +5,11 @@ import { ApiError } from "../../../shared/api/ApiError";
 import { renderWithClient } from "../../../shared/testing/render";
 import * as researchApi from "../../research/api/researchApi";
 import { overview } from "../../research/testing/fixtures";
+import * as operationsApi from "../../operations/api/operationsApi";
+import { forecast } from "../../operations/testing/fixtures";
 import * as walletApi from "../../wallet/api/walletApi";
 import * as api from "../api/bankingApi";
-import { bank, loan, lockedBank } from "../testing/fixtures";
+import { bank, creditRating, loan, lockedBank } from "../testing/fixtures";
 import { BankPage } from "./BankPage";
 
 const quote = { annualRateBp: 1200, charges: 9_230, total: 1_009_230, weeklyPayment: 252_308 };
@@ -21,6 +23,9 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  // Round 12: the market loans section reads the rating and the forecast.
+  vi.spyOn(api, "getRating").mockResolvedValue(creditRating());
+  vi.spyOn(operationsApi, "getForecast").mockResolvedValue(forecast());
   vi.spyOn(walletApi, "getWallet").mockResolvedValue({ playerId: "p", cash: 5_000_000, credits: 0, prestige: 0, researchPoints: 0 });
   vi.spyOn(researchApi, "getResearchOverview").mockResolvedValue(overview());
   vi.spyOn(api, "listBanks").mockResolvedValue([bank(), lockedBank()]);

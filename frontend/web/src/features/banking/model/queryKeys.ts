@@ -14,6 +14,10 @@ export const bankingKeys = {
     all: ["banking", "quotes"] as const,
     quote: ({ bankId, principal, termWeeks }: LoanRequest) => ["banking", "quotes", bankId, principal, termWeeks] as const
   },
+  /** Round 12: `GET /api/banking/rating` (rating, capacity, pending forecast, judgements). */
+  rating: () => ["banking", "rating"] as const,
+  /** Round 12: `GET /api/banking/market-quote` per (bank, principal, term). */
+  marketQuote: ({ bankId, principal, termWeeks }: LoanRequest) => ["banking", "market-quote", bankId, principal, termWeeks] as const,
   loans: {
     all: ["banking", "loans"] as const,
     list: () => ["banking", "loans", "list"] as const,
@@ -27,5 +31,7 @@ export const bankingKeys = {
 /** Mutation keys, for `useMutationState` (a loan request or a loan action in flight). */
 export const bankingMutations = {
   take: ["banking", "loans", "take"] as const,
+  /** Round 12: a market loan request in flight. */
+  takeMarket: ["banking", "loans", "take-market"] as const,
   loanAction: ["banking", "loans", "action"] as const
 };

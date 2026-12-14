@@ -1,7 +1,9 @@
 # Feature inventory: what the reference game does vs what we have
 
 > Status: **research notes**, written before round 4; statuses of rows 16, 18 to 22 and rows 30 to
-> 42 updated after round 8 (2026-12-14). Copy this file to `docs/next/feature-inventory.md`.
+> 42 updated after round 8, rows 12, 18, 22 and 42 to 45 after round 9; phases of rows 15, 29, 35 to 41
+> and 45 set by the round 10 brief (all on 2026-12-14). Staff pages (row 15) were read in depth for
+> round 10: see `docs/next/round-10-brief.md`, Sources; pages `886` and `827` failed (HTTP 500) then. Copy this file to `docs/next/feature-inventory.md`.
 > Source: Playrion's *Airlines Manager* Help Center (https://help.airlines-manager.com/?lang=en)
 > and the LevelWinner beginner's guide. Everything below is in **our own words**. Our formulas,
 > numbers, names, wording and look stay our own: copy no text, numbers, screens or names.
@@ -22,8 +24,8 @@
 | Currencies | 4 sub-categories | Dollars, AM Coins, TravelCards, Research Dollars category pages (titles and previews only) | the articles inside them |
 | Game presentation and FAQ | 7 | presentation, Tycoon mode, second-hand market | FAQ, painter/livery, roadmap 2020 |
 | Alliances | 3 + 1 category | members and roles | wall, general chat, the "professional mode" category |
-| Gazette | 1 | the Gazette | â€“ |
-| Video tutorials | â€“ | not read (video) | all |
+| Gazette | 1 | the Gazette | – |
+| Video tutorials | – | not read (video) | all |
 
 ## Features
 
@@ -38,7 +40,7 @@ roadmap (round 4 = hubs and route buying).
 | 4 | **External audit** | Before buying a route the player can audit it: traffic as stars (with the exact number on hover), airport tax per flight, demand per passenger class. R&D (bigger marketing teams) lowers audit costs, so an audit costs money. The tax information needs an audit. | none | **round 4** (paid) |
 | 5 | **Airport information** | Per airport: yearly passengers, category from runway length, taxes (tax grows with airport size, not with distance or passengers on board). Over 2,600 real airports. | partial: runway and category only, about 100 airports | **round 4** |
 | 6 | **Buying and leasing aircraft** | New aircraft: expensive, custom seats, discount for buying several together, delivery takes time that can be skipped with premium currency. Leases: cheap start, weekly payment, fixed seats. No per-hub limit stated. | partial: buy only, delivery instant | 6b (delivery delay; leasing later) |
-| 7 | **Seat layout** | Premium seats take more room than economy; first class most. Layout should match route demand. | done (6a) | â€“ |
+| 7 | **Seat layout** | Premium seats take more room than economy; first class most. Layout should match route demand. | done (6a) | – |
 | 8 | **Weekly schedule** | Each aircraft has a weekly calendar. Keep usage above 90 %. Flights of 6, 8, 12 or 24 hours fill a day without gaps. Idle aircraft earn nothing but still cost wages. A typical-week chart compares offer and demand by colour. | partial: weekly rotation count only | 6b |
 | 9 | **Remaining demand** | Demand minus seats offered. Keep it positive but small (about 5 to 10 % above supply). Negative means empty seats. | none | 7 |
 | 10 | **Ticket prices and the internal audit** | Price per route and class. The internal audit estimates the ideal price (highest turnover if all demand is carried) with date and a reliability that fades. A price simulator tests a price for a fee (a premium variant costs extra). Changing a price costs a few thousand dollars. | none (phase 7 brief says free simulation: **change to paid**) | 7 |
@@ -46,7 +48,7 @@ roadmap (round 4 = hubs and route buying).
 | 12 | **Accounting** | Headline number is the daily structural profit: previous day's flight income minus payroll and maintenance, minus one seventh of each weekly charge (rent, loan repayments, alliance tax, last tax). A 7-day average of it sets stars and ranking. Taxes are charged weekly. | partial (round 9): structural profit = revenue − costs − loan charges, on the results API and Home; payroll, rent and taxes not included (no staff or rent yet) | 7 |
 | 13 | **Maintenance** | Wear is a percentage; repair only above 10 %. Age rating 1 to 5 rises each month and speeds wear. Check A resets wear; Check D resets wear and age. Above about 80 % wear flights cannot take off; near 99 % the aircraft is grounded. Daily maintenance cost is the last 60 days of checks divided by 60. | done (6a), except the daily cost | 7 |
 | 14 | **Second-hand market** | Players auction aircraft to each other: reserve between scrap value and list price, instant-buy price, minimum 2 hours, fee up to 5 % on success, daily purchase limit. | none | 6b+ (selling first) |
-| 15 | **Staff** | Buying hubs, routes and aircraft brings in agency (temporary) workers, who are costly. The player hires them permanently (one-off cost, big daily saving), then trains them (five areas, many courses) to unlock characteristic bonuses. Workers are spread per hub, route and aircraft. | none | later (phase 9) |
+| 15 | **Staff** | Buying hubs, routes and aircraft brings in agency (temporary) workers, who are costly. The player hires them permanently (one-off cost, big daily saving), then trains them (five areas, many courses) to unlock characteristic bonuses. Workers are spread per hub, route and aircraft. | none | **10** (agency workers, hiring, payroll); training 11 |
 | 16 | **Research (R&D) and services** | Research unlocks banks, bigger marketing teams (cheaper audits), price-simulation offices, hiring perks, cargo, services (each with two levels). Over 500 research projects and 200 services in the game. Costs and times were not stated. | **done (round 8, research part)**: research-service with a general track (bank, Lab, marketing teams, marketing offices, cargo flag, bonus) and an aircraft track, paid in R$ from a daily budget ([ADR 0026](../adr/0026-research-context.md)); services and staff research deferred (rows 35, 36) | 8 |
 | 17 | **Strategies** | Low-cost: hub near a big city, audit regional hubs for low taxes, many economy seats, moderate fares. Premium: heavy-traffic hub, more first/business, higher fares, train staff, luxury services. Cargo: separate income, needs research. | none | later |
 | 18 | **Stars, characteristics, ranking** | Stars come from the 7-day average structural profit; they drop if it drops. Passenger characteristics (0 to 1000, expenses -500 to +500) each give a bonus for a route type or class. The ranking is the 7-day average, refreshed at midnight, with airline value and stars. | **done (round 9)**: stars 0–10 from the seven-day average structural profit (lost when it falls), tiers NONE/REGIONAL/CONTINENTAL/GLOBAL, a daily ranking snapshot with a tier filter, characteristic points from research allocated by the player (steps of 10, at most 300), five passenger characteristics derived per game day with demand and extras bonuses, spending level −500..+500 ([ADR 0030](../adr/0030-progression-context.md), [ADR 0031](../adr/0031-operations-banking-home-progression-upstream.md)); deferred: airline value column (row 43), `SAFETY` bonuses (row 44), unlocks by stars (row 23), services and staff as point sources (rows 35, 36), star hysteresis | **9** |
@@ -57,10 +59,10 @@ roadmap (round 4 = hubs and route buying).
 | 23 | **Maps** | Finder map: unlocks after the first silver star; pick a hub, a reference aircraft and a round-trip time, and see every reachable airport, then audit or buy. Expansion map: all airports; purchases are blocked when airports are too close or neither end is a hub. | none (we have a globe of own routes) | later |
 | 24 | **Gazette** | After about 10 days of play the player gets news events with choices, each tied to a bonus (cash now or a temporary discount). The choice is final. | none | later |
 | 25 | **Alliances** | Up to 50 members; director plus custom roles; chat; a weekly tax. | none | later (social) |
-| 26 | **Tycoon (fast) mode** | Game time runs about seven times faster than real time; real-time things (delivery, news) stay real. | done: world clock speed is configurable (ADR 0005) | â€“ |
+| 26 | **Tycoon (fast) mode** | Game time runs about seven times faster than real time; real-time things (delivery, news) stay real. | done: world clock speed is configurable (ADR 0005) | – |
 | 27 | **Starting position** | The player starts with a large cash balance and picks a first hub. | partial: 5,000,000 cash, no hub | **round 4** |
 | 28 | **Agenda and objectives** | Not read (page failed). | none | read before building |
-| 29 | **Crisis management** | Just a list of recovery tips, not a mechanic. | â€“ | â€“ |
+| 29 | **Crisis management** | Just a list of recovery tips, not a mechanic. | – | 11 (Home crisis card, our design) |
 
 ### Added after round 8 (2026-12-14)
 
@@ -71,13 +73,13 @@ roadmap (round 4 = hubs and route buying).
 | 32 | **Express loans** | Any amount up to the bank's maximum, a chosen period, charges added, weekly payment = total / period, repay part or all, change the term in one-week steps. | **done** (round 8) except term **extension** (we shorten; see row 19) | 8 |
 | 33 | **Aircraft unlocks** | Aircraft research unlocks models for the catalogue, two branches by manufacturer origin. | **done** (round 8): nine gated models, branches WEST and EAST, order refused with `fleet.model_locked` until researched ([ADR 0028](../adr/0028-research-upstream-unlocks-and-discounts.md)) | 8 |
 | 34 | **Study discounts** | Bigger marketing teams make audits cheaper; marketing offices make price simulations cheaper. | **done** (round 8): audit discount up to 40 %, simulation up to 60 %, shown struck through in the UI | 8 |
-| 35 | **Services research** | Services are unlocked by research and switched on in a Services page, five options each. | none (deferred: no services context) | later |
-| 36 | **Staff research** | Research brings hiring and staff perks. | none (deferred: no staff context, row 15) | later |
-| 37 | **Cargo** | Cargo research unlocks freight aircraft and cargo services; cargo has its own characteristics. | partial: the `GEN-CARGO-1` flag is stored and published, no cargo aircraft or revenue | later |
-| 38 | **Multiple-purchase discount** | Buying several aircraft at once gives a growing discount up to a cap that research raises. | none (deferred: orders have no quantity) | later |
-| 39 | **Lab bonus currency** | A bonus currency buys a better Lab rate. | none (deferred) | later |
-| 40 | **Financial-markets loans** | A second loan type rated by how well the player forecasts the structural profit 8 days ahead. | none (deferred: needs the structural profit, round 9, and a forecast) | later |
-| 41 | **Cash-flow forecast and crisis management** | A forecast of the coming cash movements; crisis management is a list of recovery tips. | partial: cash-flow history and summary (ADR 0025), no forecast and no UI page; crisis management needs no mechanic | later |
+| 35 | **Services research** | Services are unlocked by research and switched on in a Services page, five options each. | none (deferred: no services context) | 11 |
+| 36 | **Staff research** | Research brings hiring and staff perks. | none (deferred: no staff context, row 15) | 11 |
+| 37 | **Cargo** | Cargo research unlocks freight aircraft and cargo services; cargo has its own characteristics. | partial: the `GEN-CARGO-1` flag is stored and published, no cargo aircraft or revenue | 12 |
+| 38 | **Multiple-purchase discount** | Buying several aircraft at once gives a growing discount up to a cap that research raises. | none (deferred: orders have no quantity) | 11 |
+| 39 | **Lab bonus currency** | A bonus currency buys a better Lab rate. | none (deferred) | not planned (needs a bonus currency, row 21) |
+| 40 | **Financial-markets loans** | A second loan type rated by how well the player forecasts the structural profit 8 days ahead. | none (deferred: needs the structural profit, round 9, and a forecast) | 12 (page 827 failed in round 10; re-read first) |
+| 41 | **Cash-flow forecast and crisis management** | A forecast of the coming cash movements; crisis management is a list of recovery tips. | partial: cash-flow history and summary (ADR 0025), no forecast and no UI page; crisis management needs no mechanic | 12 (forecast); 11 (crisis card) |
 | 42 | **Loan repayments in the structural profit** | One seventh of each weekly repayment counts against each day's structural profit. | **done (round 9)**: Operations stores `loanCharges` on each daily result and publishes `structuralProfit` (ADR 0031) | 9 |
 
 ### Added after round 9 (2026-12-14)
@@ -86,7 +88,7 @@ roadmap (round 4 = hubs and route buying).
 |---|---|---|---|---|
 | 43 | **Airline value** | The ranking shows each airline's value next to its average. | none (deferred: no airline profile or valuation yet) | later |
 | 44 | **Safety characteristic** | Safety is one of the passenger characteristics. | partial: `SAFETY` is shown at 500, no research points and no bonus (round 9 out of scope) | later |
-| 45 | **Loan term extension** | A loan's term can be extended in one-week steps without lowering the rate. | none: round 8 built shortening; open point recorded in [ADR 0031](../adr/0031-operations-banking-home-progression-upstream.md) (offer extend, keep or drop shorten) | 10 |
+| 45 | **Loan term extension** | A loan's term can be extended in one-week steps without lowering the rate. | none: round 8 built shortening; open point recorded in [ADR 0031](../adr/0031-operations-banking-home-progression-upstream.md) (offer extend, keep or drop shorten) | **10**: extension offered, shortening kept (round 10 brief B2) |
 
 ## What this means for the roadmap
 
@@ -98,7 +100,11 @@ roadmap (round 4 = hubs and route buying).
    (16, 19, 20, 30 to 34).
 5. **9** (done): Pact contracts between the services; stars, characteristics, spending level, ranking,
    loan charges in the structural profit (18, 42); agenda after reading it (28).
-   Deferred from 9: airline value (43), safety (44), loan term extension (45, round 10).
-6. Later: staff (15, 36), services (35), strategies (17), cargo (37), multiple purchase (38), Lab
-   bonus currency (39), market loans (40), forecast (41), shop and currencies (21), Gazette (24),
-   alliances (25), maps (23).
+   Deferred from 9: airline value (43), safety (44).
+6. **10** ([brief](round-10-brief.md)): pact-js for the frontend; staff (agency workers, hiring,
+   retirement) and the daily payroll in the structural profit (15, 12); loan term extension (45).
+7. **11** (planned): services and the Services page (35), staff training (15, 36), the multiple-purchase
+   discount (38), a Home crisis card (29, 41). **12** (planned): market loans and the rating (40), the
+   cash-flow forecast (41), cargo (37).
+8. Later: strategies (17), shop and currencies (21) with the Lab bonus currency (39), Gazette (24),
+   alliances (25), maps (23), airline value (43), safety bonuses (44).

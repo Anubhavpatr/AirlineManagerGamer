@@ -96,3 +96,31 @@ recommended one and written here.
    among the player's DONE items, as the brief says ("the player's new total cap"). `ResearchTotals` and
    `GET /api/research` `totals` gain `purchaseDiscountCapBp` (additive, 0 = none done; the base 600 is
    fleet's rule and is not reported by research).
+7. **Inbox key of the unlock replica.** `ResearchEventsListener` already handles `ResearchCompleted` for study
+   discounts, which marks the event id in the inbox in its own transaction. The unlock replica is a second use
+   case (one transaction, one thing: R4) with the inbox key `nameUUIDFromBytes("service-unlock:" + eventId)`, so
+   an event with both kinds of effect (none today: each item has one effect) would still apply both once.
+8. **`service_unlock` rows are not locked.** They are inserted with `ON CONFLICT DO NOTHING` and never updated;
+   the change use case reads them without a lock (a side only ever becomes unlocked). Same reasoning as the
+   study discounts read by a study request (ADR 0019 row of round 8).
+9. **Per-service cooldown and history.** S-b says "a service can be changed once per game day": the history
+   row, the cooldown and the first-insert advisory lock are per (player, service). `service_id` in the history
+   has a CHECK on the twelve ids (the catalogue is a constant, so no FK); `service_unlock.service_id` has none,
+   because the listener filters unknown ids before insert and a future id must not break the replica.
+10. **Services cost on a line.** `RouteDayCalculator`: costs = (flying + handling) × spending multiplier +
+    passengers (both legs) × `servicesCostPerPassenger`, floored at 0, then the one rounding. The spending
+    multiplier does not scale the services cost (it is a per-passenger amount of its own). The same per
+    aircraft share. The market view and the estimates therefore show the services cost too.
+11. **`A[SAFETY]` ignored** inside `CharacteristicsRule` (was implicit: the no-flight branch skipped SAFETY);
+    now `SAFETY = 500 + S[SAFETY]` in both branches, still clamped 0..1000.
+12. **`services` in `GET /api/operations/characteristics`** is one top-level map keyed by characteristic (all
+    six, signed), next to `values` and `researchPoints`: "per characteristic an additive `services`" read as the
+    map form `values` already uses.
+13. **`PUT` body parsing.** The body is read as JSON (`JsonNode`): `setting` must be a JSON integer (`1`; not
+    `"1"`, `1.5`, `null` or missing) in −2..2, else `operations.invalid_setting`. An unparseable body stays the
+    existing `400 request.invalid`. An unknown service is checked first (404 before 400).
+14. **Cooldown property** `app.operations.service-change-cooldown` (default `P1D`, game time), separate from the
+    spending one; set in `application.yml`.
+15. **Before the clock starts** `GET /api/operations/services` uses the epoch game instant (as the spending level
+    does): `gameDay` null, settings in force on the epoch day; a change then applies from the epoch day + 1, i.e.
+    from the first game day.

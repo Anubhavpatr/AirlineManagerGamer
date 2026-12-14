@@ -164,10 +164,10 @@ describe("web -> home-view-service", () => {
   });
 
   // Round 11 (brief Part 3): the crisis card reads a negative `standing.sevenDayAverage`. home-view has no
-  // state with a loss on average and no backend change this round, so the interaction uses the unpaid-day
-  // state and pins the field as a signed integer (decision 16 of agent-servicesui.md).
+  // state with a loss on average and no backend change this round, so the interaction uses the full
+  // dashboard state and pins the field as a signed integer (decision 16 of agent-servicesui.md).
   it("GET home: standing.sevenDayAverage negative", async () => {
-    await home("has an unpaid last day", "GET /api/home/me: standing.sevenDayAverage negative", {
+    await home("has a full dashboard", "GET /api/home/me: standing.sevenDayAverage negative", {
       ...full,
       standing: { ...standing, sevenDayAverage: integer(-4100) }
     }).executeTest(async (server) => {

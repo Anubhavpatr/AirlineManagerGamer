@@ -109,8 +109,10 @@ Part 1 S-a and S-d, S-e web row, Part 2 F-c and F-d web row, Part 3). ADR:
     existing interaction on `POST /api/fleet/aircraft`.
 16. **Negative `sevenDayAverage` on Home.** Not pinned before. home-view has no state with a loss on
     average and no backend change is allowed this round, so the interaction uses the existing
-    "has an unpaid last day" state with `integer(-4100)`: the provider's 20,000 matches the type, and
-    the consumer test runs `shouldShowCrisisCard` on the parsed answer.
+    "has a full dashboard" state with `integer(-4100)`: the provider's 20,000 matches the type, and
+    the consumer test runs `shouldShowCrisisCard` on the parsed answer. (A first version used the
+    unpaid-day state with the full operations block; the local home-view verification failed on its
+    null `revenue` / `costs`, so it moved to the full dashboard state.)
 17. **Order and quote examples.** Order id `0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66` (the id fleet's
     provider answers for an accepted order), KS-40 with 30/6/0 seats, 3 aircraft: 300 bp, 1,164,000
     each, 3,492,000 in all, cap 600 (F-a with the base cap). An unknown order id `…9e99` answers

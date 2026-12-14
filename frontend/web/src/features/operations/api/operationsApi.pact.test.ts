@@ -28,7 +28,8 @@ import {
  * audits (both result shapes, `result` null while pending), daily results, characteristics and the
  * spending level. Nullable fields the screens read: `faresChangeableAt`, `spendingChangeableAt`,
  * `gameDay` of the characteristics, `result`/`gameDay`/`ageGameDays` of a pending study. Each error
- * code the operations messages map is one interaction.
+ * code the operations messages map is one interaction. Round 11: the characteristics carry the
+ * additive `services` block (READY-services-api.md: all six keys in every characteristics state).
  */
 const { eachLike, equal, integer, number, regex, string } = MatchersV3;
 const pact = webPact("operations-service");
@@ -82,6 +83,15 @@ const characteristics = (gameDay: unknown, spendingChangeableAt: unknown) => ({
     longHaulPercent: number(0),
     extrasPerPassenger: number(0),
     costPercent: number(-10)
+  },
+  // Round 11 (brief S-d): the points from services per characteristic, read by the characteristics panel.
+  services: {
+    VALUE_FOR_MONEY: integer(-7),
+    COMFORT: integer(14),
+    RELIABILITY: integer(0),
+    ONBOARD_EXPERIENCE: integer(0),
+    EXTRAS: integer(0),
+    SAFETY: integer(0)
   }
 });
 
@@ -238,6 +248,7 @@ describe("web -> operations-service: results and characteristics", () => {
       expect(c).toMatchObject({ gameDay: "2026-12-14", spendingLevel: -100, spendingChangeableAt: "2026-12-15T10:00:00Z" });
       expect(c.values.COMFORT).toBe(540);
       expect(c.researchPoints.COMFORT).toBe(40);
+      expect(c.services).toEqual({ VALUE_FOR_MONEY: -7, COMFORT: 14, RELIABILITY: 0, ONBOARD_EXPERIENCE: 0, EXTRAS: 0, SAFETY: 0 });
     }));
 
   it("GET characteristics: spendingChangeableAt null", () =>

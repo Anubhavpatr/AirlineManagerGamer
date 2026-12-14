@@ -55,6 +55,14 @@
               "RELIABILITY": 0,
               "VALUE_FOR_MONEY": 0
             },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
+            },
             "spendingChangeableAt": "2026-12-15T10:00:00Z",
             "spendingLevel": -100,
             "values": {
@@ -166,6 +174,54 @@
               ]
             },
             "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
               "combine": "AND",
               "matchers": [
                 {
@@ -307,6 +363,14 @@
               "RELIABILITY": 0,
               "VALUE_FOR_MONEY": 0
             },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
+            },
             "spendingChangeableAt": null,
             "spendingLevel": -100,
             "values": {
@@ -409,6 +473,54 @@
               ]
             },
             "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
               "combine": "AND",
               "matchers": [
                 {
@@ -541,6 +653,14 @@
               "RELIABILITY": 0,
               "VALUE_FOR_MONEY": 0
             },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
+            },
             "spendingChangeableAt": null,
             "spendingLevel": -100,
             "values": {
@@ -652,6 +772,54 @@
               ]
             },
             "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
               "combine": "AND",
               "matchers": [
                 {
@@ -5696,6 +5864,14 @@
               "RELIABILITY": 0,
               "VALUE_FOR_MONEY": 0
             },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
+            },
             "spendingChangeableAt": "2026-12-15T10:00:00Z",
             "spendingLevel": -100,
             "values": {
@@ -5807,6 +5983,54 @@
               ]
             },
             "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
               "combine": "AND",
               "matchers": [
                 {

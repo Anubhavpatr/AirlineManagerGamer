@@ -15,12 +15,15 @@ import {
   extendLoan,
   getLoan,
   getLoanQuote,
+  getMarketQuote,
+  getRating,
   listBanks,
   listLoans,
   repayAll,
   repayLoan,
   shortenLoan,
-  takeLoan
+  takeLoan,
+  takeMarketLoan
 } from "./bankingApi";
 
 /**
@@ -30,6 +33,9 @@ import {
  * Round 10 (Part 2): extending a loan's term, `POST /api/banking/loans/{loanId}/extend`, with its four
  * error codes, through the real `extendLoan` of `bankingApi.ts` (feature/staff-ui; the round 10
  * integrator replaced the Pact agent's local stand-in with it, the interactions are unchanged).
+ * Round 12 (brief M-d, M-e web row): the rating (pending null and set, judgements with and without
+ * an actual), the market quote, market loans with each code the page maps, and the loans' `kind` and
+ * `forecast` (unjudged and judged), one frozen provider state per variant.
  */
 const { boolean, eachLike, integer, regex, string } = MatchersV3;
 const pact = webPact("banking-service");
@@ -293,4 +299,173 @@ describe("web -> banking-service: extending a loan (round 10)", () => {
         });
     });
   }
+});
+
+describe("web -> banking-service: market loans and the rating (round 12)", () => {
+  const BB = "has a BB rating and no market loan";
+  const WAITING = "has a market loan waiting for its forecast day";
+  const JUDGED = "has a judged market loan";
+  const DAY = (example: string) => regex("\\d{4}-\\d{2}-\\d{2}", example);
+  const MARKET_LOAN_ID = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e77";
+
+  const rating = (pending: unknown, judgements: unknown) => ({
+    rating: "BB",
+    score: integer(25),
+    ratingFloor: integer(20),
+    nextRatingAt: integer(30),
+    marketCapacity: integer(500000),
+    marketOutstanding: integer(0),
+    pending,
+    judgements
+  });
+  const judgement = (actual: unknown, scoreChange: number) => ({
+    loanId: string(MARKET_LOAN_ID),
+    forecastGameDay: DAY("2026-12-23"),
+    forecast: integer(12000),
+    actual,
+    scoreChange: integer(scoreChange),
+    ratingAfter: regex("C|B|BB|BBB|A|AA|AAA", "BB")
+  });
+
+  it("GET rating: pending null, no judgement", () =>
+    interaction(BB, "GET /api/banking/rating", "GET", "/api/banking/rating")
+      .willRespondWith(200, (b) => b.headers(JSON_HEADERS).jsonBody(rating(null, [])))
+      .executeTest(async (server) => {
+        useMockServer(server);
+        expect(await getRating()).toEqual({ rating: "BB", score: 25, ratingFloor: 20, nextRatingAt: 30, marketCapacity: 500000, marketOutstanding: 0, pending: null, judgements: [] });
+      }));
+
+  it("GET rating: pending forecast", () =>
+    interaction(WAITING, "GET /api/banking/rating: pending", "GET", "/api/banking/rating")
+      .willRespondWith(200, (b) =>
+        b.headers(JSON_HEADERS).jsonBody({ ...rating({ loanId: string(MARKET_LOAN_ID), forecastGameDay: DAY("2026-12-23"), forecast: integer(12000) }, []), marketOutstanding: integer(100000) })
+      )
+      .executeTest(async (server) => {
+        useMockServer(server);
+        const r = await getRating();
+        expect(r.pending).toEqual({ loanId: MARKET_LOAN_ID, forecastGameDay: "2026-12-23", forecast: 12000 });
+        expect(r.marketOutstanding).toBe(100000);
+      }));
+
+  it("GET rating: a judgement", () =>
+    interaction(JUDGED, "GET /api/banking/rating: judgement", "GET", "/api/banking/rating")
+      .willRespondWith(200, (b) => b.headers(JSON_HEADERS).jsonBody(rating(null, eachLike(judgement(integer(12500), 4), 1))))
+      .executeTest(async (server) => {
+        useMockServer(server);
+        expect((await getRating()).judgements[0]).toEqual({ loanId: MARKET_LOAN_ID, forecastGameDay: "2026-12-23", forecast: 12000, actual: 12500, scoreChange: 4, ratingAfter: "BB" });
+      }));
+
+  it("GET rating: a judgement without a result (actual null)", () =>
+    interaction("has a judged market loan without a result", "GET /api/banking/rating: judgement without a result", "GET", "/api/banking/rating")
+      .willRespondWith(200, (b) => b.headers(JSON_HEADERS).jsonBody(rating(null, eachLike(judgement(null, -10), 1))))
+      .executeTest(async (server) => {
+        useMockServer(server);
+        expect((await getRating()).judgements[0]).toMatchObject({ actual: null, scoreChange: -10 });
+      }));
+
+  const quoteQuery = { bankId: "MINIBANK", principal: "100000", termWeeks: "4" };
+  it("GET market-quote", () =>
+    interaction(BB, "GET /api/banking/market-quote", "GET", "/api/banking/market-quote", undefined, quoteQuery)
+      .willRespondWith(200, (b) =>
+        b.headers(JSON_HEADERS).jsonBody({
+          bankId: string("MINIBANK"),
+          principal: integer(100000),
+          termWeeks: integer(4),
+          annualRateBp: integer(1100),
+          ratingAdjustmentBp: integer(100),
+          charges: integer(846),
+          total: integer(100846),
+          weeklyPayment: integer(25212),
+          rating: regex("C|B|BB|BBB|A|AA|AAA", "BB"),
+          forecastGameDay: DAY("2026-12-23")
+        })
+      )
+      .executeTest(async (server) => {
+        useMockServer(server);
+        expect(await getMarketQuote({ bankId: "MINIBANK", principal: 100000, termWeeks: 4 })).toEqual({
+          bankId: "MINIBANK",
+          principal: 100000,
+          termWeeks: 4,
+          annualRateBp: 1100,
+          ratingAdjustmentBp: 100,
+          charges: 846,
+          total: 100846,
+          weeklyPayment: 25212,
+          rating: "BB",
+          forecastGameDay: "2026-12-23"
+        });
+      }));
+
+  const request = { bankId: "MINIBANK", principal: 100000, termWeeks: 4, forecast: 12000 };
+  const unjudged = { forecastGameDay: DAY("2026-12-23"), forecast: integer(12000), actual: null, scoreChange: null };
+  it("POST market-loans", () =>
+    interaction(BB, "POST /api/banking/market-loans", "POST", "/api/banking/market-loans", request)
+      .willRespondWith(202, (b) =>
+        b.headers(JSON_HEADERS).jsonBody({
+          loanId: string(MARKET_LOAN_ID),
+          status: "PENDING_DISBURSEMENT",
+          principal: integer(100000),
+          annualRateBp: integer(1100),
+          charges: integer(846),
+          total: integer(100846),
+          weeklyPayment: integer(25212),
+          kind: "MARKET",
+          forecast: unjudged
+        })
+      )
+      .executeTest(async (server) => {
+        useMockServer(server);
+        expect(await takeMarketLoan(request)).toMatchObject({
+          loanId: MARKET_LOAN_ID,
+          status: "PENDING_DISBURSEMENT",
+          kind: "MARKET",
+          forecast: { forecastGameDay: "2026-12-23", forecast: 12000, actual: null, scoreChange: null }
+        });
+      }));
+
+  const marketErrors = [
+    { state: BB, code: BANKING_ERRORS.invalidForecast, status: 400, body: { ...request, forecast: 1000000000000 } },
+    { state: BB, code: BANKING_ERRORS.invalidTerm, status: 400, body: { ...request, termWeeks: 5 } },
+    { state: WAITING, code: BANKING_ERRORS.forecastPending, status: 409, body: request },
+    { state: "has no results yet", code: BANKING_ERRORS.noResultsYet, status: 409, body: request },
+    { state: "is refused a loan", code: BANKING_ERRORS.bankLocked, status: 409, body: { ...request, bankId: "HARBOUR" } },
+    { state: "is refused a loan", code: BANKING_ERRORS.defaulted, status: 409, body: { ...request, termWeeks: 9 } }
+  ];
+  for (const e of marketErrors) {
+    it(`POST market-loans: ${e.code}`, () =>
+      interaction(e.state, `POST /api/banking/market-loans: ${e.code}`, "POST", "/api/banking/market-loans", e.body)
+        .willRespondWith(e.status, (b) => b.headers(PROBLEM_HEADERS).jsonBody(problem(e.code)))
+        .executeTest(async (server) => {
+          useMockServer(server);
+          await expectError(() => takeMarketLoan(e.body), e.status, e.code);
+        }));
+  }
+
+  it("POST market-loans: banking.market_capacity_exceeded (capacity, outstanding)", () =>
+    interaction("has a C rating", `POST /api/banking/market-loans: ${BANKING_ERRORS.marketCapacityExceeded}`, "POST", "/api/banking/market-loans", request)
+      .willRespondWith(409, (b) => b.headers(PROBLEM_HEADERS).jsonBody({ ...problem(BANKING_ERRORS.marketCapacityExceeded), capacity: integer(0), outstanding: integer(0) }))
+      .executeTest(async (server) => {
+        useMockServer(server);
+        await expect(takeMarketLoan(request)).rejects.toMatchObject({ status: 409, code: BANKING_ERRORS.marketCapacityExceeded, properties: { capacity: 0, outstanding: 0 } });
+      }));
+
+  const marketLoan = (forecast: unknown) => ({ ...loanSummary, loanId: string(MARKET_LOAN_ID), termWeeks: integer(4), weeksLeft: integer(4), kind: "MARKET", forecast });
+  it("GET loans: a market loan waiting for its forecast day", () =>
+    interaction(WAITING, "GET /api/banking/loans: market loan, forecast not judged", "GET", "/api/banking/loans")
+      .willRespondWith(200, (b) => b.headers(JSON_HEADERS).jsonBody(eachLike(marketLoan(unjudged), 1)))
+      .executeTest(async (server) => {
+        useMockServer(server);
+        const [loan] = await listLoans();
+        expect(loan).toMatchObject({ loanId: MARKET_LOAN_ID, kind: "MARKET", forecast: { forecastGameDay: "2026-12-23", forecast: 12000, actual: null, scoreChange: null } });
+      }));
+
+  it("GET loans: a judged market loan", () =>
+    interaction(JUDGED, "GET /api/banking/loans: market loan, forecast judged", "GET", "/api/banking/loans")
+      .willRespondWith(200, (b) =>
+        b.headers(JSON_HEADERS).jsonBody(eachLike(marketLoan({ forecastGameDay: DAY("2026-12-23"), forecast: integer(12000), actual: integer(12500), scoreChange: integer(4) }), 1))
+      )
+      .executeTest(async (server) => {
+        useMockServer(server);
+        expect((await listLoans())[0]?.forecast).toEqual({ forecastGameDay: "2026-12-23", forecast: 12000, actual: 12500, scoreChange: 4 });
+      }));
 });

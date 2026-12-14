@@ -7,7 +7,19 @@ import { ApiContractError, ApiError } from "./ApiError";
  * endpoint's zod schema: what it returns has been checked, and a body that fails the schema is an
  * ApiContractError, never a value with undefined fields. Only `features/<feature>/api` modules call it.
  */
-const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api";
+const DEFAULT_API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api";
+
+let baseUrlOverride: string | null = null;
+
+/** The base URL every request starts with; only tests change it (see shared/api/testing.ts). */
+function apiBaseUrl(): string {
+  return baseUrlOverride ?? DEFAULT_API_BASE_URL;
+}
+
+/** Test seam (ADR 0034): pact tests point the client at the mock server. `null` restores the default. */
+export function overrideApiBaseUrl(url: string | null): void {
+  baseUrlOverride = url;
+}
 
 type TokenProvider = () => string | null;
 type UnauthorizedHandler = () => void;
@@ -69,7 +81,7 @@ async function call(method: Method, path: string, body: unknown): Promise<Respon
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(`${apiBaseUrl()}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body)

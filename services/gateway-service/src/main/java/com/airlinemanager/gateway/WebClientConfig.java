@@ -32,6 +32,7 @@ public class WebClientConfig {
         routes.put("/api/research/", properties.getResearchServiceUrl());
         routes.put("/api/banking/", properties.getBankingServiceUrl());
         routes.put("/api/progression/", properties.getProgressionServiceUrl());
+        routes.put("/api/staff/", properties.getStaffServiceUrl());
         return routes;
     }
 }

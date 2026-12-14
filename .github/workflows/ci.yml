@@ -72,14 +72,25 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      # Regenerates every consumer pact (ADR 0033). A consumer change committed without its regenerated
-      # pact file shows up as a change in contracts/pacts and fails the job. Nothing is published.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'          # @pact-foundation/pact 17 needs Node >= 22 (ADR 0034)
+          cache: npm
+          cache-dependency-path: frontend/web/package-lock.json
+      # Regenerates every consumer pact (ADR 0033 for the services, ADR 0034 for the frontend, consumer `web`).
+      # A consumer change committed without its regenerated pact file shows up as a change in contracts/pacts
+      # and fails the job. Nothing is published (no Pact Broker, ADR 0034).
       - run: ./gradlew pactConsumerTests --console=plain
+      - name: Frontend pacts (consumer web)
+        working-directory: frontend/web
+        run: |
+          npm ci
+          npm run test:pact
       - name: contracts/pacts must be unchanged
         run: |
           status="$(git status --porcelain -- contracts/pacts)"
           if [ -n "$status" ]; then
-            echo "::error::contracts/pacts changed: run ./gradlew pactConsumerTests and commit the pact files"
+            echo "::error::contracts/pacts changed: run ./gradlew pactConsumerTests and (in frontend/web) npm run test:pact, then commit the pact files"
             echo "$status"
             exit 1
           fi
@@ -103,7 +114,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'          # @pact-foundation/pact 17 needs Node >= 22 (ADR 0034)
           cache: npm
           cache-dependency-path: frontend/web/package-lock.json
       - run: npm ci
@@ -119,6 +130,9 @@ jobs:
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4   # Node 24 like the frontend jobs (round 10 brief, ADR 0034)
+        with:
+          node-version: '24'
       - name: Use the example environment (dev values only)
         run: |
           cp .env.example .env
@@ -132,6 +146,8 @@ jobs:
             echo "OPERATIONS_SETTLEMENT_INTERVAL=PT2S"
             # Round 9 (ADR 0030): build the ranking snapshot within 5 s of a game midnight (a game day is 30 s).
             echo "PROGRESSION_RANKING_INTERVAL=PT5S"
+            # Round 10 (ADR 0035): pay each complete game day within 5 s (a game day is 30 s).
+            echo "STAFF_PAYROLL_INTERVAL=PT5S"
           } >> .env
           # Round 7: a fresh world runs at 2,880 game seconds per real second, so a game day passes in
           # 30 s and the smoke sees a daily result settled (only read when the world is first started).
@@ -191,6 +207,7 @@ jobs:
           - { image: research-service,  context: .,            dockerfile: services/research-service/Dockerfile }
           - { image: banking-service,   context: .,            dockerfile: services/banking-service/Dockerfile }
           - { image: progression-service, context: .,          dockerfile: services/progression-service/Dockerfile }
+          - { image: staff-service,     context: .,            dockerfile: services/staff-service/Dockerfile }
           - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
     steps:
       - uses: actions/checkout@v4

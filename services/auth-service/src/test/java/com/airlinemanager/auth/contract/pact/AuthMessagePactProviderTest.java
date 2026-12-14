@@ -6,6 +6,8 @@ import au.com.dius.pact.provider.junit5.MessageTestTarget;
 import au.com.dius.pact.provider.junit5.PactVerificationContext;
 import au.com.dius.pact.provider.junit5.PactVerificationInvocationContextProvider;
 import au.com.dius.pact.provider.junitsupport.Provider;
+import au.com.dius.pact.provider.junitsupport.filter.InteractionFilter;
+import au.com.dius.pact.provider.junitsupport.loader.PactFilter;
 import au.com.dius.pact.provider.junitsupport.loader.PactFolder;
 import com.airlinemanager.auth.domain.event.UserRegistered;
 import com.airlinemanager.auth.domain.model.EmailAddress;
@@ -25,6 +27,7 @@ import java.util.UUID;
 @Tag("pact-provider")
 @Provider("auth-service")
 @PactFolder(PactDirs.FROM_SERVICE)
+@PactFilter(value = "Asynchronous/Messages", filter = InteractionFilter.ByInteractionType.class)
 class AuthMessagePactProviderTest {
 
     static final WireEnvelopes WIRE = WireEnvelopes.of("auth-service",

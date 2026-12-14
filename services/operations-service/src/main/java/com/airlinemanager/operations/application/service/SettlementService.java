@@ -6,12 +6,14 @@ import com.airlinemanager.operations.application.port.in.SettleGameDaysUseCase;
 import com.airlinemanager.operations.application.port.out.DailyResultRepository;
 import com.airlinemanager.operations.application.port.out.GameClockRepository;
 import com.airlinemanager.operations.application.port.out.LoanChargeReplica;
+import com.airlinemanager.operations.application.port.out.PayrollRateReplica;
 import com.airlinemanager.operations.application.port.out.SettlementCursors;
 import com.airlinemanager.operations.domain.model.DailyResult;
 import com.airlinemanager.operations.domain.model.DaySettlement;
 import com.airlinemanager.operations.domain.model.GameCalendar;
 import com.airlinemanager.operations.domain.model.GameClock;
 import com.airlinemanager.operations.domain.model.LoanCharge;
+import com.airlinemanager.operations.domain.model.PayrollRate;
 import com.airlinemanager.operations.domain.model.PlayerId;
 import com.airlinemanager.operations.domain.model.SettlementCursor;
 import com.airlinemanager.operations.domain.model.SettlementStep;
@@ -30,7 +32,8 @@ import java.util.Optional;
  * as backstop), advances the cursor and writes the wallet request or {@code DailyResultSettled} to
  * the outbox. Lock order: the cursor row, then the new result row. Markets, segments, the spending level,
  * the allocated research points and the loan charges are plain reads (round 9 brief, B1, B3, B4): the day's
- * characteristics change demand, extras and costs, and {@code loanCharges} is stored on the result.
+ * characteristics change demand, extras and costs, and {@code loanCharges} is stored on the result. Round 10 (brief
+ * B1): the replicated daily payroll is a plain read too, stored on the result as {@code payroll}.
  */
 public class SettlementService implements SettleGameDaysUseCase {
 
@@ -38,6 +41,7 @@ public class SettlementService implements SettleGameDaysUseCase {
     private final DailyResultRepository results;
     private final DayCharacteristics dayCharacteristics;
     private final LoanChargeReplica loans;
+    private final PayrollRateReplica payroll;
     private final DomainEventPublisher eventPublisher;
     private final DaySettlement daySettlement;
     private final GameClockRepository clocks;
@@ -46,7 +50,7 @@ public class SettlementService implements SettleGameDaysUseCase {
 
     public SettlementService(SettlementCursors cursors, DailyResultRepository results,
                              DayCharacteristics dayCharacteristics, LoanChargeReplica loans,
-                             DomainEventPublisher eventPublisher, DaySettlement daySettlement,
+                             PayrollRateReplica payroll, DomainEventPublisher eventPublisher, DaySettlement daySettlement,
                              GameClockRepository clocks, Clock clock, int catchUpDays) {
         if (catchUpDays < 1) {
             throw new IllegalArgumentException("The catch-up limit is at least one game day");
@@ -55,6 +59,7 @@ public class SettlementService implements SettleGameDaysUseCase {
         this.results = results;
         this.dayCharacteristics = dayCharacteristics;
         this.loans = loans;
+        this.payroll = payroll;
         this.eventPublisher = eventPublisher;
         this.daySettlement = daySettlement;
         this.clocks = clocks;
@@ -103,8 +108,9 @@ public class SettlementService implements SettleGameDaysUseCase {
         DayCharacteristics.Day d = dayCharacteristics.of(cursor.playerId(), day);
         DaySettlement.Lines lines = daySettlement.linesFor(day, d.segments(), d.markets(), d.effects());
         long loanCharges = LoanCharge.dailyCharges(loans.findByPlayer(cursor.playerId()));
+        long dayPayroll = PayrollRate.dailyPayroll(payroll.find(cursor.playerId()));
         DailyResult result = DailyResult.settle(cursor.playerId(), day, lines.lines(), cursor.carriedLoss(),
-                loanCharges, clock.instant());
+                loanCharges, dayPayroll, clock.instant());
         results.insert(result);
         cursors.save(cursor.settled(day));
         eventPublisher.publish(result.pullDomainEvents());

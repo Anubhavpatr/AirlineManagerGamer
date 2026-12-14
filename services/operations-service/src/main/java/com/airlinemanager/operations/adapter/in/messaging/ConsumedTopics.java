@@ -36,6 +36,10 @@ public final class ConsumedTopics {
     public static final String STANDING_EVENTS = "progression.standing.events.v1";
     public static final String CHARACTERISTIC_POINTS_ALLOCATED = "progression.CharacteristicPointsAllocated";
 
+    /** Round 10 (brief B1): the player's daily payroll. */
+    public static final String WORKFORCE_EVENTS = "staff.workforce.events.v1";
+    public static final String WORKFORCE_CHANGED = "staff.WorkforceChanged";
+
     public static final String WORLD_EVENTS = "world.world.events.v1";
     public static final String GAME_WORLD_STARTED = "world.GameWorldStarted";
 

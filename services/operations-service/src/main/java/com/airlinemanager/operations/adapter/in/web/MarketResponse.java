@@ -9,13 +9,16 @@ import java.util.List;
 
 /**
  * One open route market (frozen contract, round 7 brief section B). {@code aircraft} is present on
- * {@code GET /routes/{routeId}} only. {@code faresChangeableAt}: game instant (ISO-8601).
+ * {@code GET /routes/{routeId}} only. {@code faresChangeableAt}: game instant (ISO-8601), written as null
+ * (never left out) when the fares may change now: the frontend schema needs the key.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 record MarketResponse(String routeId, String from, String to, long distanceKm, PerClassDto<Long> fares,
                       PerClassDto<Long> referenceFares, PerClassDto<Long> demandPerDay,
                       PerClassDto<Long> offeredSeatsPerDay, PerClassDto<BigDecimal> loadFactor,
-                      long estimatedDailyProfit, Instant faresChangeableAt, List<EstimateDto.AircraftDto> aircraft) {
+                      long estimatedDailyProfit,
+                      @JsonInclude(JsonInclude.Include.ALWAYS) Instant faresChangeableAt,
+                      List<EstimateDto.AircraftDto> aircraft) {
 
     static MarketResponse summary(MarketView v) {
         return of(v, false);

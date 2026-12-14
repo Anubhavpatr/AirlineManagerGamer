@@ -117,6 +117,7 @@ class LoanPersistenceAdapter implements LoanRepository {
     // --- mapping -------------------------------------------------------------------------------------
 
     private static void apply(LoanJpaEntity entity, Loan loan) {
+        entity.applyAmounts(loan.charges(), loan.total());
         entity.apply(loan.status().name(), loan.weeklyPayment(), loan.remaining(), loan.weeksLeft(),
                 loan.consecutiveMisses(), loan.disbursementResends(), loan.disbursedAt().orElse(null),
                 loan.scheduledDueAt().orElse(null), loan.nextAttemptAt().orElse(null), loan.closedAt().orElse(null),

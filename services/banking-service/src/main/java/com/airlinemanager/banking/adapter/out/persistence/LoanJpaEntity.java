@@ -147,6 +147,12 @@ class LoanJpaEntity implements Persistable<UUID> {
         this.pendingSince = pendingSince;
     }
 
+    /** Charges and total grow with an extension (round 10, B2); {@code total = principal + charges} holds. */
+    void applyAmounts(long charges, long total) {
+        this.charges = charges;
+        this.total = total;
+    }
+
     @Override
     public UUID getId() { return loanId; }
 

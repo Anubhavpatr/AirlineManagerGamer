@@ -3,7 +3,9 @@
 Every message and service-to-service HTTP call between our services is a **consumer-driven contract**
 (ADR 0033, round 9 brief Part 1): the consumer writes the minimal message or request it needs as a
 pact, the provider proves its real code produces it, and CI fails when either side drifts. Pact is
-[pact-jvm](https://github.com/pact-foundation/pact-jvm) 4.7.7, specification **V4**, no broker.
+[pact-jvm](https://github.com/pact-foundation/pact-jvm) 4.7.7, specification **V4**, no broker (ADR 0034).
+Since round 10 the browser is consumer **`web`** ([pact-js](https://github.com/pact-foundation/pact-js)
+17.1.4, ADR 0034): `web-<service>.json` holds every endpoint the frontend calls.
 
 ## Layout
 
@@ -27,6 +29,8 @@ libs/contract-testing/           # test-only helpers (EnvelopePact, KafkaRecords
 ./gradlew :services:fleet-service:pactConsumerTests # regenerate fleet-service-*.json only
 ./gradlew build                                     # runs the provider verifications (tag pact-provider)
 ./gradlew :services:research-service:test --tests "*contract.pact*"   # one provider's verifications
+cd frontend/web && npm run test:pact                # regenerate every web-*.json (consumer web)
+./gradlew :services:fleet-service:test --rerun      # re-verify after a pact changed (pacts are not a task input)
 ```
 
 A service's `pactConsumerTests` first **deletes** `contracts/pacts/<service>-*.json`, then runs its tests
@@ -35,7 +39,10 @@ interactions of several test classes merge into one file), so a removed interact
 Consumer tests are excluded from `test` because they write into the source tree; provider tests only
 read the files and run in `test`. `pact_do_not_track=true` is set on every test JVM.
 
-CI (`contracts` job) runs `./gradlew pactConsumerTests` and fails when `contracts/pacts` changed
+`npm run test:pact` (in `frontend/web`) deletes `contracts/pacts/web-*.json`, then runs the
+`*.pact.test.ts` files one at a time (`vitest.pact.config.ts`); `npm test` excludes them.
+
+CI (`contracts` job) runs `./gradlew pactConsumerTests` and `npm run test:pact` and fails when `contracts/pacts` changed
 (`git status --porcelain` / `git diff --exit-code`): a consumer change without its regenerated pact fails.
 
 ## Naming rules
@@ -46,7 +53,11 @@ CI (`contracts` job) runs `./gradlew pactConsumerTests` and fails when `contract
 | Provider test | `.../contract/pact/<Self>MessagePactProviderTest.java`, `<Self>HttpPactProviderTest.java`; tag `pact-provider` |
 | Message description | `"<eventType> v<n>"` or `"<eventType> v<n>: <variant>"`, e.g. `"research.ResearchCompleted v1: aircraft unlock"` (checked by `EnvelopePact`) |
 | Nullable field | one interaction with the value (matcher) and one `": <field> null"` with `nullValue`, only for fields the consumer reads and the provider really sends as `null` |
-| Arrays | `minArrayLike(name, 1, ...)` or an explicit empty array, never "0 or more" |
+| Web consumer test | `frontend/web/src/features/<f>/api/<module>.pact.test.ts`, first line `// @vitest-environment node`, helpers from `src/shared/testing/pact/webPact.ts` |
+| Web provider test | `services/<svc>/src/test/java/.../contract/pact/WebHttpPactProviderTest.java`, `@PactFilter("Synchronous/HTTP")`; the message provider of the same service filters `Asynchronous/Messages` |
+| Web description | `"<METHOD> <path template>"`, `"<METHOD> <path template>: <error code>"`, `"<METHOD> <path template>: <field> null"`, e.g. `"GET /api/staff: pendingHiring null"` |
+| Web state | `"player 11111111-2222-4333-8444-555555555555 is logged in"` or `"… is logged in and <what the player has>"` |
+| Arrays | `minArrayLike(name, 1, ...)` / `eachLike(…, 1)` or an explicit empty array, never "0 or more" |
 | Examples | every matcher has a fixed example: no random generator, no current time (byte-identical regeneration) |
 
 ## How a message pact works here
@@ -69,3 +80,14 @@ Every new or changed event or service-to-service HTTP endpoint ships **in the sa
 with the consumer pact(s) and the provider verification. A consumer that starts reading a field adds it
 to its pact; a provider that removes or renames a field fails its own build. An additive optional field
 no consumer reads needs no pact change.
+
+## How a web pact works here (ADR 0034)
+
+- **Consumer:** the test points the real `httpClient` at the Pact mock server (`useMockServer(server)` sets
+  `${server.url}/api` and a token) and calls the module's **real api function**. The request is the one the
+  app sends; the answer is parsed by the **real zod schema**, and the test asserts the parsed value. Bodies
+  hold every field the schema requires (the client parses the whole body). Errors pin only `code` with
+  `Content-Type` `application/problem+json`. Instants and dates are `regex` with a fixed example.
+- **Provider:** `WebHttpPactProviderTest` replays each interaction through MockMvc against the real
+  controllers, exception handler and security; the `@State` methods stub the use-case and query ports for
+  the state's player (the mocked `JwtDecoder` puts that player in `sub`).

@@ -9,6 +9,7 @@ import com.airlinemanager.banking.application.port.in.QuoteLoanQuery;
 import com.airlinemanager.banking.application.port.in.RepayLoanUseCase;
 import com.airlinemanager.banking.application.port.in.ReplicateUnlockedBanksUseCase;
 import com.airlinemanager.banking.application.port.in.ShortenLoanUseCase;
+import com.airlinemanager.banking.application.port.in.ExtendLoanUseCase;
 import com.airlinemanager.banking.application.port.in.TakeLoanUseCase;
 import com.airlinemanager.banking.application.port.in.TimeOutPaymentsUseCase;
 import com.airlinemanager.banking.application.port.out.BankCatalogue;
@@ -26,6 +27,7 @@ import com.airlinemanager.banking.application.service.QuoteLoanService;
 import com.airlinemanager.banking.application.service.RepayLoanService;
 import com.airlinemanager.banking.application.service.ReplicateUnlockedBanksService;
 import com.airlinemanager.banking.application.service.ShortenLoanService;
+import com.airlinemanager.banking.application.service.ExtendLoanService;
 import com.airlinemanager.banking.application.service.TakeLoanService;
 import com.airlinemanager.domaincore.DomainEventPublisher;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -74,6 +76,12 @@ class UseCaseConfig {
     @Bean
     ShortenLoanUseCase shortenLoanUseCase(LoanRepository loans, DomainEventPublisher eventPublisher, Clock clock) {
         return new ShortenLoanService(loans, eventPublisher, clock);
+    }
+
+    @Bean
+    ExtendLoanUseCase extendLoanUseCase(LoanRepository loans, BankCatalogue banks, DomainEventPublisher eventPublisher,
+                                        Clock clock) {
+        return new ExtendLoanService(loans, banks, eventPublisher, clock);
     }
 
     @Bean

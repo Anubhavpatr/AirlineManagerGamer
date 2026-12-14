@@ -6,6 +6,8 @@ import au.com.dius.pact.provider.junit5.MessageTestTarget;
 import au.com.dius.pact.provider.junit5.PactVerificationContext;
 import au.com.dius.pact.provider.junit5.PactVerificationInvocationContextProvider;
 import au.com.dius.pact.provider.junitsupport.Provider;
+import au.com.dius.pact.provider.junitsupport.filter.InteractionFilter;
+import au.com.dius.pact.provider.junitsupport.loader.PactFilter;
 import au.com.dius.pact.provider.junitsupport.loader.PactFolder;
 import com.airlinemanager.contracttesting.PactDirs;
 import com.airlinemanager.contracttesting.WireEnvelopes;
@@ -32,6 +34,7 @@ import java.util.UUID;
 @Tag("pact-provider")
 @Provider("progression-service")
 @PactFolder(PactDirs.FROM_SERVICE)
+@PactFilter(value = "Asynchronous/Messages", filter = InteractionFilter.ByInteractionType.class)
 class ProgressionMessagePactProviderTest {
 
     static final WireEnvelopes WIRE = WireEnvelopes.of("progression-service",
@@ -70,18 +73,8 @@ class ProgressionMessagePactProviderTest {
         return WIRE.message(new StarsChanged(id(), AT, PLAYER, DAY, 2, 1, Tier.REGIONAL, 20_000));
     }
 
-    @PactVerifyProvider("progression.StarsChanged v1: previousStars null")
-    MessageAndMetadata firstStars() {
-        return WIRE.message(new StarsChanged(id(), AT, PLAYER, DAY, 1, null, Tier.REGIONAL, 5_000));
-    }
-
     @PactVerifyProvider("progression.RankRecorded v1")
     MessageAndMetadata rankRecorded() {
         return WIRE.message(new RankRecorded(id(), AT, PLAYER, DAY, 2, 3, 12, 20_000, 2, Tier.REGIONAL));
-    }
-
-    @PactVerifyProvider("progression.RankRecorded v1: previousPosition null")
-    MessageAndMetadata firstRank() {
-        return WIRE.message(new RankRecorded(id(), AT, PLAYER, DAY, 3, null, 12, 5_000, 1, Tier.REGIONAL));
     }
 }

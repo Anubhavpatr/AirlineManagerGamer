@@ -27,8 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Consumer pact home-view-service ← progression-service (round 9 B6): {@code progression.StarsChanged} and
- * {@code progression.RankRecorded} v1 fill the Home standing block; {@code previousStars} and
- * {@code previousPosition} are {@code null} on a player's first day and first snapshot.
+ * {@code progression.RankRecorded} v1 fill the Home standing block. Only the fields Home reads: the producer's
+ * {@code previousStars} and {@code previousPosition} (and their null variants) were removed in round 10 (P10-c).
  */
 @Tag("pact-consumer")
 @PactConsumerTest
@@ -52,18 +52,17 @@ class ProgressionEventsPactTest {
                 .topic("progression.standing.events.v1").payload(payload);
     }
 
-    static PactDslJsonBody stars(int stars, Integer previous, long average) {
-        PactDslJsonBody body = new PactDslJsonBody()
+    static PactDslJsonBody stars(int stars, long average) {
+        return new PactDslJsonBody()
                 .uuid("playerId", PLAYER)
                 .stringMatcher("gameDay", ISO_DATE, "2026-12-13")
                 .integerType("stars", stars)
                 .stringMatcher("tier", TIERS, "REGIONAL")
                 .integerType("sevenDayAverage", average);
-        return previous == null ? body.nullValue("previousStars") : body.integerType("previousStars", previous);
     }
 
-    static PactDslJsonBody rank(int position, Integer previous, long average, int stars) {
-        PactDslJsonBody body = new PactDslJsonBody()
+    static PactDslJsonBody rank(int position, long average, int stars) {
+        return new PactDslJsonBody()
                 .uuid("playerId", PLAYER)
                 .stringMatcher("gameDay", ISO_DATE, "2026-12-13")
                 .integerType("position", position)
@@ -71,31 +70,18 @@ class ProgressionEventsPactTest {
                 .integerType("sevenDayAverage", average)
                 .integerType("stars", stars)
                 .stringMatcher("tier", TIERS, "REGIONAL");
-        return previous == null ? body.nullValue("previousPosition") : body.integerType("previousPosition", previous);
     }
 
     @Pact(consumer = "home-view-service")
     V4Pact starsChanged(MessagePactBuilder builder) {
-        return standing("progression.StarsChanged", "Standing", stars(2, 1, 20_000))
+        return standing("progression.StarsChanged", "Standing", stars(2, 20_000))
                 .toPact(builder, "progression.StarsChanged v1");
     }
 
     @Pact(consumer = "home-view-service")
-    V4Pact firstStars(MessagePactBuilder builder) {
-        return standing("progression.StarsChanged", "Standing", stars(1, null, 5_000))
-                .toPact(builder, "progression.StarsChanged v1: previousStars null");
-    }
-
-    @Pact(consumer = "home-view-service")
     V4Pact rankRecorded(MessagePactBuilder builder) {
-        return standing("progression.RankRecorded", "Ranking", rank(2, 3, 20_000, 2))
+        return standing("progression.RankRecorded", "Ranking", rank(2, 20_000, 2))
                 .toPact(builder, "progression.RankRecorded v1");
-    }
-
-    @Pact(consumer = "home-view-service")
-    V4Pact firstRank(MessagePactBuilder builder) {
-        return standing("progression.RankRecorded", "Ranking", rank(3, null, 5_000, 1))
-                .toPact(builder, "progression.RankRecorded v1: previousPosition null");
     }
 
     StarsChangedFact starsFact(V4Interaction.AsynchronousMessage message) {
@@ -126,26 +112,10 @@ class ProgressionEventsPactTest {
     }
 
     @Test
-    @PactTestFor(pactMethod = "firstStars")
-    void theFirstDayIsShown(V4Interaction.AsynchronousMessage message) {
-        StarsChangedFact fact = starsFact(message);
-        assertThat(fact.stars()).isEqualTo(1);
-        assertThat(fact.sevenDayAverage()).isEqualTo(5_000L);
-    }
-
-    @Test
     @PactTestFor(pactMethod = "rankRecorded")
     void aRankIsShown(V4Interaction.AsynchronousMessage message) {
         RankRecordedFact fact = rankFact(message);
         assertThat(fact.position()).isEqualTo(2);
         assertThat(fact.stars()).isEqualTo(2);
-    }
-
-    @Test
-    @PactTestFor(pactMethod = "firstRank")
-    void theFirstRankIsShown(V4Interaction.AsynchronousMessage message) {
-        RankRecordedFact fact = rankFact(message);
-        assertThat(fact.position()).isEqualTo(3);
-        assertThat(fact.sevenDayAverage()).isEqualTo(5_000L);
     }
 }

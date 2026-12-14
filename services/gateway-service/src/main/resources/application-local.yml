@@ -11,3 +11,4 @@ app:
     research-service-url: http://localhost:8090
     banking-service-url: http://localhost:8091
     progression-service-url: http://localhost:8089
+    staff-service-url: http://localhost:8092

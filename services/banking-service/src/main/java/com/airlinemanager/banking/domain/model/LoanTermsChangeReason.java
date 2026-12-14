@@ -6,6 +6,8 @@ public enum LoanTermsChangeReason {
     REPAYMENT,
     /** The player shortened the term. */
     SHORTEN,
+    /** The player extended the term (round 10, B2): extra charges for the extra weeks. */
+    EXTEND,
     /** A missed-installment penalty recomputed the payment (not emitted by the round 8 rules, see ADR 0031). */
     PENALTY
 }

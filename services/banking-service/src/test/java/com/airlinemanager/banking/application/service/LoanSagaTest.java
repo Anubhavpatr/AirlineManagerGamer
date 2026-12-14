@@ -69,6 +69,7 @@ class LoanSagaTest {
     private PaymentTimeoutService timeouts;
     private RepayLoanService repay;
     private ShortenLoanService shorten;
+    private ExtendLoanService extend;
     private GetLoansService getLoans;
     private GetBanksService getBanks;
     private QuoteLoanService quote;
@@ -81,6 +82,7 @@ class LoanSagaTest {
         timeouts = new PaymentTimeoutService(loans, clocks, events, clock, TIMEOUT);
         repay = new RepayLoanService(loans, events, clock);
         shorten = new ShortenLoanService(loans, events, clock);
+        extend = new ExtendLoanService(loans, catalogue, events, clock);
         getLoans = new GetLoansService(loans);
         getBanks = new GetBanksService(catalogue, unlocked, loans, clocks, clock);
         quote = new QuoteLoanService(catalogue, clocks, clock);
@@ -268,6 +270,8 @@ class LoanSagaTest {
         assertThatThrownBy(() -> getLoans.loan(OTHER, loan.id())).isInstanceOf(LoanNotFoundException.class);
         assertThatThrownBy(() -> repay.repay(OTHER, loan.id(), null)).isInstanceOf(LoanNotFoundException.class);
         assertThatThrownBy(() -> shorten.shorten(OTHER, loan.id(), 1)).isInstanceOf(LoanNotFoundException.class);
+        assertThatThrownBy(() -> extend.extend(OTHER, loan.id(), 1)).isInstanceOf(LoanNotFoundException.class);
+        assertThatThrownBy(() -> extend.extend(PLAYER, LoanId.newId(), 1)).isInstanceOf(LoanNotFoundException.class);
         assertThat(getLoans.loans(OTHER)).isEmpty();
         assertThat(getLoans.loans(PLAYER)).extracting(Loan::id).containsExactly(loan.id());
     }
@@ -283,6 +287,23 @@ class LoanSagaTest {
                     assertThat(e.weeklyPayment()).isEqualTo(shortened.weeklyPayment());
                     assertThat(e.reason()).isEqualTo(com.airlinemanager.banking.domain.model.LoanTermsChangeReason.SHORTEN);
                 });
+    }
+
+    @Test
+    void extendUsesTheBanksLongestTermAndPublishesLoanTermsChangedExtend() {
+        Loan loan = disbursed(100_000, 8);
+        Loan extended = extend.extend(PLAYER, loan.id(), 4);
+        assertThat(extended.weeksLeft()).isEqualTo(12);
+        assertThat(loans.get(loan.id()).remaining()).isEqualTo(extended.remaining());
+        assertThat(loans.get(loan.id()).charges()).isEqualTo(extended.charges());
+        assertThat(events.of(com.airlinemanager.banking.domain.event.LoanTermsChanged.class)).singleElement()
+                .satisfies(e -> {
+                    assertThat(e.reason()).isEqualTo(com.airlinemanager.banking.domain.model.LoanTermsChangeReason.EXTEND);
+                    assertThat(e.weeklyPayment()).isEqualTo(extended.weeklyPayment());
+                    assertThat(e.weeksLeft()).isEqualTo(12);
+                });
+        assertThatThrownBy(() -> extend.extend(PLAYER, loan.id(), 1))
+                .isInstanceOf(com.airlinemanager.banking.domain.exception.InvalidTermException.class);
     }
 
     @Test

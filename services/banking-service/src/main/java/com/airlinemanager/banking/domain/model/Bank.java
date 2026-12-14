@@ -50,6 +50,11 @@ public record Bank(BankId id, String name, String unlockResearchId, long maxOuts
         }
     }
 
+    /** The longest term on offer (the last of the ascending {@code termsWeeks}): the bound of an extension. */
+    public int longestTermWeeks() {
+        return termsWeeks.get(termsWeeks.size() - 1);
+    }
+
     /** What the player may still borrow here given what they owe the bank now; never below 0. */
     public long availableToBorrow(long outstanding) {
         return Math.max(0, maxOutstanding - Math.max(0, outstanding));

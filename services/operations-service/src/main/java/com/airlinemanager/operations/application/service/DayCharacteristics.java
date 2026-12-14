@@ -1,0 +1,72 @@
+package com.airlinemanager.operations.application.service;
+
+import com.airlinemanager.operations.application.port.out.CharacteristicAllocations;
+import com.airlinemanager.operations.application.port.out.FlownAircraftReplica;
+import com.airlinemanager.operations.application.port.out.RouteMarketRepository;
+import com.airlinemanager.operations.application.port.out.SpendingLevels;
+import com.airlinemanager.operations.domain.model.Characteristic;
+import com.airlinemanager.operations.domain.model.CharacteristicValues;
+import com.airlinemanager.operations.domain.model.CharacteristicsRule;
+import com.airlinemanager.operations.domain.model.DayEffects;
+import com.airlinemanager.operations.domain.model.DaySettlement;
+import com.airlinemanager.operations.domain.model.FlownSegment;
+import com.airlinemanager.operations.domain.model.GameCalendar;
+import com.airlinemanager.operations.domain.model.PlayerId;
+import com.airlinemanager.operations.domain.model.RouteId;
+import com.airlinemanager.operations.domain.model.RouteMarket;
+import com.airlinemanager.operations.domain.model.SpendingLevel;
+
+import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Reads what one player's game day needs for the characteristics (round 9 brief, B3 and B4): the segments that
+ * overlap the day, their route markets, the spending level in force that day and the allocated research points,
+ * and derives the values and their effects. Plain reads in the caller's transaction (no locks); used by the
+ * settlement, the characteristics query and the market view, so the player is shown what is paid.
+ */
+public class DayCharacteristics {
+
+    private final FlownAircraftReplica replica;
+    private final RouteMarketRepository markets;
+    private final SpendingLevels spending;
+    private final CharacteristicAllocations allocations;
+    private final DaySettlement daySettlement;
+    private final CharacteristicsRule rule;
+
+    public DayCharacteristics(FlownAircraftReplica replica, RouteMarketRepository markets, SpendingLevels spending,
+                              CharacteristicAllocations allocations, DaySettlement daySettlement,
+                              CharacteristicsRule rule) {
+        this.replica = replica;
+        this.markets = markets;
+        this.spending = spending;
+        this.allocations = allocations;
+        this.daySettlement = daySettlement;
+        this.rule = rule;
+    }
+
+    /** One player's game day: its inputs, values and effects. */
+    public record Day(LocalDate day, List<FlownSegment> segments, Map<RouteId, RouteMarket> markets,
+                      SpendingLevel level, Map<Characteristic, Integer> allocated, CharacteristicValues values,
+                      DayEffects effects) {
+    }
+
+    public Day of(PlayerId playerId, LocalDate day) {
+        List<FlownSegment> segments = replica.findByPlayerOverlapping(playerId, GameCalendar.startOf(day),
+                GameCalendar.startOf(day.plusDays(1)));
+        Set<RouteId> routes = new LinkedHashSet<>();
+        segments.forEach(s -> routes.add(s.routeId()));
+        Map<RouteId, RouteMarket> byRoute = routes.isEmpty() ? Map.of() : markets.findByIds(routes);
+        SpendingLevel level = spending.levelOn(playerId, day);
+        Map<Characteristic, Integer> allocated = allocations.totals(playerId);
+        CharacteristicValues values = rule.compute(daySettlement.flightsOn(day, segments, byRoute), level, allocated);
+        return new Day(day, segments, byRoute, level, allocated, values, rule.effects(values, level));
+    }
+
+    public CharacteristicsRule rule() {
+        return rule;
+    }
+}

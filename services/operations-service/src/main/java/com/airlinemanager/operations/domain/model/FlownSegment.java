@@ -11,11 +11,12 @@ import java.util.UUID;
  * with a cabin and a weekly calendar from game instant {@code fromGame} (inclusive) to {@code toGame}
  * (exclusive, {@code null} while open). Opened by {@code fleet.AircraftAssigned}, closed by
  * {@code fleet.AircraftUnassigned}; a schedule change closes one segment and opens the next, so each
- * departure is counted by exactly one segment.
+ * departure is counted by exactly one segment. {@code roundTripMinutes} (round 9, V3) is the game minutes of
+ * one rotation from {@code AircraftAssigned}, {@code null} when the event did not carry it (older rows).
  */
 public record FlownSegment(UUID segmentId, AircraftId aircraftId, RouteId routeId, PlayerId playerId, Seats seats,
                            int cabinUnits, int cruiseKmh, long distanceKm, WeeklyDepartures departures,
-                           Instant fromGame, Instant toGame) {
+                           Instant fromGame, Instant toGame, Integer roundTripMinutes) {
 
     public static final String INVALID = "operations.invalid_segment";
 
@@ -31,13 +32,29 @@ public record FlownSegment(UUID segmentId, AircraftId aircraftId, RouteId routeI
         Preconditions.requireNonNull(departures, INVALID, "departures are required");
         Preconditions.requireNonNull(fromGame, INVALID, "fromGame is required");
         Preconditions.require(toGame == null || !toGame.isBefore(fromGame), INVALID, "toGame must not be before fromGame");
+        Preconditions.require(roundTripMinutes == null || roundTripMinutes > 0, INVALID,
+                "roundTripMinutes must be positive");
+    }
+
+    /** A segment without a round trip (rows and events from before round 9). */
+    public FlownSegment(UUID segmentId, AircraftId aircraftId, RouteId routeId, PlayerId playerId, Seats seats,
+                        int cabinUnits, int cruiseKmh, long distanceKm, WeeklyDepartures departures, Instant fromGame,
+                        Instant toGame) {
+        this(segmentId, aircraftId, routeId, playerId, seats, cabinUnits, cruiseKmh, distanceKm, departures, fromGame,
+                toGame, null);
     }
 
     public static FlownSegment open(AircraftId aircraftId, RouteId routeId, PlayerId playerId, Seats seats,
                                     int cabinUnits, int cruiseKmh, long distanceKm, WeeklyDepartures departures,
                                     Instant fromGame) {
+        return open(aircraftId, routeId, playerId, seats, cabinUnits, cruiseKmh, distanceKm, departures, fromGame, null);
+    }
+
+    public static FlownSegment open(AircraftId aircraftId, RouteId routeId, PlayerId playerId, Seats seats,
+                                    int cabinUnits, int cruiseKmh, long distanceKm, WeeklyDepartures departures,
+                                    Instant fromGame, Integer roundTripMinutes) {
         return new FlownSegment(UUID.randomUUID(), aircraftId, routeId, playerId, seats, cabinUnits, cruiseKmh,
-                distanceKm, departures, fromGame, null);
+                distanceKm, departures, fromGame, null, roundTripMinutes);
     }
 
     public boolean isOpen() {
@@ -52,7 +69,7 @@ public record FlownSegment(UUID segmentId, AircraftId aircraftId, RouteId routeI
         }
         Instant end = gameTime.isBefore(fromGame) ? fromGame : gameTime;
         return new FlownSegment(segmentId, aircraftId, routeId, playerId, seats, cabinUnits, cruiseKmh, distanceKm,
-                departures, fromGame, end);
+                departures, fromGame, end, roundTripMinutes);
     }
 
     /** Departures flown on {@code day} while this segment was in force ({@code fromGame ≤ t < toGame}). */

@@ -51,13 +51,18 @@ class OutboxDomainEventPublisherTest {
         assertThat(settled.topic()).isEqualTo("operations.result.events.v1");
         assertThat(settled.eventType()).isEqualTo("operations.DailyResultSettled");
         assertThat(settled.payload()).isEqualTo(new DailyResultSettledPayloadV1(PLAYER.toString(), "2026-12-14", 1000,
-                400, 600, 200, 1));
+                400, 600, 200, 1, 0, 600));
 
-        OutboxMessage unpaid = OutboxDomainEventPublisher.toOutboxMessage(
-                new DailyResultUnpaid(UUID.randomUUID(), NOW, PLAYER, DAY, 300, "wallet.insufficient_funds"));
+        OutboxMessage withLoans = OutboxDomainEventPublisher.toOutboxMessage(
+                new DailyResultSettled(UUID.randomUUID(), NOW, PLAYER, DAY, 1000, 400, 600, 200, 1, 150, 450));
+        assertThat(withLoans.payload()).isEqualTo(new DailyResultSettledPayloadV1(PLAYER.toString(), "2026-12-14",
+                1000, 400, 600, 200, 1, 150, 450));
+
+        OutboxMessage unpaid = OutboxDomainEventPublisher.toOutboxMessage(new DailyResultUnpaid(UUID.randomUUID(), NOW,
+                PLAYER, DAY, 300, "wallet.insufficient_funds", -300, 100, 400, 50, -350));
         assertThat(unpaid.eventType()).isEqualTo("operations.DailyResultUnpaid");
         assertThat(unpaid.payload()).isEqualTo(new DailyResultUnpaidPayloadV1(PLAYER.toString(), "2026-12-14", 300,
-                "wallet.insufficient_funds"));
+                "wallet.insufficient_funds", -300, 100, 400, 50, -350));
     }
 
     @Test

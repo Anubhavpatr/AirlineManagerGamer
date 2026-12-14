@@ -92,18 +92,29 @@ class ProjectOperationsServiceTest {
     }
 
     @Test
-    void aResultForAnOlderGameDayIsIgnored() {
+    void aResultForAnOlderGameDayOnlyFillsTheSevenDayStrip() {
         service.dailyResultSettled(settled(DAY_2, 50_000, 40_000, T0));
-        int saves = rows.saves;
 
-        // Arrives later in real time, but is about an older day (catch-up after a pause).
+        // Arrives later in real time, but is about an older day (catch-up after a pause): round 9 keeps it in
+        // lastSevenDays, the block still shows the newest day.
         assertThat(service.dailyResultSettled(settled(DAY_1, 999, 1, T0.plusSeconds(120))))
-                .isEqualTo(ProjectionOutcome.STALE_EVENT);
+                .isEqualTo(ProjectionOutcome.APPLIED);
         assertThat(service.dailyResultUnpaid(unpaid(DAY_1, 7, T0.plusSeconds(180))))
-                .isEqualTo(ProjectionOutcome.STALE_EVENT);
+                .isEqualTo(ProjectionOutcome.APPLIED);
 
         assertThat(current().gameDay()).contains(DAY_2);
         assertThat(current().profit()).isEqualTo(10_000);
+        assertThat(current().lastSevenDays()).extracting(d -> d.gameDay(), d -> d.profit())
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(DAY_1, -7L),
+                        org.assertj.core.groups.Tuple.tuple(DAY_2, 10_000L));
+    }
+
+    @Test
+    void aResultOlderThanTheStripIsStale() {
+        service.dailyResultSettled(settled(DAY_2.plusDays(10), 50_000, 40_000, T0));
+        int saves = rows.saves;
+        assertThat(service.dailyResultSettled(settled(DAY_1, 999, 1, T0.plusSeconds(120))))
+                .isEqualTo(ProjectionOutcome.STALE_EVENT);
         assertThat(rows.saves).isEqualTo(saves);
     }
 

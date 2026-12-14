@@ -7,6 +7,7 @@ import com.airlinemanager.banking.domain.event.LoanDisbursed;
 import com.airlinemanager.banking.domain.event.LoanInstallmentMissed;
 import com.airlinemanager.banking.domain.event.LoanInstallmentPaid;
 import com.airlinemanager.banking.domain.event.LoanRepaid;
+import com.airlinemanager.banking.domain.event.LoanTermsChanged;
 import com.airlinemanager.banking.domain.event.RefundRequested;
 import com.airlinemanager.banking.domain.event.RepaymentRequested;
 import com.airlinemanager.banking.domain.exception.AmountOverLimitException;
@@ -291,7 +292,8 @@ public final class Loan extends AggregateRoot<LoanId> {
                     yield close(now);
                 }
                 if (status == LoanStatus.ACTIVE) {
-                    weeklyPayment = LoanRules.weeklyPayment(remaining, Math.max(1, weeksLeft));
+                    changeWeeklyPayment(LoanRules.weeklyPayment(remaining, Math.max(1, weeksLeft)),
+                            LoanTermsChangeReason.REPAYMENT, now);
                 }
                 yield AnswerOutcome.REPAYMENT_PAID;
             }
@@ -386,13 +388,15 @@ public final class Loan extends AggregateRoot<LoanId> {
 
     /**
      * Shortens the term by {@code weeks} (source: in one-week steps, the rate unchanged): weeks left drop,
-     * the weekly payment is {@code ceil(remaining / weeksLeft)}. At least one week stays.
+     * the weekly payment is {@code ceil(remaining / weeksLeft)}. At least one week stays. Records
+     * {@code LoanTermsChanged} ({@code SHORTEN}) when the payment changes.
      *
      * @throws LoanNotActiveException  {@code banking.loan_not_active}
      * @throws PaymentPendingException {@code banking.payment_pending}
      * @throws InvalidTermException    {@code banking.invalid_term}
      */
-    public void shorten(int weeks) {
+    public void shorten(int weeks, Instant now) {
+        Preconditions.requireNonNull(now, INVALID, "now is required");
         if (status != LoanStatus.ACTIVE) {
             throw new LoanNotActiveException("Loan " + id + " is " + status);
         }
@@ -402,7 +406,20 @@ public final class Loan extends AggregateRoot<LoanId> {
                     + Math.max(0, weeksLeft - 1) + " weeks, not " + weeks);
         }
         weeksLeft -= weeks;
-        weeklyPayment = LoanRules.weeklyPayment(remaining, weeksLeft);
+        changeWeeklyPayment(LoanRules.weeklyPayment(remaining, weeksLeft), LoanTermsChangeReason.SHORTEN, now);
+    }
+
+    /**
+     * Sets the weekly payment of a disbursed loan and records {@code banking.LoanTermsChanged} when it really
+     * changes (round 9 brief, B2: Operations charges one seventh of it per game day).
+     */
+    private void changeWeeklyPayment(long newPayment, LoanTermsChangeReason reason, Instant now) {
+        if (newPayment == weeklyPayment) {
+            return;
+        }
+        weeklyPayment = newPayment;
+        registerEvent(new LoanTermsChanged(UUID.randomUUID(), now, id, playerId, weeklyPayment, weeksLeft, remaining,
+                reason, now));
     }
 
     // --- payment timeout (the job) ---------------------------------------------------------------------

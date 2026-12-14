@@ -62,6 +62,16 @@ class KafkaTopicConfig {
     }
 
     @Bean
+    NewTopic loanEventsDeadLetterTopic() {
+        return topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.LOAN_EVENTS, group));
+    }
+
+    @Bean
+    NewTopic standingEventsDeadLetterTopic() {
+        return topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.STANDING_EVENTS, group));
+    }
+
+    @Bean
     NewTopic walletEventsDeadLetterTopic() {
         return topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WALLET_EVENTS, group));
     }

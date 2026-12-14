@@ -250,6 +250,25 @@ services:
       kafka:
         condition: service_healthy
 
+  progression-service:
+    build:
+      context: .
+      dockerfile: services/progression-service/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "8089:8089"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   gateway-service:
     build:
       context: .
@@ -270,6 +289,7 @@ services:
       - operations-service
       - research-service
       - banking-service
+      - progression-service
 
   frontend:
     build:

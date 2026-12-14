@@ -3,6 +3,7 @@ package com.airlinemanager.homeview.config;
 import com.airlinemanager.homeview.adapter.in.messaging.FleetEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.NetworkEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.OperationsEvents;
+import com.airlinemanager.homeview.adapter.in.messaging.ProgressionEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.SourceEvents;
 import com.airlinemanager.homeview.adapter.in.messaging.WorldEvents;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -58,6 +59,12 @@ class KafkaTopicConfig {
     @Bean
     NewTopic operationsResultEventsDeadLetterTopic() {
         return dlt(OperationsEvents.RESULT_TOPIC);
+    }
+
+    /** ADR 0031. The source topic itself is declared by progression-service, its producer. */
+    @Bean
+    NewTopic progressionStandingEventsDeadLetterTopic() {
+        return dlt(ProgressionEvents.STANDING_TOPIC);
     }
 
     private NewTopic dlt(String source) {

@@ -188,6 +188,7 @@ jobs:
           - { image: operations-service, context: .,           dockerfile: services/operations-service/Dockerfile }
           - { image: research-service,  context: .,            dockerfile: services/research-service/Dockerfile }
           - { image: banking-service,   context: .,            dockerfile: services/banking-service/Dockerfile }
+          - { image: progression-service, context: .,          dockerfile: services/progression-service/Dockerfile }
           - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
     steps:
       - uses: actions/checkout@v4

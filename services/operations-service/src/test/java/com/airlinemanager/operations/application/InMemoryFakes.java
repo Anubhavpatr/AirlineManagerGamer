@@ -11,6 +11,13 @@ import com.airlinemanager.operations.application.port.out.ProcessedEvents;
 import com.airlinemanager.operations.application.port.out.RouteMarketRepository;
 import com.airlinemanager.operations.application.port.out.SettlementCursors;
 import com.airlinemanager.operations.application.port.out.StudyDiscountRepository;
+import com.airlinemanager.operations.application.port.out.CharacteristicAllocations;
+import com.airlinemanager.operations.application.port.out.LoanChargeReplica;
+import com.airlinemanager.operations.application.port.out.SpendingLevels;
+import com.airlinemanager.operations.domain.model.Characteristic;
+import com.airlinemanager.operations.domain.model.LoanCharge;
+import com.airlinemanager.operations.domain.model.SpendingChange;
+import com.airlinemanager.operations.domain.model.SpendingLevel;
 import com.airlinemanager.operations.domain.model.StudyDiscounts;
 import com.airlinemanager.operations.domain.model.AircraftId;
 import com.airlinemanager.operations.domain.model.AirportSnapshot;
@@ -325,6 +332,91 @@ final class InMemoryFakes {
         public Optional<AirportSnapshot> findByIata(Iata iata) {
             calls++;
             return Optional.ofNullable(byIata.get(iata));
+        }
+    }
+
+    /** {@code loan_charge}. */
+    static final class LoanCharges implements LoanChargeReplica {
+        final Map<UUID, LoanCharge> rows = new LinkedHashMap<>();
+
+        @Override
+        public boolean insertIfAbsent(LoanCharge charge) {
+            return rows.putIfAbsent(charge.loanId(), charge) == null;
+        }
+
+        @Override
+        public Optional<LoanCharge> findForUpdate(UUID loanId) {
+            return Optional.ofNullable(rows.get(loanId));
+        }
+
+        @Override
+        public void save(LoanCharge charge) {
+            rows.put(charge.loanId(), charge);
+        }
+
+        @Override
+        public List<LoanCharge> findByPlayer(PlayerId playerId) {
+            return rows.values().stream().filter(r -> r.playerId().equals(playerId)).toList();
+        }
+    }
+
+    /** {@code spending_level_history}; records the locks taken. */
+    static final class Spending implements SpendingLevels {
+        final List<SpendingChange> rows = new ArrayList<>();
+        final List<String> locks = new ArrayList<>();
+
+        @Override
+        public Optional<SpendingChange> findNewestForUpdate(PlayerId playerId) {
+            locks.add("row:" + playerId);
+            return findNewest(playerId);
+        }
+
+        @Override
+        public void lockFirstChange(PlayerId playerId) {
+            locks.add("advisory:" + playerId);
+        }
+
+        @Override
+        public void insert(SpendingChange change) {
+            if (rows.stream().anyMatch(r -> r.playerId().equals(change.playerId())
+                    && r.effectiveFrom().equals(change.effectiveFrom()))) {
+                throw new IllegalStateException("duplicate key");
+            }
+            rows.add(change);
+        }
+
+        @Override
+        public Optional<SpendingChange> findNewest(PlayerId playerId) {
+            return rows.stream().filter(r -> r.playerId().equals(playerId))
+                    .max(Comparator.comparing(SpendingChange::effectiveFrom));
+        }
+
+        @Override
+        public SpendingLevel levelOn(PlayerId playerId, LocalDate day) {
+            return rows.stream().filter(r -> r.playerId().equals(playerId) && !r.effectiveFrom().isAfter(day))
+                    .max(Comparator.comparing(SpendingChange::effectiveFrom)).map(SpendingChange::level)
+                    .orElse(SpendingLevel.NEUTRAL);
+        }
+    }
+
+    /** {@code characteristic_allocation}: the larger total wins. */
+    static final class Allocations implements CharacteristicAllocations {
+        final Map<PlayerId, Map<Characteristic, Integer>> totals = new HashMap<>();
+
+        @Override
+        public boolean raise(PlayerId playerId, Characteristic characteristic, int total, Instant allocatedAt) {
+            Map<Characteristic, Integer> mine = totals.computeIfAbsent(playerId, p -> new java.util.EnumMap<>(Characteristic.class));
+            Integer current = mine.get(characteristic);
+            if (current != null && current >= total) {
+                return false;
+            }
+            mine.put(characteristic, total);
+            return true;
+        }
+
+        @Override
+        public Map<Characteristic, Integer> totals(PlayerId playerId) {
+            return Map.copyOf(totals.getOrDefault(playerId, Map.of()));
         }
     }
 }

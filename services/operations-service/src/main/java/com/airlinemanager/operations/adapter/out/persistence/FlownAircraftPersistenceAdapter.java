@@ -51,7 +51,8 @@ class FlownAircraftPersistenceAdapter implements FlownAircraftReplica {
         repository.saveAndFlush(FlownAircraftJpaEntity.newRow(s.segmentId(), s.aircraftId().value(),
                 s.routeId().value(), s.playerId().value(), s.seats().economy(), s.seats().business(),
                 s.seats().first(), s.cabinUnits(), s.cruiseKmh(), s.distanceKm(),
-                s.departures().minutes().stream().mapToInt(Integer::intValue).toArray(), s.fromGame(), s.toGame()));
+                s.departures().minutes().stream().mapToInt(Integer::intValue).toArray(), s.fromGame(), s.toGame(),
+                s.roundTripMinutes()));
     }
 
     @Override
@@ -69,6 +70,7 @@ class FlownAircraftPersistenceAdapter implements FlownAircraftReplica {
         return new FlownSegment(e.getId(), new AircraftId(e.getAircraftId()), new RouteId(e.getRouteId()),
                 new PlayerId(e.getPlayerId()), new Seats(e.getEconomySeats(), e.getBusinessSeats(), e.getFirstSeats()),
                 e.getCabinUnits(), e.getCruiseKmh(), e.getDistanceKm(),
-                WeeklyDepartures.of(Arrays.stream(e.getDepartures()).boxed().toList()), e.getFromGame(), e.getToGame());
+                WeeklyDepartures.of(Arrays.stream(e.getDepartures()).boxed().toList()), e.getFromGame(), e.getToGame(),
+                e.getRoundTripMinutes());
     }
 }

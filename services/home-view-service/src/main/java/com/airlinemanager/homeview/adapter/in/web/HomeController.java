@@ -5,6 +5,7 @@ import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeHubsQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeOperationsQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeStandingQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.domain.model.HomeDashboard;
 import com.airlinemanager.homeview.domain.model.PlayerId;
@@ -23,15 +24,18 @@ class HomeController {
     private final GetHomeFleetQuery getFleet;
     private final GetHomeHubsQuery getHubs;
     private final GetHomeOperationsQuery getOperations;
+    private final GetHomeStandingQuery getStanding;
 
     HomeController(GetHomeDashboardQuery getDashboard, GetGameTimeQuery getGameTime, GetHomeRoutesQuery getRoutes,
-                   GetHomeFleetQuery getFleet, GetHomeHubsQuery getHubs, GetHomeOperationsQuery getOperations) {
+                   GetHomeFleetQuery getFleet, GetHomeHubsQuery getHubs, GetHomeOperationsQuery getOperations,
+                   GetHomeStandingQuery getStanding) {
         this.getDashboard = getDashboard;
         this.getGameTime = getGameTime;
         this.getRoutes = getRoutes;
         this.getFleet = getFleet;
         this.getHubs = getHubs;
         this.getOperations = getOperations;
+        this.getStanding = getStanding;
     }
 
     @GetMapping("/api/home/me")
@@ -41,6 +45,7 @@ class HomeController {
         // routes, fleet counters or hubs were already projected.
         HomeDashboard dashboard = getDashboard.getDashboard(playerId);
         return HomeResponse.from(dashboard, getGameTime.getGameTime(), getRoutes.getRoutes(playerId),
-                getFleet.getFleet(playerId), getHubs.getHubs(playerId), getOperations.getOperations(playerId));
+                getFleet.getFleet(playerId), getHubs.getHubs(playerId), getOperations.getOperations(playerId),
+                getStanding.getStanding(playerId));
     }
 }

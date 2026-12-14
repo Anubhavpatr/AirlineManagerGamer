@@ -48,7 +48,7 @@ public class ReplicateFlownAircraftService implements ReplicateFlownAircraftUseC
         }
         AircraftAssignedFact.Supply s = f.supply();
         replica.save(FlownSegment.open(f.aircraftId(), f.routeId(), f.playerId(), s.seats(), s.cabinUnits(),
-                s.cruiseKmh(), s.distanceKm(), s.departures(), gameAt));
+                s.cruiseKmh(), s.distanceKm(), s.departures(), gameAt, s.roundTripMinutes()));
         return closed ? Outcome.REOPENED : Outcome.OPENED;
     }
 

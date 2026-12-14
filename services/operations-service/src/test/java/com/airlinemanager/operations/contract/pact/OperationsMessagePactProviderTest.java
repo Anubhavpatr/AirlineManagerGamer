@@ -88,6 +88,20 @@ class OperationsMessagePactProviderTest {
     @PactVerifyProvider("operations.DailyResultUnpaid v1")
     MessageAndMetadata dailyResultUnpaid() {
         return WIRE.message(new DailyResultUnpaid(id(), AT, RESULT_PLAYER, LocalDate.of(2026, 12, 13), 75_000,
-                "wallet.insufficient_funds"));
+                "wallet.insufficient_funds", -75_000, 0, 75_000, 0, -75_000));
+    }
+
+    // round 9 (B1): the additive fields, read by progression-service and home-view-service
+
+    @PactVerifyProvider("operations.DailyResultSettled v1: loan charges")
+    MessageAndMetadata dailyResultSettledWithLoanCharges() {
+        return WIRE.message(new DailyResultSettled(id(), AT, RESULT_PLAYER, LocalDate.of(2026, 12, 13), 420_000,
+                310_000, 110_000, 1_250, 3, 1_815, 108_185));
+    }
+
+    @PactVerifyProvider("operations.DailyResultUnpaid v1: day figures")
+    MessageAndMetadata dailyResultUnpaidWithDayFigures() {
+        return WIRE.message(new DailyResultUnpaid(id(), AT, RESULT_PLAYER, LocalDate.of(2026, 12, 13), 4_200,
+                "wallet.insufficient_funds", -3_000, 1_000, 4_000, 1_815, -4_815));
     }
 }

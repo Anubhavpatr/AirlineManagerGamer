@@ -12,7 +12,26 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "app.operations")
 public record OperationsProperties(Demand demand, FareRule fares, Costs costs, Duration fareChangeCooldown,
                                    Duration settlementInterval, int settlementCatchUpDays, Studies studies,
-                                   Duration studyTimeoutInterval, String worldUrl) {
+                                   Duration studyTimeoutInterval, String worldUrl, Characteristics characteristics,
+                                   Duration spendingChangeCooldown) {
+
+    /** Round 9 (B3): one game day between two spending level changes unless configured. */
+    public Duration spendingCooldown() {
+        return spendingChangeCooldown == null ? Duration.ofDays(1) : spendingChangeCooldown;
+    }
+
+    /** Round 9 (B4): the brief's bonus sizes unless configured. */
+    public Characteristics characteristicsOrDefaults() {
+        return characteristics == null ? new Characteristics(8, 10, 5, 8, new BigDecimal("4"), 3000) : characteristics;
+    }
+
+    /**
+     * Bonus sizes of the characteristics (round 9 brief, B4; ours): demand bonuses in percent at a value of 1000,
+     * extra revenue per passenger and leg at 1000, and the short-haul limit.
+     */
+    public record Characteristics(int valueForMoneyPercent, int comfortPercent, int reliabilityPercent,
+                                  int onboardPercent, BigDecimal extrasMax, long shortHaulLimitKm) {
+    }
 
     /** Base weekly demand and the distance factor. */
     public record Demand(long perSizeProduct, int businessPercent, int firstPercent, long flatUntilKm, long floorAtKm,

@@ -63,6 +63,18 @@ class ResearchMessagePactProviderTest {
                 level, AT, List.of(effects)));
     }
 
+    // progression-service (round 9): characteristic points
+
+    @PactVerifyProvider("research.ResearchCompleted v1: characteristic points")
+    MessageAndMetadata characteristicPoints() {
+        return completed("GEN-BONUS-1", Track.GENERAL, 1, Effect.of(EffectKind.CHARACTERISTIC_POINTS, null, 50L));
+    }
+
+    @PactVerifyProvider("research.ResearchCompleted v1: no characteristic points")
+    MessageAndMetadata noCharacteristicPoints() {
+        return completed("GEN-TEAM-1", Track.GENERAL, 1, Effect.of(EffectKind.AUDIT_DISCOUNT_PERCENT, null, 10L));
+    }
+
     @PactVerifyProvider("research.ResearchCompleted v1: aircraft unlock")
     MessageAndMetadata aircraftUnlock() {
         return completed("AIR-MR-170", Track.AIRCRAFT, 1, Effect.of(EffectKind.AIRCRAFT_UNLOCK, "MR-170", null));

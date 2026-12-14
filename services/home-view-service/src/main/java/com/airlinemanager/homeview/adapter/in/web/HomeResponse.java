@@ -4,6 +4,7 @@ import com.airlinemanager.homeview.domain.model.HomeDashboard;
 import com.airlinemanager.homeview.domain.model.HomeFleet;
 import com.airlinemanager.homeview.domain.model.HomeHub;
 import com.airlinemanager.homeview.domain.model.HomeOperations;
+import com.airlinemanager.homeview.domain.model.HomeStanding;
 import com.airlinemanager.homeview.domain.model.HomeRoute;
 
 import java.time.temporal.ChronoUnit;
@@ -22,11 +23,17 @@ import java.util.Optional;
  * {@code gameDay} (ISO date), {@code revenue}, {@code costs}, {@code profit} (whole CASH) and
  * {@code unpaid}; null until the first result. On an unpaid day {@code revenue} and {@code costs} are
  * null and {@code profit} is minus the amount the wallet could not take.
+ * Round 9 (additive, ADR 0031): {@code operations.lastSevenDays} ({@code gameDay}, {@code profit},
+ * {@code structuralProfit} null for older events), oldest first; an unpaid day with the round 9 fields fills
+ * {@code revenue} and {@code costs}. {@code standing} ({@code stars}, {@code tier}, {@code sevenDayAverage},
+ * {@code gameDay}, {@code position} and {@code players} null until the first {@code RankRecorded}, and the
+ * {@code positions} of the last seven snapshots) is null until the first progression event.
  * {@code player} / {@code wallet} / {@code gameTime} are null until their first event.
  * {@code gameTime.now} is ISO-8601 UTC in whole seconds.
  */
 record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime gameTime,
-                    List<Route> routes, Fleet fleet, List<Hub> hubs, Badges badges, Operations operations) {
+                    List<Route> routes, Fleet fleet, List<Hub> hubs, Badges badges, Operations operations,
+                    Standing standing) {
 
     record Player(String id, String displayName, String avatarUrl, Integer rank) {
     }
@@ -52,7 +59,18 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
     record Badges(int tasks, int research, int lottery, int stock) {
     }
 
-    record Operations(String gameDay, Long revenue, Long costs, long profit, boolean unpaid) {
+    record Operations(String gameDay, Long revenue, Long costs, long profit, boolean unpaid,
+                      List<ResultDay> lastSevenDays) {
+    }
+
+    record ResultDay(String gameDay, long profit, Long structuralProfit) {
+    }
+
+    record Standing(int stars, String tier, long sevenDayAverage, String gameDay, Integer position, Integer players,
+                    List<Position> positions) {
+    }
+
+    record Position(String gameDay, int position) {
     }
 
     static HomeResponse from(HomeDashboard d,
@@ -61,6 +79,16 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
                              Optional<HomeFleet> fleet,
                              List<HomeHub> hubs,
                              Optional<HomeOperations> operations) {
+        return from(d, gameTime, routes, fleet, hubs, operations, Optional.empty());
+    }
+
+    static HomeResponse from(HomeDashboard d,
+                             Optional<com.airlinemanager.homeview.domain.model.GameTime> gameTime,
+                             List<HomeRoute> routes,
+                             Optional<HomeFleet> fleet,
+                             List<HomeHub> hubs,
+                             Optional<HomeOperations> operations,
+                             Optional<HomeStanding> standing) {
         String id = d.playerId().toString();
         return new HomeResponse(
                 d.player().map(p -> new Player(id, p.displayName(), p.avatarUrl(), p.rank())).orElse(null),
@@ -72,7 +100,8 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
                 fleet.map(f -> new Fleet(f.aircraftCount(), f.unassignedCount(), f.onOrderCount())).orElse(null),
                 hubs.stream().map(HomeResponse::hub).toList(),
                 new Badges(0, 0, 0, 0),
-                operations.filter(o -> o.gameDay().isPresent()).map(HomeResponse::operations).orElse(null));
+                operations.filter(o -> o.gameDay().isPresent()).map(HomeResponse::operations).orElse(null),
+                standing.filter(HomeStanding::isKnown).map(HomeResponse::standing).orElse(null));
     }
 
     private static Route route(HomeRoute r) {
@@ -82,7 +111,14 @@ record HomeResponse(Player player, Airline airline, Wallet wallet, GameTime game
 
     private static Operations operations(HomeOperations o) {
         return new Operations(o.gameDay().orElseThrow().toString(), o.revenue().orElse(null), o.costs().orElse(null),
-                o.profit(), o.isUnpaid());
+                o.profit(), o.isUnpaid(), o.lastSevenDays().stream()
+                .map(r -> new ResultDay(r.gameDay().toString(), r.profit(), r.structuralProfit())).toList());
+    }
+
+    private static Standing standing(HomeStanding s) {
+        return new Standing(s.stars(), s.tier(), s.sevenDayAverage(), s.gameDay().orElseThrow().toString(),
+                s.position().orElse(null), s.players().orElse(null), s.positions().stream()
+                .map(p -> new Position(p.gameDay().toString(), p.position())).toList());
     }
 
     private static Hub hub(HomeHub h) {

@@ -58,6 +58,10 @@ class FlownAircraftJpaEntity implements Persistable<UUID> {
     @Column(name = "to_game")
     private Instant toGame;
 
+    /** Round 9 (V3): game minutes of one rotation; null for rows and events from before. */
+    @Column(name = "round_trip_minutes")
+    private Integer roundTripMinutes;
+
     @Transient
     private boolean isNew;
 
@@ -66,7 +70,8 @@ class FlownAircraftJpaEntity implements Persistable<UUID> {
 
     static FlownAircraftJpaEntity newRow(UUID segmentId, UUID aircraftId, UUID routeId, UUID playerId, int economy,
                                          int business, int first, int cabinUnits, int cruiseKmh, long distanceKm,
-                                         int[] departures, Instant fromGame, Instant toGame) {
+                                         int[] departures, Instant fromGame, Instant toGame,
+                                         Integer roundTripMinutes) {
         FlownAircraftJpaEntity e = new FlownAircraftJpaEntity();
         e.segmentId = segmentId;
         e.aircraftId = aircraftId;
@@ -81,6 +86,7 @@ class FlownAircraftJpaEntity implements Persistable<UUID> {
         e.departures = departures;
         e.fromGame = fromGame;
         e.toGame = toGame;
+        e.roundTripMinutes = roundTripMinutes;
         e.isNew = true;
         return e;
     }
@@ -107,4 +113,5 @@ class FlownAircraftJpaEntity implements Persistable<UUID> {
     int[] getDepartures() { return departures; }
     Instant getFromGame() { return fromGame; }
     Instant getToGame() { return toGame; }
+    Integer getRoundTripMinutes() { return roundTripMinutes; }
 }

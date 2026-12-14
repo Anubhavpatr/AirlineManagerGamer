@@ -92,6 +92,16 @@ app:
       # A study still waiting for the wallet's answer after this long (real time) is cancelled.
       payment-timeout: 10m
     study-timeout-interval: PT15S
+    # Round 9 (brief B3): spending level changes, one per game day (game time).
+    spending-change-cooldown: P1D
+    # Round 9 (brief B4): bonus of each characteristic at 1000 (the same malus at 0, none at 500).
+    characteristics:
+      value-for-money-percent: 8      # economy demand on routes shorter than short-haul-limit-km
+      comfort-percent: 10             # business and first demand
+      reliability-percent: 5          # economy and business demand
+      onboard-percent: 8              # every class on routes of at least short-haul-limit-km
+      extras-max: 4                   # CASH per carried passenger and leg
+      short-haul-limit-km: 3000
     world-url: ${WORLD_SERVICE_URL:http://localhost:8085}
     world-timeout: PT5S
 

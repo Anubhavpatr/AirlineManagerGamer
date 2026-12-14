@@ -4,28 +4,23 @@ import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.operations.application.port.in.DayOutcome;
 import com.airlinemanager.operations.application.port.in.SettleGameDaysUseCase;
 import com.airlinemanager.operations.application.port.out.DailyResultRepository;
-import com.airlinemanager.operations.application.port.out.FlownAircraftReplica;
 import com.airlinemanager.operations.application.port.out.GameClockRepository;
-import com.airlinemanager.operations.application.port.out.RouteMarketRepository;
+import com.airlinemanager.operations.application.port.out.LoanChargeReplica;
 import com.airlinemanager.operations.application.port.out.SettlementCursors;
 import com.airlinemanager.operations.domain.model.DailyResult;
 import com.airlinemanager.operations.domain.model.DaySettlement;
-import com.airlinemanager.operations.domain.model.FlownSegment;
 import com.airlinemanager.operations.domain.model.GameCalendar;
 import com.airlinemanager.operations.domain.model.GameClock;
+import com.airlinemanager.operations.domain.model.LoanCharge;
 import com.airlinemanager.operations.domain.model.PlayerId;
-import com.airlinemanager.operations.domain.model.RouteId;
 import com.airlinemanager.operations.domain.model.SettlementCursor;
 import com.airlinemanager.operations.domain.model.SettlementStep;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Settles complete game days (ADR 0017). Each {@link #settleNext} is one mini transaction for one
@@ -33,30 +28,33 @@ import java.util.Set;
  * {@code BUSY}), lets the cursor decide (domain re-check), and either skips the days beyond the
  * catch-up limit or inserts the next day's {@link DailyResult} (unique {@code (player_id, game_day)}
  * as backstop), advances the cursor and writes the wallet request or {@code DailyResultSettled} to
- * the outbox. Lock order: the cursor row, then the new result row. Markets and segments are plain reads.
+ * the outbox. Lock order: the cursor row, then the new result row. Markets, segments, the spending level,
+ * the allocated research points and the loan charges are plain reads (round 9 brief, B1, B3, B4): the day's
+ * characteristics change demand, extras and costs, and {@code loanCharges} is stored on the result.
  */
 public class SettlementService implements SettleGameDaysUseCase {
 
     private final SettlementCursors cursors;
     private final DailyResultRepository results;
-    private final RouteMarketRepository markets;
-    private final FlownAircraftReplica replica;
+    private final DayCharacteristics dayCharacteristics;
+    private final LoanChargeReplica loans;
     private final DomainEventPublisher eventPublisher;
     private final DaySettlement daySettlement;
     private final GameClockRepository clocks;
     private final Clock clock;
     private final int catchUpDays;
 
-    public SettlementService(SettlementCursors cursors, DailyResultRepository results, RouteMarketRepository markets,
-                             FlownAircraftReplica replica, DomainEventPublisher eventPublisher,
-                             DaySettlement daySettlement, GameClockRepository clocks, Clock clock, int catchUpDays) {
+    public SettlementService(SettlementCursors cursors, DailyResultRepository results,
+                             DayCharacteristics dayCharacteristics, LoanChargeReplica loans,
+                             DomainEventPublisher eventPublisher, DaySettlement daySettlement,
+                             GameClockRepository clocks, Clock clock, int catchUpDays) {
         if (catchUpDays < 1) {
             throw new IllegalArgumentException("The catch-up limit is at least one game day");
         }
         this.cursors = cursors;
         this.results = results;
-        this.markets = markets;
-        this.replica = replica;
+        this.dayCharacteristics = dayCharacteristics;
+        this.loans = loans;
         this.eventPublisher = eventPublisher;
         this.daySettlement = daySettlement;
         this.clocks = clocks;
@@ -102,14 +100,11 @@ public class SettlementService implements SettleGameDaysUseCase {
     }
 
     private DayOutcome settle(SettlementCursor cursor, LocalDate day) {
-        Instant from = GameCalendar.startOf(day);
-        Instant to = GameCalendar.startOf(day.plusDays(1));
-        List<FlownSegment> segments = replica.findByPlayerOverlapping(cursor.playerId(), from, to);
-        Set<RouteId> routes = new LinkedHashSet<>();
-        segments.forEach(s -> routes.add(s.routeId()));
-        DaySettlement.Lines lines = daySettlement.linesFor(day, segments, markets.findByIds(routes));
+        DayCharacteristics.Day d = dayCharacteristics.of(cursor.playerId(), day);
+        DaySettlement.Lines lines = daySettlement.linesFor(day, d.segments(), d.markets(), d.effects());
+        long loanCharges = LoanCharge.dailyCharges(loans.findByPlayer(cursor.playerId()));
         DailyResult result = DailyResult.settle(cursor.playerId(), day, lines.lines(), cursor.carriedLoss(),
-                clock.instant());
+                loanCharges, clock.instant());
         results.insert(result);
         cursors.save(cursor.settled(day));
         eventPublisher.publish(result.pullDomainEvents());

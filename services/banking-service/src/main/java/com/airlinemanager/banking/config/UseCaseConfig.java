@@ -72,8 +72,8 @@ class UseCaseConfig {
     }
 
     @Bean
-    ShortenLoanUseCase shortenLoanUseCase(LoanRepository loans) {
-        return new ShortenLoanService(loans);
+    ShortenLoanUseCase shortenLoanUseCase(LoanRepository loans, DomainEventPublisher eventPublisher, Clock clock) {
+        return new ShortenLoanService(loans, eventPublisher, clock);
     }
 
     @Bean

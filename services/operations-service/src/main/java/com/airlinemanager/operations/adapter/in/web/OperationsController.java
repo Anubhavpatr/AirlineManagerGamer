@@ -2,6 +2,8 @@ package com.airlinemanager.operations.adapter.in.web;
 
 import com.airlinemanager.domaincore.InvariantViolationException;
 import com.airlinemanager.operations.application.port.in.ChangeFaresUseCase;
+import com.airlinemanager.operations.application.port.in.ChangeSpendingLevelUseCase;
+import com.airlinemanager.operations.application.port.in.GetCharacteristicsQuery;
 import com.airlinemanager.operations.application.port.in.GetMarketsQuery;
 import com.airlinemanager.operations.application.port.in.GetResultsQuery;
 import com.airlinemanager.operations.application.port.in.GetStudyQuery;
@@ -43,16 +45,21 @@ class OperationsController {
     private final RequestAuditUseCase requestAudit;
     private final GetStudyQuery getStudy;
     private final GetResultsQuery getResults;
+    private final GetCharacteristicsQuery getCharacteristics;
+    private final ChangeSpendingLevelUseCase changeSpending;
 
     OperationsController(GetMarketsQuery getMarkets, ChangeFaresUseCase changeFares,
                          RequestSimulationUseCase requestSimulation, RequestAuditUseCase requestAudit,
-                         GetStudyQuery getStudy, GetResultsQuery getResults) {
+                         GetStudyQuery getStudy, GetResultsQuery getResults,
+                         GetCharacteristicsQuery getCharacteristics, ChangeSpendingLevelUseCase changeSpending) {
         this.getMarkets = getMarkets;
         this.changeFares = changeFares;
         this.requestSimulation = requestSimulation;
         this.requestAudit = requestAudit;
         this.getStudy = getStudy;
         this.getResults = getResults;
+        this.getCharacteristics = getCharacteristics;
+        this.changeSpending = changeSpending;
     }
 
     @GetMapping("/routes")
@@ -96,6 +103,21 @@ class OperationsController {
     @GetMapping("/results")
     List<ResultResponse> results(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "7") int days) {
         return getResults.latestResults(player(jwt), days).stream().map(ResultResponse::from).toList();
+    }
+
+    /** Round 9 (B5): today's characteristics, bonuses and spending level. */
+    @GetMapping("/characteristics")
+    CharacteristicsResponse characteristics(@AuthenticationPrincipal Jwt jwt) {
+        return CharacteristicsResponse.from(getCharacteristics.characteristics(player(jwt)));
+    }
+
+    /** Round 9 (B3): the spending level from the next game day; answers with the characteristics body. */
+    @PutMapping("/spending")
+    CharacteristicsResponse changeSpending(@AuthenticationPrincipal Jwt jwt,
+                                           @Valid @RequestBody SpendingRequest request) {
+        PlayerId player = player(jwt);
+        changeSpending.changeSpendingLevel(player, request.level());
+        return CharacteristicsResponse.from(getCharacteristics.characteristics(player));
     }
 
     private static PlayerId player(Jwt jwt) {

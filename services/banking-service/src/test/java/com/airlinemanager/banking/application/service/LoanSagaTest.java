@@ -80,7 +80,7 @@ class LoanSagaTest {
         installments = new InstallmentService(loans, clocks, events, clock);
         timeouts = new PaymentTimeoutService(loans, clocks, events, clock, TIMEOUT);
         repay = new RepayLoanService(loans, events, clock);
-        shorten = new ShortenLoanService(loans);
+        shorten = new ShortenLoanService(loans, events, clock);
         getLoans = new GetLoansService(loans);
         getBanks = new GetBanksService(catalogue, unlocked, loans, clocks, clock);
         quote = new QuoteLoanService(catalogue, clocks, clock);
@@ -278,6 +278,11 @@ class LoanSagaTest {
         Loan shortened = shorten.shorten(PLAYER, loan.id(), 4);
         assertThat(shortened.weeksLeft()).isEqualTo(4);
         assertThat(loans.get(loan.id()).weeklyPayment()).isEqualTo(shortened.weeklyPayment());
+        assertThat(events.of(com.airlinemanager.banking.domain.event.LoanTermsChanged.class)).singleElement()
+                .satisfies(e -> {
+                    assertThat(e.weeklyPayment()).isEqualTo(shortened.weeklyPayment());
+                    assertThat(e.reason()).isEqualTo(com.airlinemanager.banking.domain.model.LoanTermsChangeReason.SHORTEN);
+                });
     }
 
     @Test

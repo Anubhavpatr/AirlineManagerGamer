@@ -1,4 +1,4 @@
-import { Characteristics, DailyResult, RouteMarket, RouteMarketDetail, Study } from "../api/operationsApi";
+import { Characteristics, DailyResult, Forecast, RouteMarket, RouteMarketDetail, Study } from "../api/operationsApi";
 
 /** Test data for the operations tests only. */
 export function market(overrides: Partial<RouteMarket> = {}): RouteMarket {
@@ -59,6 +59,20 @@ export function characteristics(overrides: Partial<Characteristics> = {}): Chara
     values: { VALUE_FOR_MONEY: 640, COMFORT: 380, RELIABILITY: 500, ONBOARD_EXPERIENCE: 560, EXTRAS: 750, SAFETY: 500 },
     researchPoints: { VALUE_FOR_MONEY: 120, COMFORT: 0, RELIABILITY: 0, ONBOARD_EXPERIENCE: 60, EXTRAS: 0 },
     bonuses: { economyShortHaulPercent: 2.24, premiumPercent: -2.4, economyBusinessPercent: 0, longHaulPercent: 0.96, extrasPerPassenger: 2, costPercent: 0 },
+    ...overrides
+  };
+}
+
+/** Round 12: the structural forecast on game day 2066-12-15: yesterday settled, then three estimates (today + 8 last). */
+export function forecast(overrides: Partial<Forecast> = {}): Forecast {
+  return {
+    gameDay: "2066-12-15",
+    days: [
+      { gameDay: "2066-12-14", kind: "ACTUAL", turnover: 26_000, flightCosts: 9_200, loanCharges: 1_815, payroll: 1_200, structuralProfit: 13_785 },
+      { gameDay: "2066-12-15", kind: "ESTIMATE", turnover: 25_000, flightCosts: 9_000, loanCharges: 1_815, payroll: 1_200, structuralProfit: 12_985 },
+      { gameDay: "2066-12-16", kind: "ESTIMATE", turnover: 24_000, flightCosts: 9_000, loanCharges: 1_815, payroll: 1_200, structuralProfit: 11_985 },
+      { gameDay: "2066-12-23", kind: "ESTIMATE", turnover: 27_000, flightCosts: 9_500, loanCharges: 1_815, payroll: 1_200, structuralProfit: 14_485 }
+    ],
     ...overrides
   };
 }

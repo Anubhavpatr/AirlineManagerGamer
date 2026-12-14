@@ -55,15 +55,16 @@ public class GetCharacteristicsService implements GetCharacteristicsQuery {
         if (!gameClock.isStarted()) {
             Map<Characteristic, Integer> allocated = allocations.totals(playerId);
             ServiceSettings services = dayCharacteristics.servicesOn(playerId, GameCalendar.dayOf(gameNow));
+            Map<Characteristic, Integer> training = dayCharacteristics.trainingOn(playerId, GameCalendar.dayOf(gameNow));
             CharacteristicValues values = dayCharacteristics.rule().compute(List.of(), SpendingLevel.NEUTRAL, allocated,
-                    services.points());
+                    services.points(), training);
             return new CharacteristicsView(null, chosen, changeableAt, values, researchPoints(allocated),
                     dayCharacteristics.rule().effects(values, SpendingLevel.NEUTRAL, services.costPerPassenger()),
-                    services.points());
+                    services.points(), training);
         }
         DayCharacteristics.Day today = dayCharacteristics.of(playerId, GameCalendar.dayOf(gameNow));
         return new CharacteristicsView(today.day(), chosen, changeableAt, today.values(),
-                researchPoints(today.allocated()), today.effects(), today.services().points());
+                researchPoints(today.allocated()), today.effects(), today.services().points(), today.training());
     }
 
     private static Map<Characteristic, Integer> researchPoints(Map<Characteristic, Integer> allocated) {

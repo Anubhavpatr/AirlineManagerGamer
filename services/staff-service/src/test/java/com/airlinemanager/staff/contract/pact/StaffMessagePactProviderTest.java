@@ -14,8 +14,14 @@ import com.airlinemanager.contracttesting.WireEnvelopes;
 import com.airlinemanager.staff.domain.event.HiringPaymentRequested;
 import com.airlinemanager.staff.domain.event.PayrollPaymentRequested;
 import com.airlinemanager.staff.domain.event.StaffRefundRequested;
+import com.airlinemanager.staff.domain.event.TrainingPaymentRequested;
+import com.airlinemanager.staff.domain.event.TrainingPointsChanged;
 import com.airlinemanager.staff.domain.event.WorkforceChanged;
+import com.airlinemanager.staff.domain.model.Characteristic;
 import com.airlinemanager.staff.domain.model.PlayerId;
+import com.airlinemanager.staff.domain.model.TrainingArea;
+import com.airlinemanager.staff.domain.model.TrainingPoints;
+import com.airlinemanager.staff.domain.model.TrainingStep;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestTemplate;
@@ -23,6 +29,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -81,5 +89,25 @@ class StaffMessagePactProviderTest {
     @PactVerifyProvider("staff.WorkforceChanged v1")
     MessageAndMetadata workforceChanged() {
         return WIRE.message(new WorkforceChanged(id(), AT, PLAYER, 37, 27, 10, 0, 3_840, AT));
+    }
+
+    // --- round 12 part 1 (brief T-h): training ---------------------------------------------------------
+
+    @PactVerifyProvider("wallet.DebitRequested v1: staff.training in CASH")
+    MessageAndMetadata training() {
+        return WIRE.message(new TrainingPaymentRequested(id(), AT, PLAYER, REQUEST, TrainingArea.GROUND,
+                TrainingStep.ENTRY, 10, 4_000));
+    }
+
+    @PactVerifyProvider("staff.TrainingPointsChanged v1")
+    MessageAndMetadata trainingPointsChanged() {
+        Map<Characteristic, Integer> points = new EnumMap<>(Characteristic.class);
+        for (Characteristic c : Characteristic.values()) {
+            points.put(c, 0);
+        }
+        points.put(Characteristic.VALUE_FOR_MONEY, 10);
+        points.put(Characteristic.RELIABILITY, 20);
+        points.put(Characteristic.SAFETY, 30);
+        return WIRE.message(new TrainingPointsChanged(id(), AT, PLAYER, new TrainingPoints(points), AT));
     }
 }

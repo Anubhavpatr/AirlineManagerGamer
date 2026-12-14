@@ -41,6 +41,8 @@ public final class ConsumedTopics {
     /** Round 10 (brief B1): the player's daily payroll. */
     public static final String WORKFORCE_EVENTS = "staff.workforce.events.v1";
     public static final String WORKFORCE_CHANGED = "staff.WorkforceChanged";
+    /** Round 12 (T-f): the staff training points, same topic. */
+    public static final String TRAINING_POINTS_CHANGED = "staff.TrainingPointsChanged";
 
     public static final String WORLD_EVENTS = "world.world.events.v1";
     public static final String GAME_WORLD_STARTED = "world.GameWorldStarted";

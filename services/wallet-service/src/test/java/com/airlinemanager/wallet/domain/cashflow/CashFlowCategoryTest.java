@@ -40,6 +40,7 @@ class CashFlowCategoryTest {
             "lab.convert,       research",
             "staff.hiring,      staff",
             "staff.payroll,     staff",
+            "staff.training,    staff",
             "staff.refund,      refunds",
     })
     void everyKnownReasonHasItsCategory(String reason, String category) {
@@ -48,7 +49,7 @@ class CashFlowCategoryTest {
 
     @Test
     void theTableCoversEveryKnownReasonAndNothingMapsToOtherByName() {
-        assertThat(CashFlowCategory.KNOWN).hasSize(26).doesNotContainValue(CashFlowCategory.OTHER);
+        assertThat(CashFlowCategory.KNOWN).hasSize(27).doesNotContainValue(CashFlowCategory.OTHER);
     }
 
     @ParameterizedTest
@@ -79,7 +80,13 @@ class CashFlowCategoryTest {
         assertThat(CashFlowCategory.of("staff.hiring")).isEqualTo(CashFlowCategory.STAFF);
         assertThat(CashFlowCategory.of("staff.payroll")).isEqualTo(CashFlowCategory.STAFF);
         assertThat(CashFlowCategory.of("staff.refund")).isEqualTo(CashFlowCategory.REFUNDS);
-        assertThat(CashFlowCategory.of("staff.training")).isEqualTo(CashFlowCategory.OTHER);
+    }
+
+    /** Round 12 (ADR 0041): a training is staff; its refund is the existing staff.refund, still a refund. */
+    @Test
+    void trainingIsStaff() {
+        assertThat(CashFlowCategory.of("staff.training")).isEqualTo(CashFlowCategory.STAFF);
+        assertThat(CashFlowCategory.of("staff.refund")).isEqualTo(CashFlowCategory.REFUNDS);
     }
 
     /** Round 8: a loan or research refund stays with its context; other refunds are still refunds. */

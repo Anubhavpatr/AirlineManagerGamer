@@ -7,6 +7,11 @@ import com.airlinemanager.staff.domain.exception.HiringPendingException;
 import com.airlinemanager.staff.domain.exception.InvalidWorkersException;
 import com.airlinemanager.staff.domain.exception.NotEnoughAgencyWorkersException;
 import com.airlinemanager.staff.domain.exception.NotEnoughIdleWorkersException;
+import com.airlinemanager.staff.domain.exception.InvalidAreaException;
+import com.airlinemanager.staff.domain.exception.InvalidTrainingStepException;
+import com.airlinemanager.staff.domain.exception.NotEnoughTrainableWorkersException;
+import com.airlinemanager.staff.domain.exception.TrainingNotFoundException;
+import com.airlinemanager.staff.domain.exception.TrainingPendingException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
@@ -28,13 +33,19 @@ class ApiExceptionHandler {
     static final String RETRY_AFTER_SECONDS = "1";
     static final String INVALID_REQUEST = "request.invalid";
 
-    private static final Map<Class<? extends DomainException>, HttpStatus> STATUS = Map.of(
-            InvalidWorkersException.class, HttpStatus.BAD_REQUEST,
-            InvariantViolationException.class, HttpStatus.BAD_REQUEST,
-            HiringNotFoundException.class, HttpStatus.NOT_FOUND,
-            NotEnoughAgencyWorkersException.class, HttpStatus.CONFLICT,
-            NotEnoughIdleWorkersException.class, HttpStatus.CONFLICT,
-            HiringPendingException.class, HttpStatus.CONFLICT);
+    private static final Map<Class<? extends DomainException>, HttpStatus> STATUS = Map.ofEntries(
+            Map.entry(InvalidWorkersException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(InvariantViolationException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(HiringNotFoundException.class, HttpStatus.NOT_FOUND),
+            Map.entry(NotEnoughAgencyWorkersException.class, HttpStatus.CONFLICT),
+            Map.entry(NotEnoughIdleWorkersException.class, HttpStatus.CONFLICT),
+            Map.entry(HiringPendingException.class, HttpStatus.CONFLICT),
+            // round 12 (brief T-g): training
+            Map.entry(InvalidAreaException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(InvalidTrainingStepException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(TrainingNotFoundException.class, HttpStatus.NOT_FOUND),
+            Map.entry(NotEnoughTrainableWorkersException.class, HttpStatus.CONFLICT),
+            Map.entry(TrainingPendingException.class, HttpStatus.CONFLICT));
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomain(DomainException e) {

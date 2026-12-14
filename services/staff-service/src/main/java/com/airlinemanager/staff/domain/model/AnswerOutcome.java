@@ -6,7 +6,11 @@ public enum AnswerOutcome {
     HIRED,
     /** A hiring debit was refused. */
     HIRING_REJECTED,
-    /** A debit arrived after the hiring timed out: the cost is refunded. */
+    /** A training was paid: workers trained (and any excess refunded; round 12). */
+    TRAINED,
+    /** A training debit was refused (round 12). */
+    TRAINING_REJECTED,
+    /** A debit arrived after the hiring or training timed out: the cost is refunded. */
     REFUND_REQUESTED,
     /** A payroll day was paid. */
     PAYROLL_PAID,

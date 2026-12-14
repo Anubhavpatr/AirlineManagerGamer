@@ -18,7 +18,7 @@ import java.util.Map;
  * {@link #REFUNDS}: both reasons are new in round 8, so no movement changes category.
  *
  * <p>Round 10 (ADR 0036) adds {@link #STAFF} for {@code staff.hiring} and {@code staff.payroll}; {@code staff.refund}
- * stays a {@link #REFUNDS} (brief B3).
+ * stays a {@link #REFUNDS} (brief B3). Round 12 (ADR 0041) adds {@code staff.training} to {@link #STAFF}.
  */
 public enum CashFlowCategory {
 
@@ -38,7 +38,7 @@ public enum CashFlowCategory {
     LOANS("loans"),
     /** Research (round 8): {@code research.budget}, {@code research.purchase}, {@code research.refund}, {@code lab.convert}. */
     RESEARCH("research"),
-    /** Staff (round 10): {@code staff.hiring}, {@code staff.payroll}. Its refund {@code staff.refund} is a refund. */
+    /** Staff (round 10): {@code staff.hiring}, {@code staff.payroll}; round 12: {@code staff.training}. Its refund {@code staff.refund} is a refund. */
     STAFF("staff"),
     /** Anything else, including reasons this version does not know yet. */
     OTHER("other");
@@ -72,6 +72,7 @@ public enum CashFlowCategory {
             Map.entry("lab.convert", RESEARCH),
             Map.entry("staff.hiring", STAFF),
             Map.entry("staff.payroll", STAFF),
+            Map.entry("staff.training", STAFF),
             Map.entry("staff.refund", REFUNDS));
 
     private final String code;

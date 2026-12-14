@@ -5,11 +5,15 @@ import com.airlinemanager.domaincore.InvariantViolationException;
 import com.airlinemanager.domaincore.Preconditions;
 import com.airlinemanager.staff.domain.event.HiringPaymentRequested;
 import com.airlinemanager.staff.domain.event.StaffRefundRequested;
+import com.airlinemanager.staff.domain.event.TrainingPaymentRequested;
+import com.airlinemanager.staff.domain.event.TrainingPointsChanged;
 import com.airlinemanager.staff.domain.event.WorkforceChanged;
 import com.airlinemanager.staff.domain.exception.HiringPendingException;
 import com.airlinemanager.staff.domain.exception.InvalidWorkersException;
 import com.airlinemanager.staff.domain.exception.NotEnoughAgencyWorkersException;
 import com.airlinemanager.staff.domain.exception.NotEnoughIdleWorkersException;
+import com.airlinemanager.staff.domain.exception.NotEnoughTrainableWorkersException;
+import com.airlinemanager.staff.domain.exception.TrainingPendingException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +36,12 @@ import java.util.UUID;
  * <p>Hiring (source: converting agency workers into permanent staff is a one-off payment) is a saga with the
  * wallet, like a loan payment: at most one {@code PAYMENT_PENDING} hiring per player; the hiring requests are
  * children of this aggregate (decision D1).
+ *
+ * <p>Round 12 (brief T-a to T-e, ADR 0041): the permanent workers have a level ({@link StaffLevels}: recruits, entry
+ * workers and professionals per area, managers); hiring produces recruits. Training is a second wallet saga: at most
+ * one {@code PAYMENT_PENDING} training per player, the training requests children of this aggregate too (a pending
+ * hiring and a pending training may coexist). The daily payroll follows T-e (levels and managers); whenever the
+ * training points {@code T[c]} derived from the levels change, {@link TrainingPointsChanged} is recorded.
  */
 public final class Workforce extends AggregateRoot<PlayerId> {
 
@@ -42,37 +52,52 @@ public final class Workforce extends AggregateRoot<PlayerId> {
     private int hubJobs;
     private int routeJobs;
     private int aircraftJobs;
-    private int permanent;
+    private StaffLevels levels;
     private Wages wages;
     private long dailyPayroll;
     private final List<HiringRequest> hirings;
+    private final List<TrainingRequest> trainings;
 
-    private Workforce(PlayerId playerId, int hubJobs, int routeJobs, int aircraftJobs, int permanent, Wages wages,
-                      long dailyPayroll, List<HiringRequest> hirings) {
+    @SuppressWarnings("java:S107")
+    private Workforce(PlayerId playerId, int hubJobs, int routeJobs, int aircraftJobs, StaffLevels levels, Wages wages,
+                      long dailyPayroll, List<HiringRequest> hirings, List<TrainingRequest> trainings) {
         this.playerId = Preconditions.requireNonNull(playerId, INVALID, "playerId is required");
-        Preconditions.require(hubJobs >= 0 && routeJobs >= 0 && aircraftJobs >= 0 && permanent >= 0, INVALID,
-                "jobs and permanent staff are never negative");
+        Preconditions.require(hubJobs >= 0 && routeJobs >= 0 && aircraftJobs >= 0, INVALID,
+                "jobs are never negative");
+        this.levels = Preconditions.requireNonNull(levels, INVALID, "levels are required");
         this.wages = Preconditions.requireNonNull(wages, INVALID, "wages are required");
         Preconditions.require(dailyPayroll >= 0, INVALID, "dailyPayroll must not be negative");
         this.hubJobs = hubJobs;
         this.routeJobs = routeJobs;
         this.aircraftJobs = aircraftJobs;
-        this.permanent = permanent;
         this.dailyPayroll = dailyPayroll;
         this.hirings = new ArrayList<>(hirings == null ? List.of() : hirings);
+        this.trainings = new ArrayList<>(trainings == null ? List.of() : trainings);
         Preconditions.require(this.hirings.stream().filter(HiringRequest::isPending).count() <= 1, INVALID,
                 "at most one hiring waits for the wallet");
+        Preconditions.require(this.trainings.stream().filter(TrainingRequest::isPending).count() <= 1, INVALID,
+                "at most one training waits for the wallet");
     }
 
     /** An empty workforce (no asset yet), computed with {@code wages}. Records no event. */
     public static Workforce start(PlayerId playerId, Wages wages) {
-        return new Workforce(playerId, 0, 0, 0, 0, wages, 0, List.of());
+        return new Workforce(playerId, 0, 0, 0, StaffLevels.none(), wages, 0, List.of(), List.of());
+    }
+
+    /** Rehydrates a round 10 workforce (every permanent worker a recruit, no training). Records no events. */
+    public static Workforce restore(PlayerId playerId, int hubJobs, int routeJobs, int aircraftJobs, int permanent,
+                                    Wages wages, long dailyPayroll, List<HiringRequest> hirings) {
+        return restore(playerId, hubJobs, routeJobs, aircraftJobs, StaffLevels.recruitsOnly(permanent), wages,
+                dailyPayroll, hirings, List.of());
     }
 
     /** Rehydrates from persistence. Records no events. */
-    public static Workforce restore(PlayerId playerId, int hubJobs, int routeJobs, int aircraftJobs, int permanent,
-                                    Wages wages, long dailyPayroll, List<HiringRequest> hirings) {
-        return new Workforce(playerId, hubJobs, routeJobs, aircraftJobs, permanent, wages, dailyPayroll, hirings);
+    @SuppressWarnings("java:S107")
+    public static Workforce restore(PlayerId playerId, int hubJobs, int routeJobs, int aircraftJobs, StaffLevels levels,
+                                    Wages wages, long dailyPayroll, List<HiringRequest> hirings,
+                                    List<TrainingRequest> trainings) {
+        return new Workforce(playerId, hubJobs, routeJobs, aircraftJobs, levels, wages, dailyPayroll, hirings,
+                trainings);
     }
 
     // --- assets ----------------------------------------------------------------------------------------
@@ -139,8 +164,12 @@ public final class Workforce extends AggregateRoot<PlayerId> {
     public AnswerOutcome applyAnswer(WalletAnswer answer, UUID requestId, Wages current, Instant now) {
         Preconditions.requireNonNull(answer, INVALID, "answer is required");
         Preconditions.requireNonNull(now, INVALID, "now is required");
+        Optional<TrainingRequest> training = training(requestId);
+        if (training.isPresent()) {
+            return applyTrainingAnswer(answer, training.get(), current, now);
+        }
         HiringRequest hiring = hiring(requestId).orElseThrow(() -> new InvariantViolationException(REQUEST_MISMATCH,
-                "Request " + requestId + " is not a hiring of player " + playerId));
+                "Request " + requestId + " is not a hiring or training of player " + playerId));
         return switch (answer) {
             case DEBITED -> switch (hiring.status()) {
                 case PAYMENT_PENDING -> hire(hiring, current, now);
@@ -168,7 +197,7 @@ public final class Workforce extends AggregateRoot<PlayerId> {
         int hired = Math.min(hiring.workers(), agency());
         int excess = hiring.workers() - hired;
         hiring.hire(hired, now);
-        permanent = Math.addExact(permanent, hired);
+        levels = levels.hire(hired);
         if (excess > 0) {
             refund(hiring, Math.multiplyExact(excess, hiring.costPerWorker()), now);
         }
@@ -205,11 +234,118 @@ public final class Workforce extends AggregateRoot<PlayerId> {
         return true;
     }
 
+    // --- training (round 12, T-c) -----------------------------------------------------------------------
+
+    /**
+     * Moves {@code workers} workers of {@code area} up by {@code step}, once the wallet has debited
+     * {@code workers × cost(step)}: records the training and its debit. Checked in this order: area, step, workers,
+     * a pending training, the eligible workers.
+     *
+     * @throws com.airlinemanager.staff.domain.exception.InvalidAreaException         {@code staff.invalid_area}
+     * @throws com.airlinemanager.staff.domain.exception.InvalidTrainingStepException {@code staff.invalid_training_step}
+     * @throws InvalidWorkersException            {@code staff.invalid_workers}: missing, below 1 or above 1,000
+     * @throws TrainingPendingException           {@code staff.training_pending}: a training waits for the wallet
+     * @throws NotEnoughTrainableWorkersException {@code staff.not_enough_trainable_workers}: more than are eligible
+     */
+    public TrainingRequest requestTraining(String area, String step, Integer workers, UUID requestId,
+                                           TrainingCosts costs, Instant now) {
+        Preconditions.requireNonNull(costs, INVALID, "costs are required");
+        Preconditions.requireNonNull(now, INVALID, "now is required");
+        TrainingArea trainingArea = TrainingArea.parse(area);
+        TrainingStep trainingStep = TrainingStep.parse(step);
+        int count = requireWorkers(workers);
+        if (count > TrainingRequest.MAX_WORKERS) {
+            throw new InvalidWorkersException("workers must be at most " + TrainingRequest.MAX_WORKERS + ", not "
+                    + count);
+        }
+        if (pendingTraining().isPresent()) {
+            throw new TrainingPendingException("A training of player " + playerId + " still waits for the wallet");
+        }
+        int eligible = levels.eligible(trainingStep, trainingArea);
+        if (count > eligible) {
+            throw new NotEnoughTrainableWorkersException("Player " + playerId + " has " + eligible
+                    + " workers who can take " + trainingStep + " in " + trainingArea + ", not " + count);
+        }
+        TrainingRequest training = TrainingRequest.request(requestId, trainingArea, trainingStep, count,
+                costs.cost(trainingStep, count), now);
+        trainings.add(training);
+        registerEvent(new TrainingPaymentRequested(UUID.randomUUID(), now, playerId, requestId, trainingArea,
+                trainingStep, count, training.cost()));
+        return training;
+    }
+
+    private AnswerOutcome applyTrainingAnswer(WalletAnswer answer, TrainingRequest training, Wages current,
+                                              Instant now) {
+        return switch (answer) {
+            case DEBITED -> switch (training.status()) {
+                case PAYMENT_PENDING -> train(training, current, now);
+                case TIMED_OUT -> training.refundRequestId().isPresent() ? AnswerOutcome.NO_CHANGE
+                        : refundTraining(training, training.cost(), now);
+                case TRAINED, REJECTED -> AnswerOutcome.NO_CHANGE;
+            };
+            case DEBIT_REJECTED -> {
+                if (!training.isPending()) {
+                    yield AnswerOutcome.NO_CHANGE;
+                }
+                training.end(TrainingStatus.REJECTED, now);
+                yield AnswerOutcome.TRAINING_REJECTED;
+            }
+            case CREDITED -> AnswerOutcome.NO_CHANGE;
+        };
+    }
+
+    /**
+     * The debit was taken: the workers move up at once (ours: no duration), capped at the workers still eligible now
+     * (they may have been retired or trained meanwhile); the cost of the excess is refunded with {@code staff.refund}.
+     */
+    private AnswerOutcome train(TrainingRequest training, Wages current, Instant now) {
+        Snapshot before = snapshot();
+        int trained = Math.min(training.workers(), levels.eligible(training.step(), training.area()));
+        int excess = training.workers() - trained;
+        training.train(trained, now);
+        levels = levels.train(training.step(), training.area(), trained);
+        if (excess > 0) {
+            refundTraining(training, Math.multiplyExact(excess, training.costPerWorker()), now);
+        }
+        recompute(before, current, now);
+        return AnswerOutcome.TRAINED;
+    }
+
+    private AnswerOutcome refundTraining(TrainingRequest training, long amount, Instant now) {
+        UUID refundId = StaffRequestIds.refund(training.requestId());
+        training.refunded(refundId, amount);
+        registerEvent(new StaffRefundRequested(UUID.randomUUID(), now, playerId, refundId, training.requestId(),
+                amount));
+        return AnswerOutcome.REFUND_REQUESTED;
+    }
+
+    /** A training waits for the wallet since {@code timeout} or longer (real time). */
+    public boolean isTrainingOverdue(Instant now, Duration timeout) {
+        return pendingTraining().filter(t -> !t.requestedAt().plus(timeout).isAfter(now)).isPresent();
+    }
+
+    /**
+     * The training got no answer within {@code timeout} (the job's domain re-check): {@code TIMED_OUT}, nothing
+     * else changes; a debit that still arrives is refunded.
+     *
+     * @return {@code true} if a training timed out
+     */
+    public boolean timeOutTraining(Instant now, Duration timeout) {
+        Preconditions.requireNonNull(now, INVALID, "now is required");
+        Preconditions.requireNonNull(timeout, INVALID, "timeout is required");
+        if (!isTrainingOverdue(now, timeout)) {
+            return false;
+        }
+        pendingTraining().orElseThrow().end(TrainingStatus.TIMED_OUT, now);
+        return true;
+    }
+
     // --- retirement ------------------------------------------------------------------------------------
 
     /**
      * Retires {@code workers} idle permanent staff (source: retire idle staff to save wages; ours: free and
-     * immediate).
+     * immediate). Round 12 (T-a, ours): recruits first, then entry workers, then professionals (each in area order),
+     * managers last; retiring trained staff lowers the training points.
      *
      * @throws InvalidWorkersException       {@code staff.invalid_workers}: missing or below 1
      * @throws NotEnoughIdleWorkersException {@code staff.not_enough_idle_workers}: more than the idle staff
@@ -223,7 +359,7 @@ public final class Workforce extends AggregateRoot<PlayerId> {
                     + " idle permanent workers, not " + count);
         }
         Snapshot before = snapshot();
-        permanent -= count;
+        levels = levels.retire(count);
         recompute(before, current, now);
     }
 
@@ -236,22 +372,27 @@ public final class Workforce extends AggregateRoot<PlayerId> {
         return workers;
     }
 
-    /** What {@link WorkforceChanged} reports. */
-    private record Snapshot(int jobs, int permanent, Wages wages) {
+    /** What {@link WorkforceChanged} and {@link TrainingPointsChanged} report. */
+    private record Snapshot(int jobs, int permanent, Wages wages, long dailyPayroll, TrainingPoints points) {
     }
 
     private Snapshot snapshot() {
-        return new Snapshot(jobs(), permanent, wages);
+        return new Snapshot(jobs(), permanent(), wages, dailyPayroll, trainingPoints());
     }
 
     private void recompute(Snapshot before, Wages current, Instant now) {
         Preconditions.requireNonNull(current, INVALID, "wages are required");
         Preconditions.requireNonNull(now, INVALID, "now is required");
         wages = current;
-        dailyPayroll = current.dailyPayroll(agency(), permanent);
-        if (before.jobs() != jobs() || before.permanent() != permanent || !before.wages().samePayAs(current)) {
-            registerEvent(new WorkforceChanged(UUID.randomUUID(), now, playerId, jobs(), agency(), permanent, idle(),
+        dailyPayroll = current.dailyPayroll(agency(), levels);
+        if (before.jobs() != jobs() || before.permanent() != permanent() || !before.wages().samePayAs(current)
+                || before.dailyPayroll() != dailyPayroll) {
+            registerEvent(new WorkforceChanged(UUID.randomUUID(), now, playerId, jobs(), agency(), permanent(), idle(),
                     dailyPayroll, now));
+        }
+        TrainingPoints points = trainingPoints();
+        if (!points.equals(before.points())) {
+            registerEvent(new TrainingPointsChanged(UUID.randomUUID(), now, playerId, points, now));
         }
     }
 
@@ -260,7 +401,20 @@ public final class Workforce extends AggregateRoot<PlayerId> {
     }
 
     public boolean ownsRequest(UUID requestId) {
-        return hiring(requestId).isPresent();
+        return hiring(requestId).isPresent() || training(requestId).isPresent();
+    }
+
+    public Optional<TrainingRequest> training(UUID requestId) {
+        return trainings.stream().filter(t -> t.requestId().equals(requestId)).findFirst();
+    }
+
+    public Optional<TrainingRequest> pendingTraining() {
+        return trainings.stream().filter(TrainingRequest::isPending).findFirst();
+    }
+
+    /** {@code T[c]} derived from the current levels (T-d). */
+    public TrainingPoints trainingPoints() {
+        return TrainingGauges.points(levels);
     }
 
     public Optional<HiringRequest> pendingHiring() {
@@ -273,12 +427,12 @@ public final class Workforce extends AggregateRoot<PlayerId> {
 
     /** {@code max(0, jobs − permanent)}. */
     public int agency() {
-        return Math.max(0, jobs() - permanent);
+        return Math.max(0, jobs() - permanent());
     }
 
     /** {@code max(0, permanent − jobs)}. */
     public int idle() {
-        return Math.max(0, permanent - jobs());
+        return Math.max(0, permanent() - jobs());
     }
 
     @Override
@@ -287,11 +441,14 @@ public final class Workforce extends AggregateRoot<PlayerId> {
     public int hubJobs() { return hubJobs; }
     public int routeJobs() { return routeJobs; }
     public int aircraftJobs() { return aircraftJobs; }
-    public int permanent() { return permanent; }
+    /** All permanent workers, whatever the level. */
+    public int permanent() { return levels.permanent(); }
+    public StaffLevels levels() { return levels; }
     /** The wages {@link #dailyPayroll()} was computed with. */
     public Wages wages() { return wages; }
     public long dailyPayroll() { return dailyPayroll; }
     public List<HiringRequest> hirings() { return List.copyOf(hirings); }
+    public List<TrainingRequest> trainings() { return List.copyOf(trainings); }
 
     @Override
     public boolean equals(Object o) {

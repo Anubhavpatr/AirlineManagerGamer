@@ -396,7 +396,7 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 ```
 src/
 ├── main.tsx             # the one QueryClient + QueryClientProvider, BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, /research, /bank, /standing, /staff, * → /), clears the query cache on log in / out, global styles
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, /research, /bank, /standing, /staff, /services (round 11), * → /), clears the query cache on log in / out, global styles
 ├── shared/
 │   ├── api/httpClient.ts     # httpGet/httpPost/httpPut(path, …, zodSchema), httpDelete: attaches JWT, ProblemDetail → ApiError, body parsed by the schema; the base URL is read through a function (round 10 seam, ADR 0034)
 │   ├── api/testing.ts        # setApiBaseUrlForTests(url) for the Pact tests only; never imported by app code (round 10, ADR 0034)
@@ -419,6 +419,7 @@ src/
     │   ├── model/routeExpectation.ts   # route changes Home waits for after Network (ADR 0010)
     │   ├── model/dailyProfit.ts   # the profit chip from `operations` (hidden when null; gain, loss, unpaid), ADR 0024
     │   ├── model/standing.ts      # round 9: ranking text and 7-day trend from `standing`, strip points from `lastSevenDays` (ADR 0032)
+    │   ├── model/crisis.ts        # round 11, ADR 0040: shouldShowCrisisCard (sevenDayAverage < 0), five tips with their pages, session dismissal (sessionStorage in try/catch)
     │   ├── ui/HomePage.tsx        # layout only: same for every account
     │   ├── ui/PlayerBadge.tsx     # links to /profile
     │   ├── ui/CurrencyBar.tsx
@@ -428,7 +429,8 @@ src/
     │   ├── ui/FirstHubCallToAction.tsx # "Choose your first hub (free)" when `hubs` is [] (missing = unknown)
     │   ├── ui/DailyProfitChip.tsx # last game day's profit, green / red, "Unpaid" warning; links to /operations
     │   ├── ui/StandingWidget.tsx  # round 9: stars and tier badge ("no stars yet"), position with trend arrow, 7-day structural profit strip; links to /standing
-    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order"), Operations, Research (badge), Bank, Standing and Staff (round 10); hangar, HQ, ... disabled
+    │   ├── ui/CrisisCard.tsx      # round 11: advice on a negative seven-day average, links to Operations, Bank, Staff, Research, Services; dismissible for the session
+    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order"), Operations, Research (badge), Bank, Standing, Staff (round 10) and Services (round 11); hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
     │   ├── model/queryKeys.ts     # profileKeys
@@ -458,22 +460,25 @@ src/
     │   ├── ui/NewRouteForm.tsx, AirportPicker.tsx   # retired free-text form (ADR 0016), no longer mounted
     │   ├── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
     │   └── testing/fixtures.ts    # test data for the network tests only
-    ├── fleet/                     # ADR 0013, round 6 ADR 0022
-    │   ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks, sale-quote, sale, schedule)
+    ├── fleet/                     # ADR 0013, round 6 ADR 0022, round 11 ADR 0040
+    │   ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks, sale-quote, sale, schedule), /orders/quote, /orders (POST 202), /orders/{id} (round 11)
     │   ├── model/cabinRules.ts    # client copy of the 1:2:3 cabin rule, slider clamping
-    │   ├── model/queryKeys.ts     # fleetKeys (list, detail, delivery, schedule, sale-quote), fleetMutations
+    │   ├── model/queryKeys.ts     # fleetKeys (list, detail, delivery, schedule, sale-quote), orderKeys (quote, poll; round 11), fleetMutations
     │   ├── model/useFleet.ts      # list (no SOLD), buy (202 + polling until paid), delivery polling once due, assign, unassign, cabin, checks, sell, schedule
     │   ├── model/schedule.ts      # pure weekly calendar rules: 15-min snapping, overlap modulo the week, fill, utilisation, day segments
     │   ├── model/delivery.ts      # pure countdown text, "due", next due instant
     │   ├── model/useClock.ts      # useNow (ticking clock for a countdown), useWakeAt (one re-render at an instant); no reads
     │   ├── model/useSaleQuote.ts  # GET sale-quote while the sell dialog is open, re-quote
+    │   ├── model/orders.ts        # round 11: pure quantity bounds 1..10, discount bp as "4.5 %", order stop condition (COMPLETED / REJECTED / TIMED_OUT), progress and status words
+    │   ├── model/useOrderQuote.ts # round 11: debounced quote for quantity > 1
+    │   ├── model/useAircraftOrder.ts # round 11: POST /orders (202), polled until settled (PAID keeps polling); fleet list and Home invalidated as aircraft are created
     │   ├── model/useAircraftSchedule.ts # GET aircraft for the calendar (departures, roundTripMinutes)
     │   ├── model/useCatalogue.ts  # models, optionally for one route (fits, maxWeeklyRotations)
     │   ├── model/useActiveRoutes.ts    # ACTIVE routes: the network route list (networkKeys) with select
     │   ├── model/messages.ts      # every fleet.* code, cancel reasons, wear, age, haul in plain words; lockedModelText (round 8)
     │   ├── ui/FleetPage.tsx       # owns the hooks; fleet list, catalogue, dialogs
     │   ├── ui/Catalogue.tsx       # route picker, fit filter, model cards; locked models: lock, research by name, link, Buy disabled (ADR 0029)
-    │   ├── ui/BuyForm.tsx, CabinForm.tsx, CabinSliders.tsx   # seats per class, space left
+    │   ├── ui/BuyForm.tsx, CabinForm.tsx, CabinSliders.tsx   # seats per class, space left; BuyForm: number of aircraft 1..10 and the quote (round 11)
     │   ├── ui/AssignForm.tsx      # route picker + weekly rotations stepper (capped)
     │   ├── ui/FleetList.tsx, WearBar.tsx   # status, wear (bar + text), age band, utilisation, actions (disabled with a reason while IN_DELIVERY)
     │   ├── ui/DeliveryCountdown.tsx, UtilisationMeter.tsx   # "Arrives in 9:58"; share of the week with the 90 % marker
@@ -495,7 +500,7 @@ src/
     │   ├── ui/OperationsPage.tsx  # owns the hooks; route cards, legend, results
     │   ├── ui/RouteMarketCard.tsx, OfferDemandChart.tsx   # figures, per-class demand vs seats bars with the level in words
     │   ├── ui/FaresForm.tsx, StudyPanel.tsx   # bounded inputs + Save (locked during cooldown); paid studies with confirm, result, age, struck base fee and discount
-    │   ├── ui/CharacteristicsPanel.tsx # six values with colour, bonus and research share; spending level −500..+500 with the cooldown in game time
+    │   ├── ui/CharacteristicsPanel.tsx # six values with colour, bonus and research share, the services part when present (round 11); spending level −500..+500 with the cooldown in game time
     │   ├── ui/ResultsTable.tsx    # 7 game days, status, loan charges and structural profit when present, payroll when present (round 10), the structural profit note, expandable per-route lines
     │   └── testing/fixtures.ts    # test data for the operations tests only
     ├── wallet/                    # round 8, ADR 0029
@@ -542,14 +547,23 @@ src/
     │   ├── ui/PointsPanel.tsx     # pool, five totals against the cap, allocate form + confirm dialog ("final")
     │   ├── ui/StarsBadge.tsx, ProfitStrip.tsx   # shared with Home
     │   └── testing/fixtures.ts
-    └── staff/                     # round 10, ADR 0037
-        ├── api/staffApi.ts        # /api/staff (GET), /staff/hiring (POST 202), /staff/hiring/{requestId}, /staff/retirement (POST 200); STAFF_ERRORS
-        ├── model/queryKeys.ts     # staffKeys (overview, hiring poll), staffMutations (hire, retire)
-        ├── model/workforce.ts     # pure: saved per day if all were permanent, agency share, hire / retire bounds, cost, hiring stop condition and words, empty workforce
-        ├── model/messages.ts      # every staff.* code
-        ├── model/useStaff.ts      # read model; hire (202) polled until HIRED / REJECTED / TIMED_OUT (also a pendingHiring on reload); retire (200); staff, Home and wallet invalidated
-        ├── ui/StaffPage.tsx       # owns the hook; workforce, hiring status, hire and retire sections, empty state before the first asset
-        ├── ui/WorkforcePanel.tsx, HireForm.tsx (number + slider, confirm dialog), RetireForm.tsx
+    ├── staff/                     # round 10, ADR 0037
+    │   ├── api/staffApi.ts        # /api/staff (GET), /staff/hiring (POST 202), /staff/hiring/{requestId}, /staff/retirement (POST 200); STAFF_ERRORS
+    │   ├── model/queryKeys.ts     # staffKeys (overview, hiring poll), staffMutations (hire, retire)
+    │   ├── model/workforce.ts     # pure: saved per day if all were permanent, agency share, hire / retire bounds, cost, hiring stop condition and words, empty workforce
+    │   ├── model/messages.ts      # every staff.* code
+    │   ├── model/useStaff.ts      # read model; hire (202) polled until HIRED / REJECTED / TIMED_OUT (also a pendingHiring on reload); retire (200); staff, Home and wallet invalidated
+    │   ├── ui/StaffPage.tsx       # owns the hook; workforce, hiring status, hire and retire sections, empty state before the first asset
+    │   ├── ui/WorkforcePanel.tsx, HireForm.tsx (number + slider, confirm dialog), RetireForm.tsx
+    │   └── testing/fixtures.ts
+    └── services/                  # round 11, ADR 0040 (operations' services endpoints)
+        ├── api/servicesApi.ts     # /api/operations/services (GET), /services/catalogue (GET), PUT /services/{serviceId}; SERVICES_ERRORS
+        ├── model/queryKeys.ts     # servicesKeys (overview, catalogue), servicesMutations (change)
+        ├── model/rules.ts         # pure: labels, the five settings, ±2 locks, per-setting effect preview from the catalogue, pending and cooldown text, grouping
+        ├── model/messages.ts      # the four operations.* codes of services; the 409's changeableAt
+        ├── model/useServices.ts   # read model, static catalogue, change (answer cached; characteristics and Home invalidated)
+        ├── ui/ServicesPage.tsx    # owns the hooks; today's totals, three groups
+        ├── ui/ServiceControl.tsx  # one service: radio group −2..+2 with previews, locks with a Research link, pending, cooldown in game time, Apply
         └── testing/fixtures.ts
 ```
 

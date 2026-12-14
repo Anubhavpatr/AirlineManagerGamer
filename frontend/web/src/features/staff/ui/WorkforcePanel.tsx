@@ -1,5 +1,6 @@
 import { formatAmount } from "../../../shared/lib/format";
 import { Staff } from "../api/staffApi";
+import { levelTotals } from "../model/training";
 import { agencyShareOfPayroll, formatShare, savedPerDayIfAllPermanent } from "../model/workforce";
 
 interface Props {
@@ -11,6 +12,7 @@ export function WorkforcePanel({ staff }: Props) {
   const wages = staff.wages ?? null;
   const saving = savedPerDayIfAllPermanent(staff.agencyWorkers, wages);
   const share = agencyShareOfPayroll(staff.agencyWorkers, staff.dailyPayroll, wages);
+  const levels = staff.levels ? levelTotals(staff.levels) : null;
   return (
     <div className="staff-panel">
       <dl className="route-card__facts" data-testid="staff-counts">
@@ -36,6 +38,27 @@ export function WorkforcePanel({ staff }: Props) {
         </div>
       </dl>
 
+      {levels && (
+        <dl className="route-card__facts staff-panel__levels" aria-label="Permanent staff by level" data-testid="staff-levels">
+          <div>
+            <dt>Recruits</dt>
+            <dd>{formatAmount(levels.recruits)}</dd>
+          </div>
+          <div>
+            <dt>Entry level</dt>
+            <dd>{formatAmount(levels.entry)}</dd>
+          </div>
+          <div>
+            <dt>Professionals</dt>
+            <dd>{formatAmount(levels.professional)}</dd>
+          </div>
+          <div>
+            <dt>Managers</dt>
+            <dd>{formatAmount(levels.managers)}</dd>
+          </div>
+        </dl>
+      )}
+
       <ul className="staff-panel__notes" data-testid="staff-payroll">
         {share !== null && staff.dailyPayroll > 0 && <li>Agency workers cost {formatShare(share)} of the payroll.</li>}
         {saving !== null && (
@@ -47,6 +70,12 @@ export function WorkforcePanel({ staff }: Props) {
           <li>
             Wages per worker and game day: agency {formatAmount(wages.agencyPerDay)} cash, permanent {formatAmount(wages.permanentPerDay)} cash. Hiring one permanently costs{" "}
             {formatAmount(wages.hiringCost)} cash once.
+          </li>
+        )}
+        {wages && wages.entryPerDay !== undefined && wages.professionalPerDay !== undefined && wages.managerPerDay !== undefined && (
+          <li>
+            Trained staff earn more: entry level {formatAmount(wages.entryPerDay)} cash, professional {formatAmount(wages.professionalPerDay)} cash, manager{" "}
+            {formatAmount(wages.managerPerDay)} cash per day.
           </li>
         )}
         {staff.idleWorkers > 0 && <li>Idle staff have no asset to work on but are still paid. Retire them, or open a route or buy an aircraft.</li>}

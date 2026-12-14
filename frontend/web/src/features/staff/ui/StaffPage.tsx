@@ -4,10 +4,15 @@ import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { paths } from "../../../shared/routing/paths";
 import { formatAmount } from "../../../shared/lib/format";
 import { errorMessage } from "../model/messages";
+import { trainingStatusText, trainingTone } from "../model/training";
 import { useStaff } from "../model/useStaff";
+import { useTraining } from "../model/useTraining";
 import { hasNoStaff, hiringStatusText, hiringTone } from "../model/workforce";
 import { HireForm } from "./HireForm";
+import { ManagersPanel } from "./ManagersPanel";
 import { RetireForm } from "./RetireForm";
+import { TrainForm } from "./TrainForm";
+import { TrainingAreas } from "./TrainingAreas";
 import { WorkforcePanel } from "./WorkforcePanel";
 
 interface Props {
@@ -18,6 +23,7 @@ interface Props {
 /**
  * Staff: the workforce by asset kind, agency / permanent / idle and the payroll; hiring agency
  * workers permanently (paid through the wallet, polled until it settles) and retiring idle staff.
+ * Round 12: training by area (gauges, train form polled until it settles) and the managers panel.
  * The page owns the hook; the widgets only get props.
  */
 export function StaffPage({ pollOptions }: Props) {
@@ -30,6 +36,8 @@ export function StaffPage({ pollOptions }: Props) {
 
   const data = staff.state.status === "ready" ? staff.state.staff : null;
   const hiring = staff.hiring;
+  const training = useTraining(data?.training?.pending ?? null, pollOptions);
+  const followedTraining = training.training;
 
   return (
     <main className="network">
@@ -117,6 +125,55 @@ export function StaffPage({ pollOptions }: Props) {
               }}
             />
           </section>
+
+          {data.training && (
+            <section className="network__card" aria-labelledby="staff-training-title">
+              <h2 id="staff-training-title" className="network__section-title">
+                Training
+              </h2>
+              <p className="detail-section__hint">Trained staff raise your characteristics: recruits train to entry level, entry level to professional, professionals to manager.</p>
+              {followedTraining && (
+                <div className="staff-hiring" data-testid="training-status">
+                  {followedTraining.slow ? (
+                    <div className="route-card__note">
+                      <p>Still processing. The payment for the training of {formatAmount(followedTraining.training.workers)} workers is taking longer than usual.</p>
+                      <button type="button" className="button button--secondary button--small" onClick={training.recheck}>
+                        Check again
+                      </button>
+                    </div>
+                  ) : (
+                    <p
+                      className={`route-card__note${trainingTone(followedTraining.training.status) === "bad" ? " route-card__note--bad" : ""}`}
+                      role={trainingTone(followedTraining.training.status) === "bad" ? "alert" : "status"}
+                      data-status={followedTraining.training.status}
+                    >
+                      {followedTraining.training.status === "PAYMENT_PENDING" && <span className="spinner" aria-hidden="true" />} {trainingStatusText(followedTraining.training)}
+                    </p>
+                  )}
+                </div>
+              )}
+              <TrainingAreas training={data.training} />
+              <TrainForm
+                levels={data.levels ?? null}
+                wages={data.wages ?? null}
+                busy={training.busy}
+                onTrain={async (request) => {
+                  setNotice(null);
+                  const error = await training.train(request);
+                  return error ? errorMessage(error) : null;
+                }}
+              />
+            </section>
+          )}
+
+          {data.managers && (
+            <section className="network__card" aria-labelledby="staff-managers-title">
+              <h2 id="staff-managers-title" className="network__section-title">
+                Managers
+              </h2>
+              <ManagersPanel managers={data.managers} permanentWorkers={data.permanentWorkers} />
+            </section>
+          )}
 
           <section className="network__card" aria-labelledby="staff-retire-title">
             <h2 id="staff-retire-title" className="network__section-title">

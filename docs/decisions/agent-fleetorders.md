@@ -86,3 +86,11 @@ gains the order claim.
 10. **Fulfilment writes two aggregates** (the order and a new aircraft) in one mini transaction: this is
     what F-b prescribes ("one mini transaction per order and aircraft"), and it is what makes a crash
     between two aircraft safe (aircraft and `created` commit together). Documented in ADR 0039.
+11. **Merge of `feature/services`**: `READY-research.md` was already on that branch at step 3, so it was merged
+    at once (`git merge --no-ff`, no conflicts); no polling was needed. The research provider method for
+    `research.ResearchCompleted v1: purchase discount cap` verifies the new fleet consumer interaction.
+12. **Wallet ← fleet pact**: no new interaction. `OrderMessagesTest` asserts that the order's debit and refund
+    map to outbox messages equal to the aircraft's `AircraftPaymentRequested` / `AircraftRefundRequested`
+    (the events `FleetMessagePactProviderTest` uses for the two existing descriptions).
+13. **Line endings**: `pactConsumerTests` rewrites every pact file with CRLF on Windows; only
+    `fleet-service-research-service.json` changed in content, the rest was restored (git normalises to LF).

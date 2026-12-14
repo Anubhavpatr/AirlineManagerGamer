@@ -775,3 +775,109 @@ copied; every rule in the round 11 brief is marked source or ours.
 - The frontend image on `node:24-alpine` and the staff-service image.
 - The extended e2e (checked with `bash -n` only): staff-service in compose behind the gateway, the payroll
   timings with `STAFF_PAYROLL_INTERVAL=PT5S`, the staff-aware cash checks, and the extension of a fresh loan.
+
+## Round 11 (integration of services, multiple-aircraft orders, services UI; round 12 brief)
+
+Integrator run on 2026-12-15. Nothing was built, tested or run locally (no Gradle, npm, Docker,
+Testcontainers or Pact tasks): every verdict below comes from reading the merged code twice, plus small
+Python scripts that read the pact JSON and the provider test sources, and `bash -n` on the smoke script.
+Nothing was pushed.
+
+### Waiting and merges
+
+All three DONE files (`DONE-services.md`, `DONE-fleetorders.md`, `DONE-servicesui.md`) existed at the
+first check; no polling was needed. The three builder worktrees were clean.
+
+| Order | Branch | Merge commit | Conflicts |
+|---|---|---|---|
+| 1 | `feature/services` (tip `d203453`) | `3a24ff7` | none |
+| 2 | `feature/fleet-orders` (tip `7418ce3`; had merged services at `8bc0aec`) | `2a8b960` | none |
+| 3 | `feature/services-ui` (tip `dbf79e7`; had merged services at `5925cd2` and fleet at `b281c08`) | `bf9182a` | none |
+
+Read after the merges: no conflict markers; no file deleted; the only migrations are the three new
+files (operations `V6`, research `V2`, fleet `V8`); every owned tree on `main` equals its owner's branch
+tip byte for byte (fleet-service vs `feature/fleet-orders`, operations and research vs
+`feature/services`, `frontend/` and `web-*.json` vs `feature/services-ui`); no main code of operations,
+research or fleet changed after the frontend agent ran the three web provider verifications.
+
+### Checklist
+
+| # | Item | Verdict |
+|---|---|---|
+| a | operations ← research `research.ResearchCompleted v1: service unlock` (consumer `ResearchEventsPactTest.serviceUnlock`, ref regex `[A-Z][A-Z_]*:(PREMIUM\|BUDGET)`); fleet ← research `… v1: purchase discount cap` (consumer reads `value`, takes `completedAt` from the envelope as for unlocks); a script resolved every message description of every pact file to a `@PactVerifyProvider` of its provider and every provider state of every `web-*.json` to a `@State`: nothing missing; wallet ← fleet `aircraft.purchase` / `aircraft.refund` still produced (the order events map to the same `walletCommand` calls); 23 new web interactions (10 services, 13 orders, the `services` block in characteristics, a negative `sevenDayAverage`), each from a `*.pact.test.ts` importing the real api function; no interaction and no contract test removed (diff of descriptions and states against `62d5f59`); all committed pact files LF. **Note:** `PAID`, `REJECTED`, `TIMED_OUT` share the state "has an order being paid" through a status regex because the brief froze only two order states (frontend decision 15): the shape is pinned, not each status; round 12 adds the three states (P12) | PASS (note) |
+| b | operations `V6`, research `V2`, fleet `V8` exactly; no applied migration changed; compose adds only `APP_FLEET_ORDERFULFILMENTINTERVAL`; no new service, topic, port or event (the order's domain events leave only as `wallet.DebitRequested` / `CreditRequested`) | PASS |
+| c | Track `SERVICES`, kinds `SERVICE` and `FLEET` (`countsForLevel` false for `BONUS` and `FLEET`), effects additive; operations, fleet, banking and progression filter effect kinds by string equality and never parse `track`; home-view, staff and the others do not consume research events; no consumer validates research ids with a pattern (research's own `ResearchId` widened to allow `_`); section 7 catalogue and operations consumer rows present. **Fleet's context row and consumer row lacked the order aggregate and the cap** | PASS, docs completed in `b543550` |
+| d | `ServiceCatalogue` equals S-a field by field (12 rows); `CharacteristicsRule` = formula + A + S, `A[SAFETY]` 0, `SAFETY = 500 + S`, half-up and clamp kept, no-flight case `500 + A + S`; cost per passenger summed, the route line and each aircraft share floored at 0 (both legs); `ServiceSettingChange`: range, then lock, then cooldown (`P1D` game time), effective the next game day; unlock replica `ON CONFLICT DO NOTHING`; research `V2`: 24 `SRV-*` items (GROUND/CABIN level 1, 400,000 R$, 600 s, general level 1 count 2; PARTNERS level 2, 1,200,000 R$, 1,800 s, level 2 count 2), `GEN-FLEET-1..3` totals 800/1,000/1,200, costs 800,000/2,400,000/6,000,000, durations 900/2,700/7,200, chain via `research_prerequisite`, sort orders unique, column widths fit; `discountBp = min(cap, 150 × (n − 1))`, base cap 600, unit price `price − floorDiv(price × bp, 10,000)`, quantity 1..10, one debit for the total, v5 ids `order:<orderId>:<n>`, one aircraft per mini transaction, at most 40 per run, timeout as a second claim of `fleet.payment-timeout`, late debit refunded once | PASS |
+| e | Services, catalogue and the four error codes with their statuses; `changeableAt` on the cooldown ProblemDetail; quote/POST/GET order bodies and the five fleet codes; JWT subject only; `ServicesSchema`, `ServiceCatalogueEntrySchema`, `OrderQuoteSchema`, `AircraftOrderSchema` match `ServicesResponse`, `ServiceCatalogueResponse`, `OrderQuoteResponse`, `AircraftOrderResponse` field by field; `services` on characteristics read `.optional()` | PASS |
+| f | R1–R4 grep over the 105 changed main Java files: no `synchronized`, `java.util.concurrent.locks`, `@Version`, session advisory locks, `RestClient`, `WebClient`, `KafkaTemplate` or bare `@Scheduled`; the first-change lock is `AdvisoryLocks.lockForTransaction`; the fulfilment job takes a lease, releases it in `finally`, is registered with `jitteredInitialDelay`; ADR 0019 has rows for the job, the second timeout claim and every new lock site (fleet 5, operations 2); `DISTINCT ON` queries are not combined with `FOR UPDATE` | PASS |
+| g | `servicesKeys`/`servicesMutations`, `orderKeys`; zod on every new call; `useFollowOrder` polls with `usePollUntilSettled`, `isOrderSettled` only for `COMPLETED`/`REJECTED`/`TIMED_OUT` (PAID keeps polling); `shouldShowCrisisCard` a plain function; `sessionStorage` reads and writes in try/catch; `/services` route, `paths.services`, dock link | PASS |
+| h | ADR 0038, 0039, 0040 once each; no duplicate number | PASS |
+
+### Fixes and housekeeping commits
+
+1. `49a0094` fix(docs): ADRs 0038 and 0040 link to each other's files now that all three are on `main`.
+2. `f388b15` test(e2e): round 11 smoke and `FLEET_ORDER_FULFILMENT_INTERVAL=PT5S` in the CI e2e
+   environment (see decision 2); `status_is` fails fast on `REJECTED` and `TIMED_OUT`.
+3. `b543550` docs: ARCHITECTURE sections 3 (fleet row and consumers; glossary Service, Service setting,
+   Aircraft order, Purchase discount), 7 (fleet consumer row with the cap), 10 (one provider state per
+   variant), 12 (growing an existing context), 13 (the parent/child step exception to one aggregate per
+   transaction, as fleet's fulfilment does). Section 6 was complete (frontend agent).
+4. `0febabc` docs: README (ADRs 0038 to 0040, e2e scope), feature inventory (rows 15, 35, 36, 40, 41,
+   roadmap, reading coverage), ARCHITECTURE section 14 (round 11 done, round 12 next).
+5. `fde311d` docs: round 12 brief.
+
+No code or pact file was changed by the integrator.
+
+### Decisions (round 11, all taken without asking)
+
+1. Merge order and `--no-ff` as instructed; no conflicts, so no resolution was needed.
+2. **The order e2e steps use a third, fresh player**, not the second as the brief says: by then the
+   second player has about 1.8M CASH (5M − 3.6M AL-140 + loans − installments − payroll) and MINIBANK lends
+   at most 2M in total, while three KS-40 cost 3,492,000. A fresh player (5M, no loan, no hub, no flights)
+   makes the cash check exact apart from the staff category its aircraft bring, which
+   `cash_matches_with_flights` already adds. The services steps run on the first player after its last
+   round 10 step, so its earlier profit checks are not moved by the LOUNGES cost.
+3. Beyond the brief's e2e list (cheap, through the gateway): the catalogue's LOUNGES row,
+   `operations.unknown_service` 404, the `services` block on characteristics, a quote of 11 refused,
+   one `aircraft` category movement for the whole order.
+4. The shared-state order statuses (checklist a) are accepted for round 11 (the brief froze two states)
+   and fixed in round 12 (P12), with a rule in ARCHITECTURE.md section 10 so later briefs freeze one state
+   per variant.
+5. **Round 12 scope:** training and managers (staff, plus the training term in operations, one agent),
+   market loans with the rating and the structural forecast (banking plus new forecast files in
+   operations, one agent), frontend. The forecast keeps only its structural columns (turnover, flight
+   costs, loan charges, payroll, structural profit) and lives in operations, which already holds every
+   input and the route-day rule; the purchases/sales, taxes and miscellaneous columns move to round 13.
+   **Staff research perks (row 36) move to round 13**: no numbers in the source, and a fourth effect
+   path into staff would widen the training agent's work. Training is instant once paid (ours) to avoid
+   a new job; the training timeout is a second claim of the existing `staff.hiring-timeout` job; forecasts
+   are judged in the banking listener (no job).
+6. Source numbers replaced with ours: four areas (not the source's count), a 40-unit gauge and 10
+   points per fill (not its block of employees), one manager per 40 (not its ratio), a flat 6 CASH saving
+   (not its percentage), wages 70/85/160. The eight-day horizon and the C and AAA ends of the rating are
+   kept as named by the round 11 brief's round 12 list and the source; the five steps between are ours.
+
+### Help Center pages read for round 12 (2026-12-15)
+
+All loaded on the first attempt (HTTP 200): `iata-how-to-train-my-staff`,
+`iata-what-is-the-current-agency-workers-penalty`, `iata-how-to-manage-my-staff`, `827`,
+`how-does-the-cash-flow-forecast-work` (first read; it was "not read" in the inventory), `cash-flow`,
+`how-does-my-accounting-work`, `version-2-5-a-major-update-with`, `rd-what-is-the-general-research-used-for`.
+No page failed, so none needed a retry. Nothing was copied; every rule in the round 12 brief is marked
+source or ours.
+
+### Not verified locally (CI must prove)
+
+- `./gradlew build`: every module, including the web provider verifications (operations 31, fleet 45,
+  home-view 12 interactions on the merged tree) and the research provider methods for both new message
+  interactions.
+- The `contracts` job: `pactConsumerTests` **and** `npm ci` + `npm run test:pact` must leave
+  `contracts/pacts` byte-identical (the three regenerated `web-*.json` files, the two regenerated message
+  pact files).
+- `./gradlew integrationTest`: `ServicesTrackMigrationTest`, `ServiceSettingsMigrationTest`,
+  `ServicesIntegrationTest`, `AircraftOrderMigrationTest`, `FleetOrdersIntegrationTest` (four parallel
+  fulfilment runners create each aircraft once) and every existing suite with the changed constructors.
+- Frontend `npm test` and `npm run build` on the merged tree (the frontend agent saw two load-dependent
+  real-timer flakes, `NetworkPage` and `FleetPage` "still processing", that pass alone).
+- The extended e2e (checked with `bash -n` only): services through the gateway, the 3-aircraft order with
+  `FLEET_ORDER_FULFILMENT_INTERVAL=PT5S`, the exact cash check with the staff category.

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-14
-- Builds on: [ADR 0018](0018-outbox-relay.md) (outbox relay, the record value), ARCHITECTURE.md
+- Builds on: [ADR 0018](0018-outbox-relay-mini-transactions.md) (outbox relay, the record value), ARCHITECTURE.md
   sections 7 (published language) and 10 (testing).
 - Contract: `docs/next/round-9-brief.md` Part 1 (P-a to P-g, frozen).
 - Decision log: `docs/decisions/agent-pact.md`.

@@ -10,9 +10,20 @@ export const BANKING_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   [BANKING_ERRORS.defaulted]: "A loan is in default. Repay it before taking a new one.",
   [BANKING_ERRORS.paymentPending]: "A payment on this loan is still being processed. Try again once it has settled.",
   [BANKING_ERRORS.loanNotFound]: "This loan could not be found.",
+  [BANKING_ERRORS.loanNotActive]: "Only an active loan can be extended. This one is being paid out, repaid or in default.",
   "network.unreachable": "The server could not be reached. Check your connection and try again."
 };
 
 export function errorMessage(error: ApiError): string {
   return BANKING_ERROR_MESSAGES[error.code] ?? error.detail;
+}
+
+/** Words for the errors of an extension (brief B2): `banking.invalid_term` there means the weeks are out of range. */
+export const EXTEND_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  [BANKING_ERRORS.invalidTerm]: "The loan cannot be extended by that much: extend by at least 1 week and no longer than the bank's longest term.",
+  [BANKING_ERRORS.paymentPending]: "A payment on this loan is still being processed. Extend it once the payment has settled."
+};
+
+export function extendErrorMessage(error: ApiError): string {
+  return EXTEND_ERROR_MESSAGES[error.code] ?? errorMessage(error);
 }

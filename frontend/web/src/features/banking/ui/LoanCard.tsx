@@ -1,7 +1,7 @@
 import { FormEvent, useId, useState } from "react";
 import { formatAmount } from "../../../shared/lib/format";
 import { Loan } from "../api/bankingApi";
-import { installmentStatusText, isLoanOpen, LOAN_STATUS_LABELS, remainingOf, repaymentDraftError, weeklyPaymentAfterRepayment } from "../model/loans";
+import { extendBlockedReason, installmentStatusText, isLoanOpen, LOAN_STATUS_LABELS, remainingOf, repaymentDraftError, weeklyPaymentAfterRepayment } from "../model/loans";
 import { formatRate } from "../model/rates";
 import { InstallmentsState } from "../model/useLoanDetail";
 
@@ -19,6 +19,8 @@ interface Props {
   onRepay: (amount: number) => Promise<string | null>;
   onRepayAll: () => Promise<string | null>;
   onShorten: () => void;
+  /** Round 10: opens the extension dialog. */
+  onExtend: () => void;
   onRecheck: () => void;
 }
 
@@ -30,7 +32,7 @@ const STATUS_CLASS: Record<Loan["status"], string> = {
 };
 
 /** One loan: figures, status, installments on demand, and the repay / repay all / shorten actions. */
-export function LoanCard({ loan, bankName, cash, waiting, slow, busy, installments, onToggleInstallments, onRepay, onRepayAll, onShorten, onRecheck }: Props) {
+export function LoanCard({ loan, bankName, cash, waiting, slow, busy, installments, onToggleInstallments, onRepay, onRepayAll, onShorten, onExtend, onRecheck }: Props) {
   const id = useId();
   const [repayText, setRepayText] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
@@ -41,6 +43,7 @@ export function LoanCard({ loan, bankName, cash, waiting, slow, busy, installmen
   const locked = waiting || busy;
   const repayError = repaymentDraftError(repayText, remaining, cash);
   const repayAmount = Number(repayText);
+  const extendBlocked = extendBlockedReason(loan, waiting);
   const repayPreview = repayError === null ? weeklyPaymentAfterRepayment(remaining, weeksLeft, repayAmount) : null;
 
   async function run(action: () => Promise<string | null>, onDone?: () => void) {
@@ -198,6 +201,23 @@ export function LoanCard({ loan, bankName, cash, waiting, slow, busy, installmen
               <button type="button" className="button button--secondary button--small" disabled={locked} onClick={onShorten}>
                 Shorten the term
               </button>
+            )}
+            {loan.status === "ACTIVE" && (
+              <button
+                type="button"
+                className="button button--secondary button--small"
+                disabled={locked || extendBlocked !== null}
+                title={extendBlocked ?? undefined}
+                aria-describedby={extendBlocked ? `${id}-extend-blocked` : undefined}
+                onClick={onExtend}
+              >
+                Extend the term
+              </button>
+            )}
+            {loan.status === "ACTIVE" && extendBlocked && (
+              <span id={`${id}-extend-blocked`} className="visually-hidden">
+                {extendBlocked}
+              </span>
             )}
           </div>
         </div>

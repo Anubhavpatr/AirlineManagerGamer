@@ -6,14 +6,15 @@ import { paths } from "../../../shared/routing/paths";
 import { Dialog } from "../../../shared/ui/Dialog";
 import { researchLabel, useResearchNames } from "../../research/model/useResearchNames";
 import { useWallet } from "../../wallet/model/useWallet";
-import { LoanRequest } from "../api/bankingApi";
-import { hasDefaulted } from "../model/loans";
-import { errorMessage } from "../model/messages";
+import { BANKING_ERRORS, LoanRequest } from "../api/bankingApi";
+import { hasDefaulted, longestTermWeeks } from "../model/loans";
+import { errorMessage, extendErrorMessage } from "../model/messages";
 import { useBanks } from "../model/useBanks";
 import { useLoanDetail } from "../model/useLoanDetail";
 import { QUOTE_DEBOUNCE_MS, useLoanQuote } from "../model/useLoanQuote";
 import { useLoans } from "../model/useLoans";
 import { BankCard } from "./BankCard";
+import { ExtendForm } from "./ExtendForm";
 import { LoanCard } from "./LoanCard";
 import { LoanForm } from "./LoanForm";
 import { ShortenForm } from "./ShortenForm";
@@ -26,7 +27,7 @@ interface Props {
 
 /**
  * The bank: every bank with today's rate, the loan form with a live quote, the player's loans with
- * installments, repayments and shortening, and a warning while a loan is in default. The page owns
+ * installments, repayments, shortening and (round 10) extension, and a warning while a loan is in default. The page owns
  * the hooks; the widgets only get props.
  */
 export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: Props) {
@@ -39,6 +40,7 @@ export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: P
   const [expanded, setExpanded] = useState<string | null>(null);
   const installments = useLoanDetail(expanded);
   const [shortening, setShortening] = useState<string | null>(null);
+  const [extending, setExtending] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,6 +55,8 @@ export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: P
   const defaulted = hasDefaulted(loanList);
   const bankNameOf = (bankId: string) => bankList.find((b) => b.bankId === bankId)?.name ?? bankId;
   const shorteningLoan = loanList.find((l) => l.loanId === shortening) ?? null;
+  const extendingLoan = loanList.find((l) => l.loanId === extending) ?? null;
+  const longestTermOf = (bankId: string) => longestTermWeeks(bankList.find((b) => b.bankId === bankId));
 
   const onDraftChange = useCallback((request: LoanRequest | null) => setDraft(request), []);
 
@@ -178,6 +182,7 @@ export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: P
                   return error ? errorMessage(error) : null;
                 }}
                 onShorten={() => setShortening(loan.loanId)}
+                onExtend={() => setExtending(loan.loanId)}
                 onRecheck={() => loans.recheck(loan.loanId)}
               />
             ))}
@@ -195,6 +200,33 @@ export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: P
               if (error) return errorMessage(error);
               setShortening(null);
               setNotice(`The loan is ${weeks} week${weeks === 1 ? "" : "s"} shorter.`);
+              return null;
+            }}
+          />
+        </Dialog>
+      )}
+
+      {extendingLoan && (
+        <Dialog title={`Extend the loan from ${bankNameOf(extendingLoan.bankId)}`} onClose={() => setExtending(null)}>
+          <ExtendForm
+            loan={extendingLoan}
+            longestTerm={longestTermOf(extendingLoan.bankId)}
+            onCancel={() => setExtending(null)}
+            onConfirm={async (weeks) => {
+              const before = extendingLoan;
+              const result = await loans.extend(before.loanId, weeks);
+              if (result.error?.code === BANKING_ERRORS.loanNotFound) {
+                // The loan left the list: close the dialog and say why on the page.
+                setExtending(null);
+                setNotice(extendErrorMessage(result.error));
+                return null;
+              }
+              if (result.error) return extendErrorMessage(result.error);
+              setExtending(null);
+              const extra = Math.max(0, result.loan.charges - before.charges);
+              setNotice(
+                `The loan is ${weeks} week${weeks === 1 ? "" : "s"} longer. Extra charges: ${formatAmount(extra)} cash. New weekly payment: ${formatAmount(result.loan.weeklyPayment)} cash.`
+              );
               return null;
             }}
           />

@@ -571,3 +571,14 @@ a.button { display: inline-block; text-decoration: none; text-align: center; }
 .characteristic__bonus, .characteristic__share { margin: 0; font-size: 0.8rem; color: var(--muted); }
 .spending { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1.25rem; }
 .spending .field { min-width: 220px; flex: 1; }
+
+/* Staff (round 10, ADR 0037) */
+.staff-panel { display: flex; flex-direction: column; gap: 0.9rem; }
+.staff-panel__notes { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); }
+.staff-panel__notes strong { color: var(--accent); }
+.staff-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+.staff-form .field { width: min(420px, 100%); }
+.staff-form__inputs { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: 0.75rem; }
+.field input.staff-form__slider { padding: 0; border: none; background: none; accent-color: var(--accent); }
+.staff-hiring { margin-bottom: 0.6rem; }
+.results-note { margin: 0.6rem 0 0; font-size: 0.8rem; color: var(--muted); }

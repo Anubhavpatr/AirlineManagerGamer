@@ -9,5 +9,6 @@ export const paths = {
   operations: "/operations",
   research: "/research",
   bank: "/bank",
-  standing: "/standing"
+  standing: "/standing",
+  staff: "/staff"
 } as const;

@@ -49,6 +49,47 @@ export function maxShortenWeeks(weeksLeft: number | null): number {
   return weeksLeft === null ? 0 : Math.max(0, weeksLeft - 1);
 }
 
+/** The longest term a bank offers, in weeks, or null when the bank or its terms are unknown. */
+export function longestTermWeeks(bank: Pick<Bank, "termsWeeks"> | null | undefined): number | null {
+  if (!bank || bank.termsWeeks.length === 0) return null;
+  return Math.max(...bank.termsWeeks);
+}
+
+/**
+ * Most weeks a loan can be extended by (brief B2): `weeksLeft + weeks <=` the bank's longest term.
+ * 0 when the figures are unknown or the loan already runs that long.
+ */
+export function maxExtendWeeks(weeksLeft: number | null, longestTerm: number | null): number {
+  if (weeksLeft === null || longestTerm === null) return 0;
+  return Math.max(0, longestTerm - weeksLeft);
+}
+
+/** The basis-point year of the extension rule: 52 weeks × 10,000 bp. */
+const BP_WEEKS = 52 * 10_000;
+
+/**
+ * The extra charges of extending by `weeks`, the backend's rule (brief B2, the rate keeps running
+ * on the extra weeks): `ceil(remaining × annualRateBp × weeks / (52 × 10,000))`. Null when unknown.
+ */
+export function extensionCharges(remaining: number | null, annualRateBp: number, weeks: number): number | null {
+  if (remaining === null || !Number.isInteger(weeks) || weeks < 1) return null;
+  return Math.ceil((remaining * annualRateBp * weeks) / BP_WEEKS);
+}
+
+/** The weekly payment after extending by `weeks`: `ceil((remaining + extra charges) / (weeksLeft + weeks))`. */
+export function extendedWeeklyPayment(remaining: number | null, weeksLeft: number | null, annualRateBp: number, weeks: number): number | null {
+  const extra = extensionCharges(remaining, annualRateBp, weeks);
+  if (extra === null || remaining === null || weeksLeft === null) return null;
+  return Math.ceil((remaining + extra) / (weeksLeft + weeks));
+}
+
+/** Why a loan cannot be extended now, or null: only ACTIVE loans with no payment waiting for the wallet. */
+export function extendBlockedReason(loan: Pick<Loan, "status" | "paymentPending">, waiting: boolean): string | null {
+  if (loan.status !== "ACTIVE") return "Only an active loan can be extended.";
+  if (waiting || loan.paymentPending === true) return "A payment on this loan is still being processed.";
+  return null;
+}
+
 /** The weekly payment after a partial repayment of `amount`: `ceil((remaining − amount) / weeksLeft)`. */
 export function weeklyPaymentAfterRepayment(remaining: number | null, weeksLeft: number | null, amount: number): number | null {
   if (remaining === null || weeksLeft === null || weeksLeft < 1 || amount <= 0 || amount > remaining) return null;

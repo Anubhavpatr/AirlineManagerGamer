@@ -164,8 +164,10 @@ export const DailyResultSchema = z.object({
   lines: z.array(ResultLineSchema),
   /** Additive (round 9, brief B1): one seventh of the weekly loan payments, accounting only. Missing / null: not known. */
   loanCharges: wholeAmount.nullable().optional(),
-  /** Additive (round 9): `revenue − costs − loanCharges`. Missing / null: not known. */
-  structuralProfit: wholeAmount.nullable().optional()
+  /** Additive (round 9, round 10): `revenue − costs − loanCharges − payroll`. Missing / null: not known. */
+  structuralProfit: wholeAmount.nullable().optional(),
+  /** Additive (round 10, brief B1): the day's staff payroll, accounting only (staff pays it itself). Missing / null: not known. */
+  payroll: wholeAmount.nullable().optional()
 });
 export type DailyResult = z.infer<typeof DailyResultSchema>;
 

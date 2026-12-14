@@ -386,7 +386,7 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 ```
 src/
 ├── main.tsx             # the one QueryClient + QueryClientProvider, BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, /research, /bank, /standing, * → /), clears the query cache on log in / out, global styles
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, /research, /bank, /standing, /staff, * → /), clears the query cache on log in / out, global styles
 ├── shared/
 │   ├── api/httpClient.ts     # httpGet/httpPost/httpPut(path, …, zodSchema), httpDelete: attaches JWT, ProblemDetail → ApiError, body parsed by the schema
 │   ├── api/ApiError.ts       # ApiError (status + stable code + the ProblemDetail's other members as `properties`, round 9), ApiContractError (2xx body fails its schema)
@@ -416,7 +416,7 @@ src/
     │   ├── ui/FirstHubCallToAction.tsx # "Choose your first hub (free)" when `hubs` is [] (missing = unknown)
     │   ├── ui/DailyProfitChip.tsx # last game day's profit, green / red, "Unpaid" warning; links to /operations
     │   ├── ui/StandingWidget.tsx  # round 9: stars and tier badge ("no stars yet"), position with trend arrow, 7-day structural profit strip; links to /standing
-    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order"), Operations, Research (badge), Bank and Standing; hangar, HQ, ... disabled
+    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order"), Operations, Research (badge), Bank, Standing and Staff (round 10); hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
     │   ├── model/queryKeys.ts     # profileKeys
@@ -484,12 +484,13 @@ src/
     │   ├── ui/RouteMarketCard.tsx, OfferDemandChart.tsx   # figures, per-class demand vs seats bars with the level in words
     │   ├── ui/FaresForm.tsx, StudyPanel.tsx   # bounded inputs + Save (locked during cooldown); paid studies with confirm, result, age, struck base fee and discount
     │   ├── ui/CharacteristicsPanel.tsx # six values with colour, bonus and research share; spending level −500..+500 with the cooldown in game time
-    │   ├── ui/ResultsTable.tsx    # 7 game days, status, loan charges and structural profit when present, expandable per-route lines
+    │   ├── ui/ResultsTable.tsx    # 7 game days, status, loan charges and structural profit when present, payroll when present (round 10), the structural profit note, expandable per-route lines
     │   └── testing/fixtures.ts    # test data for the operations tests only
     ├── wallet/                    # round 8, ADR 0029
     │   ├── api/walletApi.ts       # GET /api/wallets/me (cash, credits, prestige, researchPoints)
     │   ├── model/queryKeys.ts     # walletKeys; invalidateWallet = walletKeys.all + homeKeys.all
-    │   └── model/useWallet.ts     # the balances, or null
+    │   ├── model/useWallet.ts     # the balances, or null
+    │   └── model/cashFlow.ts      # round 10, ADR 0037: cash-flow category enum (unknown → other) and labels, `staff` → "Staff"; no cash-flow page yet
     ├── research/                  # round 8, ADR 0029
     │   ├── api/researchApi.ts     # /api/research (+ /{id}, /{id}/start), /research/lab (+ /conversions, /conversions/{id}); RESEARCH_ERRORS
     │   ├── model/queryKeys.ts     # researchKeys (overview, item poll, lab terms, conversion poll), researchMutations
@@ -505,29 +506,38 @@ src/
     │   ├── ui/ResearchItemCard.tsx, StartResearchForm.tsx, ResearchCountdown.tsx, LabPanel.tsx
     │   └── testing/fixtures.ts
     ├── banking/                   # round 8, ADR 0029
-    │   ├── api/bankingApi.ts      # /api/banking/banks, /quote, /loans (+ /{id}, /repayments, /repay-all, /shorten); BANKING_ERRORS
+    │   ├── api/bankingApi.ts      # /api/banking/banks, /quote, /loans (+ /{id}, /repayments, /repay-all, /shorten, /extend (round 10)); BANKING_ERRORS
     │   ├── model/queryKeys.ts     # bankingKeys (banks, quotes, loans list / detail / poll), bankingMutations
     │   ├── model/rates.ts         # pure: bp as percent, gauge position and level, sparkline points, trend
-    │   ├── model/loans.ts         # pure: draft checks, shorten preview ceil(remaining / weeksLeft), repayment preview, statuses, poll stop condition
-    │   ├── model/messages.ts      # every banking.* code
-    │   ├── model/useBanks.ts, useLoanQuote.ts (debounced query), useLoans.ts (take, repay, repay all, shorten, polls), useLoanDetail.ts
-    │   ├── ui/BankPage.tsx        # owns the hooks; defaulted warning, banks, loan form, loans, shorten dialog
-    │   ├── ui/BankCard.tsx, RateGauge.tsx (meter + sparkline), LoanForm.tsx, LoanCard.tsx, ShortenForm.tsx
+    │   ├── model/loans.ts         # pure: draft checks, shorten preview ceil(remaining / weeksLeft), extension bounds and preview (round 10), repayment preview, statuses, poll stop condition
+    │   ├── model/messages.ts      # every banking.* code; extension words (round 10)
+    │   ├── model/useBanks.ts, useLoanQuote.ts (debounced query), useLoans.ts (take, repay, repay all, shorten, extend, polls), useLoanDetail.ts
+    │   ├── ui/BankPage.tsx        # owns the hooks; defaulted warning, banks, loan form, loans, shorten and extend dialogs
+    │   ├── ui/BankCard.tsx, RateGauge.tsx (meter + sparkline), LoanForm.tsx, LoanCard.tsx, ShortenForm.tsx, ExtendForm.tsx (round 10)
     │   └── testing/fixtures.ts
-    └── progression/               # round 9, ADR 0032
-        ├── api/progressionApi.ts  # /api/progression/standing, /ranking?tier=&page=, /characteristic-points (GET, POST); PROGRESSION_ERRORS
-        ├── model/queryKeys.ts     # progressionKeys (standing, ranking by tier and page, points), progressionMutations
-        ├── model/stars.ts         # pure: "no stars yet", star and tier labels, tier of a star count, next threshold text
-        ├── model/trend.ts         # pure: trend arrow from position and previous position, Home's previous position, ordinals
-        ├── model/strip.ts         # pure: 7-day strip scaling (zero line, bars, markers, missing days) and its text alternative
-        ├── model/ranking.ts       # pure: page count and navigation, own row on the page / pinned / none
-        ├── model/points.ts        # pure: allocation checks (step 10, pool, cap 300), most allocatable, cap share
-        ├── model/messages.ts      # every progression.* code
-        ├── model/useProgression.ts # standing, ranking page (previous kept while loading), points; allocate (points, characteristics, Home invalidated)
-        ├── ui/StandingPage.tsx    # owns the hooks; stars and seven days, ranking, research points
-        ├── ui/RankingTable.tsx    # tier filter, pages of 50, own row highlighted or pinned, displayName only
-        ├── ui/PointsPanel.tsx     # pool, five totals against the cap, allocate form + confirm dialog ("final")
-        ├── ui/StarsBadge.tsx, ProfitStrip.tsx   # shared with Home
+    ├── progression/               # round 9, ADR 0032
+    │   ├── api/progressionApi.ts  # /api/progression/standing, /ranking?tier=&page=, /characteristic-points (GET, POST); PROGRESSION_ERRORS
+    │   ├── model/queryKeys.ts     # progressionKeys (standing, ranking by tier and page, points), progressionMutations
+    │   ├── model/stars.ts         # pure: "no stars yet", star and tier labels, tier of a star count, next threshold text
+    │   ├── model/trend.ts         # pure: trend arrow from position and previous position, Home's previous position, ordinals
+    │   ├── model/strip.ts         # pure: 7-day strip scaling (zero line, bars, markers, missing days) and its text alternative
+    │   ├── model/ranking.ts       # pure: page count and navigation, own row on the page / pinned / none
+    │   ├── model/points.ts        # pure: allocation checks (step 10, pool, cap 300), most allocatable, cap share
+    │   ├── model/messages.ts      # every progression.* code
+    │   ├── model/useProgression.ts # standing, ranking page (previous kept while loading), points; allocate (points, characteristics, Home invalidated)
+    │   ├── ui/StandingPage.tsx    # owns the hooks; stars and seven days, ranking, research points
+    │   ├── ui/RankingTable.tsx    # tier filter, pages of 50, own row highlighted or pinned, displayName only
+    │   ├── ui/PointsPanel.tsx     # pool, five totals against the cap, allocate form + confirm dialog ("final")
+    │   ├── ui/StarsBadge.tsx, ProfitStrip.tsx   # shared with Home
+    │   └── testing/fixtures.ts
+    └── staff/                     # round 10, ADR 0037
+        ├── api/staffApi.ts        # /api/staff (GET), /staff/hiring (POST 202), /staff/hiring/{requestId}, /staff/retirement (POST 200); STAFF_ERRORS
+        ├── model/queryKeys.ts     # staffKeys (overview, hiring poll), staffMutations (hire, retire)
+        ├── model/workforce.ts     # pure: saved per day if all were permanent, agency share, hire / retire bounds, cost, hiring stop condition and words, empty workforce
+        ├── model/messages.ts      # every staff.* code
+        ├── model/useStaff.ts      # read model; hire (202) polled until HIRED / REJECTED / TIMED_OUT (also a pendingHiring on reload); retire (200); staff, Home and wallet invalidated
+        ├── ui/StaffPage.tsx       # owns the hook; workforce, hiring status, hire and retire sections, empty state before the first asset
+        ├── ui/WorkforcePanel.tsx, HireForm.tsx (number + slider, confirm dialog), RetireForm.tsx
         └── testing/fixtures.ts
 ```
 

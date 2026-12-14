@@ -119,6 +119,8 @@ export const BANKING_ERRORS = {
   invalidAmount: "banking.invalid_amount",
   defaulted: "banking.defaulted",
   paymentPending: "banking.payment_pending",
+  /** Round 10 (brief B2): extending a loan that is not ACTIVE. */
+  loanNotActive: "banking.loan_not_active",
   loanNotFound: "banking.loan_not_found"
 } as const;
 export type BankingErrorCode = (typeof BANKING_ERRORS)[keyof typeof BANKING_ERRORS];
@@ -164,4 +166,14 @@ export function repayAll(loanId: string): Promise<RepaymentAccepted> {
 /** `200`: the loan with the shorter term and the new weekly payment. */
 export function shortenLoan(loanId: string, weeks: number): Promise<Loan> {
   return httpPost(`${loanPath(loanId)}/shorten`, { weeks }, LoanSchema);
+}
+
+/**
+ * Round 10 (brief B2): `200` with the loan detail body, the term longer by `weeks`, the extra
+ * charges added to `charges`, `total` and `remaining`, and the new weekly payment. Errors:
+ * `banking.loan_not_active` 409, `banking.payment_pending` 409, `banking.invalid_term` 400,
+ * `banking.loan_not_found` 404.
+ */
+export function extendLoan(loanId: string, weeks: number): Promise<Loan> {
+  return httpPost(`${loanPath(loanId)}/extend`, { weeks }, LoanSchema);
 }

@@ -3,13 +3,20 @@ import { QueryClient, useMutation, useMutationState, useQuery, useQueryClient } 
 import { ApiError, toApiError } from "../../../shared/api/ApiError";
 import { DEFAULT_POLL, PollTuning, usePollUntilSettled } from "../../../shared/query/usePollUntilSettled";
 import { invalidateWallet } from "../../wallet/model/queryKeys";
-import { getLoan, listLoans, Loan, LoanAccepted, LoanRequest, repayAll, repayLoan, shortenLoan, takeLoan } from "../api/bankingApi";
+import { BANKING_ERRORS, extendLoan, getLoan, listLoans, Loan, LoanAccepted, LoanRequest, repayAll, repayLoan, shortenLoan, takeLoan } from "../api/bankingApi";
 import { isLoanSettled, RepaymentWait } from "./loans";
 import { bankingKeys, bankingMutations } from "./queryKeys";
 
 export type LoansState = { status: "loading" } | { status: "error"; error: ApiError; reload: () => void } | { status: "ready"; loans: Loan[] };
 
-export type LoanAction = { kind: "repay"; loanId: string; amount: number } | { kind: "repayAll"; loanId: string } | { kind: "shorten"; loanId: string; weeks: number };
+export type LoanAction =
+  | { kind: "repay"; loanId: string; amount: number }
+  | { kind: "repayAll"; loanId: string }
+  | { kind: "shorten"; loanId: string; weeks: number }
+  | { kind: "extend"; loanId: string; weeks: number };
+
+/** The answer of an extension: the loan as the server now has it, or the error. */
+export type ExtendResult = { error: null; loan: Loan } | { error: ApiError; loan: null };
 
 export interface UseLoans {
   state: LoansState;
@@ -22,6 +29,8 @@ export interface UseLoans {
   taking: boolean;
   take: (request: LoanRequest) => Promise<ApiError | null>;
   act: (action: LoanAction) => Promise<ApiError | null>;
+  /** Round 10 (brief B2): extend by whole weeks; 200 with the loan. */
+  extend: (loanId: string, weeks: number) => Promise<ExtendResult>;
   recheck: (loanId: string) => void;
 }
 
@@ -60,7 +69,8 @@ function invalidateAfterChange(queryClient: QueryClient, loanId: string) {
  * to the list at once; a repayment answers 202 and waits for the wallet. Both are polled with
  * `usePollUntilSettled` on `GET /loans/{id}` (stop condition `isLoanSettled`); each read replaces
  * the loan in the list; once settled the list, banks and wallet are invalidated. Loans found
- * PENDING_DISBURSEMENT on load are polled too. Shorten answers 200 with the loan.
+ * PENDING_DISBURSEMENT on load are polled too. Shorten and extend (round 10) answer 200 with the
+ * loan, written to the list; the list, the loan's detail, the banks and the wallet are then invalidated.
  */
 export function useLoans(poll: PollTuning = DEFAULT_POLL): UseLoans {
   const queryClient = useQueryClient();
@@ -117,6 +127,7 @@ export function useLoans(poll: PollTuning = DEFAULT_POLL): UseLoans {
     mutationKey: bankingMutations.loanAction,
     mutationFn: async (a: LoanAction): Promise<Loan | null> => {
       if (a.kind === "shorten") return shortenLoan(a.loanId, a.weeks);
+      if (a.kind === "extend") return extendLoan(a.loanId, a.weeks);
       await (a.kind === "repay" ? repayLoan(a.loanId, a.amount) : repayAll(a.loanId));
       return null;
     },
@@ -136,6 +147,11 @@ export function useLoans(poll: PollTuning = DEFAULT_POLL): UseLoans {
     onError: (error, a) => {
       if (error instanceof ApiError && error.code === "banking.loan_not_found") {
         queryClient.setQueryData<Loan[]>(bankingKeys.loans.list(), (old) => old?.filter((l) => l.loanId !== a.loanId));
+      }
+      // The loan on screen is stale (no longer active, or a payment started elsewhere): re-read it.
+      if (error instanceof ApiError && (error.code === BANKING_ERRORS.loanNotActive || error.code === BANKING_ERRORS.paymentPending)) {
+        void queryClient.invalidateQueries({ queryKey: bankingKeys.loans.list() });
+        void queryClient.invalidateQueries({ queryKey: bankingKeys.loans.detail(a.loanId) });
       }
     }
   });
@@ -170,6 +186,19 @@ export function useLoans(poll: PollTuning = DEFAULT_POLL): UseLoans {
     [actAsync]
   );
 
+  const extend = useCallback(
+    async (loanId: string, weeks: number): Promise<ExtendResult> => {
+      try {
+        const loan = await actAsync({ kind: "extend", loanId, weeks });
+        if (!loan) throw new Error("extend answered without a loan");
+        return { error: null, loan };
+      } catch (error) {
+        return { error: toApiError(error, "Could not extend the loan."), loan: null };
+      }
+    },
+    [actAsync]
+  );
+
   const waiting = new Set<string>();
   for (const id of ids) {
     const loan = polling.values.get(id) ?? loans.find((l) => l.loanId === id);
@@ -191,6 +220,7 @@ export function useLoans(poll: PollTuning = DEFAULT_POLL): UseLoans {
     taking,
     take: takeLoanCb,
     act,
+    extend,
     recheck: polling.recheck
   };
 }

@@ -27,6 +27,14 @@
 # flies nothing, so each settled day carries only its loan (structuralProfit = -loanCharges); the
 # standing gets a game day, the daily ranking lists it (CI sets PROGRESSION_RANKING_INTERVAL=PT5S), the
 # spending level changes once (then the one-game-day cooldown refuses), and Home shows the standing.
+#
+# Round 10 (docs/next/round-10-brief.md): every hub, route and aircraft brings staff jobs, and from the
+# first hub on staff-service debits a daily payroll (CI sets STAFF_PAYROLL_INTERVAL=PT5S). So every cash
+# check of the first player also adds the net of the wallet's "staff" category (payroll and hiring
+# debits), like the flights. The first player sees its hub's 25 agency jobs, hires 10 workers for 3,000,
+# gets a settled day with payroll > 0, and is refused a retirement without idle staff. The second
+# player's round 9 days carry the payroll too (structuralProfit = -(loanCharges + payroll)); it then
+# extends its MINIBANK loan by one week and is refused an extension past the bank's longest term.
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -146,9 +154,37 @@ flights_net() {
   [[ "$FLIGHTS_NET" =~ ^-?[0-9]+$ ]]
 }
 
-cash_matches_with_flights() { # cash_matches_with_flights EXPECTED_CASH_WITHOUT_FLIGHTS
+# staff_net: sets STAFF_NET to the net of the wallet's "staff" category (staff.payroll and staff.hiring
+# debits; round 10) over the last 7 days. staff.refund credits fall under "refunds" and are not expected.
+staff_net() {
+  api GET /api/wallets/me/summary
+  [[ "$STATUS" == 200 ]] || return 1
+  STAFF_NET="$(field '[.byCategory[] | select(.category == "staff") | .net] | add // 0')"
+  [[ "$STAFF_NET" =~ ^-?[0-9]+$ ]]
+}
+
+# cash_matches_with_flights EXPECTED_CASH_WITHOUT_FLIGHTS_AND_STAFF: the Home cash equals the expected
+# amount plus the settled flights and, since round 10, the staff payroll and hiring debits.
+cash_matches_with_flights() {
   flights_net || return 1
-  home_matches ".wallet.cash == $(($1 + FLIGHTS_NET))"
+  staff_net || return 1
+  home_matches ".wallet.cash == $(($1 + FLIGHTS_NET + STAFF_NET))"
+}
+
+staff_matches() { # staff_matches JQ_FILTER (on GET /api/staff)
+  api GET /api/staff
+  [[ "$STATUS" == 200 ]] && jq -e "$1" <<<"$BODY" >/dev/null 2>&1
+}
+
+staff_debit_seen() { # staff_debit_seen REASON JQ_EXTRA: a DEBITED staff movement in the wallet history
+  api GET '/api/wallets/me/transactions?currency=CASH&limit=100'
+  [[ "$STATUS" == 200 ]] && jq -e --arg r "$1" "any(.items[]; .reason == \$r and .outcome == \"DEBITED\"
+                                          and .category == \"staff\" and ($2))" <<<"$BODY" >/dev/null 2>&1
+}
+
+payroll_day_settled() {
+  api GET '/api/operations/results?days=7'
+  [[ "$STATUS" == 200 ]] && jq -e 'any(.[]; .status == "SETTLED" and .payroll > 0)' <<<"$BODY" >/dev/null 2>&1
 }
 
 operations_route_matches() { # operations_route_matches ROUTE_ID JQ_FILTER (on the route's market)
@@ -268,8 +304,14 @@ api GET /api/network/hubs
 expect_status 200
 check "any(.[]; .hubId == \"${HUB_ID}\" and .free == true and .status == \"ACTIVE\" and .runwayCategory >= 1)" \
   "hub in the hub list"
-[[ "$(home_cash)" == "$CASH_START" ]] || fail "a free hub changed the cash balance"
-echo "ok: cash unchanged"
+# Round 10: the hub's first payroll day may already be debited (staff category); nothing else moved.
+wait_until "a free hub changed nothing but the staff payroll" cash_matches_with_flights "$CASH_START"
+echo "ok: cash unchanged apart from the payroll"
+
+step "Round 10: the hub brings 25 staff jobs, all agency workers"
+wait_until "staff counts the hub's 25 jobs" staff_matches \
+  '.jobs == 25 and .byAsset.hubs == 25 and .agencyWorkers == 25 and .permanentWorkers == 0 and .idleWorkers == 0
+   and .pendingHiring == null and .dailyPayroll == 25 * .wages.agencyPerDay'
 
 step "Route quote DXB to LHR carries the full first discount"
 api GET '/api/network/routes/quote?from=DXB&to=LHR'
@@ -292,8 +334,8 @@ check '.result | .distanceKm > 100 and .routeCategory >= 1 and .trafficStars >= 
                 and .taxPerFlight > 0 and .demandEconomy > 0 and .demandBusiness >= 0 and .demandFirst >= 0
                 and .grossPrice > 0 and .price < .grossPrice and .discountPercent == 70' "audit result fields"
 CASH_AFTER_AUDIT=$((CASH_START - AUDIT_COST))
-wait_until "cash dropped by the audit fee (${AUDIT_COST})" \
-  home_matches ".wallet.cash == ${CASH_AFTER_AUDIT}"
+wait_until "cash dropped by the audit fee (${AUDIT_COST}), plus the staff payroll" \
+  cash_matches_with_flights "$CASH_AFTER_AUDIT"
 
 step "Open route DXB to LHR at the quoted price"
 api POST /api/network/routes '{"from":"DXB","to":"LHR"}'
@@ -304,8 +346,8 @@ ROUTE1_DISCOUNT="$(field .discountPercent)"
 wait_until "route DXB-LHR ACTIVE" status_is "/api/network/routes/${ROUTE1_ID}" ACTIVE
 check ".hubId == \"${HUB_ID}\"" "route belongs to the DXB hub"
 CASH_AFTER_ROUTE1=$((CASH_AFTER_AUDIT - QUOTED_PRICE))
-wait_until "cash dropped by the route price (${QUOTED_PRICE})" \
-  home_matches ".wallet.cash == ${CASH_AFTER_ROUTE1}"
+wait_until "cash dropped by the route price (${QUOTED_PRICE}), plus the staff payroll" \
+  cash_matches_with_flights "$CASH_AFTER_ROUTE1"
 wait_until "Home lists route DXB-LHR" \
   home_matches "any(.routes[]; .id == \"${ROUTE1_ID}\" and .from == \"DXB\" and .to == \"LHR\")"
 
@@ -345,8 +387,8 @@ check '.deliveryDueAt == null and .deliveredAt != null' "delivered"
 wait_until "Home fleet shows the aircraft, none on order" \
   home_matches '.fleet != null and .fleet.aircraft == 1 and .fleet.unassigned == 1 and .fleet.onOrder == 0'
 CASH_AFTER_AIRCRAFT=$((CASH_AFTER_ROUTE1 - ROUTE2_COST - AIRCRAFT_PRICE))
-wait_until "cash dropped by the second route and the aircraft" \
-  home_matches ".wallet.cash == ${CASH_AFTER_AIRCRAFT}"
+wait_until "cash dropped by the second route and the aircraft, plus the staff payroll" \
+  cash_matches_with_flights "$CASH_AFTER_AIRCRAFT"
 
 step "Assign it to DXB-AUH by a weekly schedule"
 api PUT "/api/fleet/aircraft/${AIRCRAFT_ID}/schedule" \
@@ -451,6 +493,49 @@ echo "ok: flights raised the cash by ${FLIGHTS_NET}"
 wait_until "Home shows a profit for the last settled day" \
   home_matches '.operations != null and .operations.profit > 0 and .operations.revenue > 0 and .operations.unpaid == false'
 
+# ------------------------------------------------------- round 10: staff and payroll (first player)
+
+step "Round 10: staff jobs from the hub, the open route and the aircraft"
+wait_until "jobs of the hub, the route and the aircraft, only agency workers" staff_matches \
+  '.jobs >= 25 and .byAsset.hubs == 25 and .byAsset.routes > 0 and .byAsset.aircraft > 0
+   and .jobs == .byAsset.hubs + .byAsset.routes + .byAsset.aircraft
+   and .agencyWorkers == .jobs and .permanentWorkers == 0 and .wages.hiringCost == 300'
+api POST /api/staff/hiring '{"workers":0}'
+expect_status 400
+check '.code == "staff.invalid_workers"' "hiring 0 workers is refused"
+api POST /api/staff/hiring '{"workers":100000}'
+expect_status 409
+check '.code == "staff.not_enough_agency_workers"' "hiring more than the agency workers is refused"
+
+step "Round 10: hire 10 agency workers permanently for 3,000"
+api POST /api/staff/hiring '{"workers":10}'
+expect_status 202
+check '.status == "PAYMENT_PENDING" and .workers == 10 and .cost == 3000 and .requestId != null' "hiring accepted"
+HIRING_ID="$(field .requestId)"
+wait_until "hiring HIRED" status_is "/api/staff/hiring/${HIRING_ID}" HIRED
+wait_until "10 permanent workers, nothing pending" staff_matches \
+  '.permanentWorkers == 10 and .agencyWorkers == .jobs - 10 and .idleWorkers == 0 and .pendingHiring == null'
+wait_until "a staff.hiring debit of 3,000 in the staff category" staff_debit_seen staff.hiring '.requestedAmount == 3000'
+wait_until "cash equals the purchases and sale plus the settled flights and the staff debits" \
+  cash_matches_with_flights "$CASH_AFTER_AIRCRAFT2"
+
+step "Round 10: the payroll is debited and subtracted in the structural profit"
+SAVED_TIMEOUT="$TIMEOUT"
+TIMEOUT=$((TIMEOUT > 240 ? TIMEOUT : 240))
+wait_until "a staff.payroll debit in the staff category" staff_debit_seen staff.payroll '.requestedAmount > 0'
+wait_until "a settled day with payroll > 0" payroll_day_settled
+TIMEOUT="$SAVED_TIMEOUT"
+check 'all(.[]; .structuralProfit == .revenue - .costs - .loanCharges - .payroll)' \
+  "every day: structuralProfit = revenue - costs - loanCharges - payroll"
+
+step "Round 10: retirement without idle staff is refused"
+api POST /api/staff/retirement '{"workers":1}'
+expect_status 409
+check '.code == "staff.not_enough_idle_workers"' "no idle staff to retire"
+api POST /api/staff/retirement '{"workers":0}'
+expect_status 400
+check '.code == "staff.invalid_workers"' "retiring 0 workers is refused"
+
 FIRST_USER="$USERNAME"
 
 # ------------------------------------------------- round 8: research and loans
@@ -543,15 +628,16 @@ R9_ROUTE_ID="$(field .routeId)"
 wait_until "route DXB-AUH ACTIVE" status_is "/api/network/routes/${R9_ROUTE_ID}" ACTIVE
 check ".hubId == \"${R9_HUB_ID}\"" "route belongs to the second player's hub"
 
-step "A settled day without flights carries the loan: structuralProfit = -loanCharges"
+step "A settled day without flights carries the loan and the payroll: structuralProfit = -(loanCharges + payroll)"
 SAVED_TIMEOUT="$TIMEOUT"
 TIMEOUT=$((TIMEOUT > 240 ? TIMEOUT : 240))
 wait_until "a settled day with positive loan charges" loan_charged_day_settled
 TIMEOUT="$SAVED_TIMEOUT"
-check 'all(.[]; .structuralProfit == .revenue - .costs - .loanCharges)' \
-  "every day: structuralProfit = revenue - costs - loanCharges"
-check 'any(.[]; .status == "SETTLED" and .loanCharges > 0 and .revenue == 0 and .structuralProfit == -.loanCharges)' \
-  "a day without flights: structuralProfit = -loanCharges"
+check 'all(.[]; .structuralProfit == .revenue - .costs - .loanCharges - .payroll)' \
+  "every day: structuralProfit = revenue - costs - loanCharges - payroll (round 10)"
+check 'any(.[]; .status == "SETTLED" and .loanCharges > 0 and .revenue == 0
+                and .structuralProfit == -(.loanCharges + .payroll))' \
+  "a day without flights: structuralProfit = -(loanCharges + payroll)"
 
 step "Progression: the standing gets a game day"
 SAVED_TIMEOUT="$TIMEOUT"
@@ -603,6 +689,50 @@ wait_until "Home standing block" home_matches \
 wait_until "Home seven-day strip with the structural profit" home_matches \
   '.operations != null and (.operations.lastSevenDays | length) >= 1
    and any(.operations.lastSevenDays[]; .structuralProfit != null and .structuralProfit < 0)'
+
+# ----------------------------------------------------- round 10: loan extension (second player)
+
+step "Round 10: extend a MINIBANK loan by one week"
+# A fresh 4-week loan, so the step does not depend on how far the round 8 loan has been paid back.
+api POST /api/banking/loans '{"bankId":"MINIBANK","principal":100000,"termWeeks":4}'
+expect_status 202
+EXT_LOAN_ID="$(field .loanId)"
+wait_until "the second loan is ACTIVE" status_is "/api/banking/loans/${EXT_LOAN_ID}" ACTIVE
+api GET /api/banking/banks
+expect_status 200
+LONGEST_WEEKS="$(field '[.[] | select(.bankId == "MINIBANK") | .termsWeeks | max][0]')"
+[[ "$LONGEST_WEEKS" =~ ^[0-9]+$ ]] || fail "no longest MINIBANK term"
+EXTENDED=""
+for attempt in 1 2 3 4 5; do
+  api GET "/api/banking/loans/${EXT_LOAN_ID}"
+  expect_status 200
+  check '.status == "ACTIVE"' "the loan is still ACTIVE"
+  if [[ "$(field .paymentPending)" == true ]]; then
+    echo "an installment is being paid, trying again"
+    sleep 2
+    continue
+  fi
+  WEEKS_BEFORE="$(field .weeksLeft)"
+  WEEKLY_BEFORE="$(field .weeklyPayment)"
+  CHARGES_BEFORE="$(field .charges)"
+  ((WEEKS_BEFORE < LONGEST_WEEKS)) || fail "the loan already runs the longest term (${WEEKS_BEFORE} weeks)"
+  api POST "/api/banking/loans/${EXT_LOAN_ID}/extend" '{"weeks":1}'
+  if [[ "$STATUS" == 409 && "$(field .code)" == banking.payment_pending ]]; then
+    echo "an installment started meanwhile, trying again"
+    sleep 2
+    continue
+  fi
+  expect_status 200
+  check ".weeksLeft == $((WEEKS_BEFORE + 1)) and .weeklyPayment <= ${WEEKLY_BEFORE} and .charges >= ${CHARGES_BEFORE}
+         and .total == .principal + .charges" "one week more, a lower or equal weekly payment, charges kept or grown"
+  EXTENDED=yes
+  break
+done
+[[ -n "$EXTENDED" ]] || fail "an installment kept the loan busy"
+# weeksLeft >= 1, so extending by the longest term always passes it (and no installment can race this).
+api POST "/api/banking/loans/${EXT_LOAN_ID}/extend" "$(jq -nc --argjson w "$LONGEST_WEEKS" '{weeks: $w}')"
+expect_status 400
+check '.code == "banking.invalid_term"' "an extension past the longest term (${LONGEST_WEEKS} weeks) is refused"
 
 echo
 echo "E2E SMOKE PASSED (users ${FIRST_USER} and ${USERNAME})"

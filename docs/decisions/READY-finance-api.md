@@ -1,8 +1,8 @@
 # READY: finance API (round 12 part 2, branch `feature/market-loans`)
 
-The banking endpoints of brief M-d and their web provider states exist on `feature/market-loans`. The operations
-forecast endpoint (`GET /api/operations/forecast`) and its three states follow after the merge of `feature/training`
-(this file is updated then; its shape is the frozen one of M-d).
+The banking endpoints of brief M-d, the operations forecast endpoint and every web provider state of brief M-e (banking,
+operations, fleet P12) exist on `feature/market-loans`, which also contains `feature/training` (merged before the
+forecast). The frontend agent can merge this branch and run `npm run test:pact` against the states below.
 
 ## Banking endpoints (player from the JWT)
 
@@ -33,13 +33,34 @@ forecast endpoint (`GET /api/operations/forecast`) and its three states follow a
 
 Fixed examples a consumer can rely on: bank `MINIBANK` (terms 4, 8, 12), principal `100000`, term `4`.
 
-## Operations (after the merge of `feature/training`)
+## Operations: `GET /api/operations/forecast` (player from the JWT)
 
-`GET /api/operations/forecast` → `{ gameDay | null, days: [ { gameDay, kind: "ACTUAL" | "ESTIMATE", turnover,
-flightCosts, loanCharges, payroll, structuralProfit } ] }`; states `<P> and has a forecast`, `<P> and has a forecast
-without yesterday's result`, `<P> and has no game day yet` (to be detailed in this file when they exist).
+```json
+{ "gameDay": "2026-12-14",
+  "days": [
+    { "gameDay": "2026-12-13", "kind": "ACTUAL",   "turnover": 26000, "flightCosts": 9200, "loanCharges": 1815, "payroll": 1200, "structuralProfit": 13785 },
+    { "gameDay": "2026-12-14", "kind": "ESTIMATE", "turnover": 27300, "flightCosts": 9400, "loanCharges": 1815, "payroll": 1200, "structuralProfit": 14885 },
+    { "gameDay": "2026-12-15", "kind": "ESTIMATE", "...": "" },
+    { "gameDay": "2026-12-22", "kind": "ESTIMATE", "...": "" } ] }
+```
 
-## Fleet (P12)
+Always four days in this order (`today − 1`, `today`, `today + 1`, `today + 8`); `days[3]` is the day a market loan
+taken today is judged on (its `structuralProfit` is the value to prefill the forecast with). Before the game world
+starts: `{ "gameDay": null, "days": [] }`. All numbers are integers; `structuralProfit` may be negative.
 
-States `<P> and has a paid order`, `<P> and has a rejected order`, `<P> and has a timed-out order` in fleet's
-`WebHttpPactProviderTest` (to be detailed in this file when they exist).
+| State (operations `WebHttpPactProviderTest`) | What it serves |
+|---|---|
+| `<P> and has a forecast` | the body above: game day 2026-12-14; 2026-12-13 `ACTUAL` (26000, 9200, 1815, 1200, 13785); 2026-12-14, 2026-12-15 and 2026-12-22 `ESTIMATE`, each (27300, 9400, 1815, 1200, 14885) |
+| `<P> and has a forecast without yesterday's result` | the same four days, all `ESTIMATE`, each (27300, 9400, 1815, 1200, 14885) |
+| `<P> and has no game day yet` | `{ "gameDay": null, "days": [] }` (the same state string also serves the round 9 characteristics with `gameDay` null) |
+
+## Fleet (P12): `GET /api/fleet/orders/{orderId}`
+
+| State (fleet `WebHttpPactProviderTest`) | What it serves |
+|---|---|
+| `<P> and has a paid order` | the order under the asked id with `status: "PAID"` (no aircraft created yet) |
+| `<P> and has a rejected order` | `status: "REJECTED"` |
+| `<P> and has a timed-out order` | `status: "TIMED_OUT"` |
+
+Each also answers quotes and new orders as `… and has an order being paid` does. The interactions can drop the status
+regex and match the exact status.

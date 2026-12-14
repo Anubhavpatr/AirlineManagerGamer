@@ -5,6 +5,171 @@
   "interactions": [
     {
       "comments": {
+        "testname": "com.airlinemanager.fleet.contract.pact.WorldHttpPactTest.anAirportIsRead(MockServer)",
+        "text": [
+
+        ]
+      },
+      "description": "a request for airport DXB",
+      "key": "88327293",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "airport DXB exists"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": [
+            "Bearer pact.consumer.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/world/airports/DXB"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "iata": "DXB",
+            "runwayCategory": 5
+          },
+          "contentType": "application/json; charset=UTF-8",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json; charset=UTF-8"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.runwayCategory": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json(;\\s?charset=[\\w\\-]+)?"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "testname": "com.airlinemanager.fleet.contract.pact.WorldHttpPactTest.anUnknownAirportIsEmpty(MockServer)",
+        "text": [
+
+        ]
+      },
+      "description": "a request for an unknown airport",
+      "key": "4db56575",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "airport ZZZ does not exist"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": [
+            "Bearer pact.consumer.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/world/airports/ZZZ"
+      },
+      "response": {
+        "status": 404
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "testname": "com.airlinemanager.fleet.contract.pact.WorldHttpPactTest.aBusyWorldIsUnavailable(MockServer)",
+        "text": [
+
+        ]
+      },
+      "description": "a request for an airport while the world data is busy",
+      "key": "d8668a7c",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "the world data is busy"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": [
+            "Bearer pact.consumer.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/world/airports/DXB"
+      },
+      "response": {
+        "status": 503
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
         "testname": "com.airlinemanager.fleet.contract.pact.WorldEventsPactTest.theGameClockIsCached(AsynchronousMessage)"
       },
       "contents": {
@@ -26,7 +191,7 @@
         "encoded": false
       },
       "description": "world.GameWorldStarted v1",
-      "key": "",
+      "key": "1993c9c5",
       "matchingRules": {
         "body": {
           "$.aggregateId": {

@@ -6,6 +6,8 @@ import com.airlinemanager.banking.domain.model.Installment;
 import com.airlinemanager.banking.domain.model.InstallmentStatus;
 import com.airlinemanager.banking.domain.model.Loan;
 import com.airlinemanager.banking.domain.model.LoanId;
+import com.airlinemanager.banking.domain.model.LoanKind;
+import com.airlinemanager.banking.domain.model.MarketForecast;
 import com.airlinemanager.banking.domain.model.LoanStatus;
 import com.airlinemanager.banking.domain.model.PaymentKind;
 import com.airlinemanager.banking.domain.model.PlayerId;
@@ -18,7 +20,9 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 /**
@@ -35,10 +39,13 @@ class LoanPersistenceAdapter implements LoanRepository {
     static final UUID BEFORE_ALL = new UUID(0, 0);
 
     private final LoanSpringDataRepository repository;
+    private final MarketForecastSpringDataRepository forecasts;
     private final EntityManager entityManager;
 
-    LoanPersistenceAdapter(LoanSpringDataRepository repository, EntityManager entityManager) {
+    LoanPersistenceAdapter(LoanSpringDataRepository repository, MarketForecastSpringDataRepository forecasts,
+                           EntityManager entityManager) {
         this.repository = repository;
+        this.forecasts = forecasts;
         this.entityManager = entityManager;
     }
 
@@ -51,9 +58,12 @@ class LoanPersistenceAdapter implements LoanRepository {
     public void insert(Loan loan) {
         LoanJpaEntity entity = LoanJpaEntity.newRow(loan.id().value(), loan.playerId().value(), loan.bankId().code(),
                 loan.principal(), loan.annualRateBp(), loan.charges(), loan.total(), loan.termWeeks(),
-                loan.disburseRequestId().value(), loan.requestedAt());
+                loan.disburseRequestId().value(), loan.requestedAt()).withKind(loan.kind().name());
         apply(entity, loan);
         repository.saveAndFlush(entity);
+        // Round 12: a market loan's forecast row is new with the loan (its write-once columns; ADR 0042).
+        loan.forecast().ifPresent(f -> forecasts.saveAndFlush(MarketForecastJpaEntity.newRow(f.loanId().value(),
+                f.playerId().value(), f.forecastGameDay(), f.forecast())));
     }
 
     /**
@@ -71,23 +81,29 @@ class LoanPersistenceAdapter implements LoanRepository {
 
     @Override
     public Optional<Loan> findById(LoanId loanId) {
-        return repository.findById(loanId.value()).map(LoanPersistenceAdapter::toDomain);
+        return repository.findById(loanId.value()).map(this::withForecast);
     }
 
     @Override
     public Optional<Loan> findByIdForUpdate(LoanId loanId) {
-        return repository.findByIdForUpdate(loanId.value()).map(LoanPersistenceAdapter::toDomain);
+        return repository.findByIdForUpdate(loanId.value()).map(this::withForecast);
     }
 
     @Override
     public Optional<Loan> findByIdForUpdateSkipLocked(LoanId loanId) {
-        return repository.findByIdForUpdateSkipLocked(loanId.value()).map(LoanPersistenceAdapter::toDomain);
+        return repository.findByIdForUpdateSkipLocked(loanId.value()).map(this::withForecast);
     }
 
+    /** The player's loans with the forecasts of their market loans (one more query, by loan id). */
     @Override
     public List<Loan> findByPlayer(PlayerId playerId) {
-        return repository.findByPlayerIdOrderByRequestedAtDescLoanIdDesc(playerId.value()).stream()
-                .map(LoanPersistenceAdapter::toDomain).toList();
+        List<LoanJpaEntity> rows = repository.findByPlayerIdOrderByRequestedAtDescLoanIdDesc(playerId.value());
+        List<UUID> market = rows.stream().filter(r -> LoanKind.MARKET.name().equals(r.getKind()))
+                .map(LoanJpaEntity::getId).toList();
+        Map<UUID, MarketForecast> byLoan = market.isEmpty() ? Map.of()
+                : forecasts.findByLoanIdIn(market).stream().map(MarketForecastPersistenceAdapter::toDomain)
+                        .collect(Collectors.toMap(f -> f.loanId().value(), f -> f));
+        return rows.stream().map(r -> withKind(r, byLoan.get(r.getId()))).toList();
     }
 
     /** Native: one statement over the three places a request id can live (all three are unique). */
@@ -111,10 +127,21 @@ class LoanPersistenceAdapter implements LoanRepository {
     @Override
     public List<Loan> findPaymentOverdueForUpdateSkipLocked(Instant cutoff, int maxDisbursementResends, int limit) {
         return repository.findPaymentOverdueForUpdateSkipLocked(cutoff, maxDisbursementResends, limit).stream()
-                .map(LoanPersistenceAdapter::toDomain).toList();
+                .map(this::withForecast).toList();
     }
 
     // --- mapping -------------------------------------------------------------------------------------
+
+    /** A market loan's forecast is read (plain, never locked here: judging locks it after the rating row). */
+    private Loan withForecast(LoanJpaEntity e) {
+        MarketForecast forecast = LoanKind.MARKET.name().equals(e.getKind())
+                ? forecasts.findById(e.getId()).map(MarketForecastPersistenceAdapter::toDomain).orElse(null) : null;
+        return withKind(e, forecast);
+    }
+
+    private static Loan withKind(LoanJpaEntity e, MarketForecast forecast) {
+        return Loan.restore(toDomain(e), LoanKind.valueOf(e.getKind()), forecast);
+    }
 
     private static void apply(LoanJpaEntity entity, Loan loan) {
         entity.applyAmounts(loan.charges(), loan.total());

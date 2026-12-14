@@ -34,12 +34,21 @@ public record LoanQuote(BankId bankId, long principal, int termWeeks, int annual
      * @throws InvalidAmountException principal below {@link LoanRules#MIN_PRINCIPAL}
      */
     public static LoanQuote of(Bank bank, int dailyRateBp, long principal, int termWeeks) {
+        return of(bank, dailyRateBp, principal, termWeeks, null);
+    }
+
+    /**
+     * Round 12 (brief M-a): a market loan's price, the loan rate moved by {@code ratingAdjustmentBp} and floored at
+     * 100 bp ({@link MarketQuote#adjustedRateBp}); {@code null}: an express loan, unchanged.
+     */
+    public static LoanQuote of(Bank bank, int dailyRateBp, long principal, int termWeeks, Integer ratingAdjustmentBp) {
         Preconditions.requireNonNull(bank, INVALID, "bank is required");
         bank.requireTerm(termWeeks);
         if (principal < LoanRules.MIN_PRINCIPAL) {
             throw new InvalidAmountException("The smallest loan is " + LoanRules.MIN_PRINCIPAL + ", not " + principal);
         }
-        int rate = loanRateBp(bank, dailyRateBp, termWeeks);
+        int rate = ratingAdjustmentBp == null ? loanRateBp(bank, dailyRateBp, termWeeks)
+                : MarketQuote.adjustedRateBp(loanRateBp(bank, dailyRateBp, termWeeks), ratingAdjustmentBp);
         long charges = charges(principal, rate, termWeeks);
         long total = Math.addExact(principal, charges);
         return new LoanQuote(bank.id(), principal, termWeeks, rate, charges, total,

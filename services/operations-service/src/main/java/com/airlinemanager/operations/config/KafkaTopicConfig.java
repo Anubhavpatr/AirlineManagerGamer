@@ -67,6 +67,11 @@ class KafkaTopicConfig {
     }
 
     @Bean
+    NewTopic workforceEventsDeadLetterTopic() {
+        return topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WORKFORCE_EVENTS, group));
+    }
+
+    @Bean
     NewTopic standingEventsDeadLetterTopic() {
         return topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.STANDING_EVENTS, group));
     }

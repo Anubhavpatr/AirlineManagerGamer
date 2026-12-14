@@ -49,6 +49,10 @@ class DailyResultJpaEntity {
     @Column(name = "loan_charges", nullable = false)
     private long loanCharges;
 
+    /** Round 10 (V5): the daily payroll at settlement; 0 for older rows. */
+    @Column(name = "payroll", nullable = false)
+    private long payroll;
+
     @Column(name = "status", nullable = false)
     private String status;
 
@@ -66,9 +70,10 @@ class DailyResultJpaEntity {
     }
 
     DailyResultJpaEntity(UUID resultId, UUID playerId, LocalDate gameDay, long revenue, long costs, long profit,
-                         long carriedLoss, long loanCharges, String status, Instant computedAt, Instant resolvedAt,
-                         List<RouteDayLineEmbeddable> lines) {
+                         long carriedLoss, long loanCharges, long payroll, String status, Instant computedAt,
+                         Instant resolvedAt, List<RouteDayLineEmbeddable> lines) {
         this.loanCharges = loanCharges;
+        this.payroll = payroll;
         this.resultId = resultId;
         this.playerId = playerId;
         this.gameDay = gameDay;
@@ -92,6 +97,7 @@ class DailyResultJpaEntity {
     LocalDate getGameDay() { return gameDay; }
     long getCarriedLoss() { return carriedLoss; }
     long getLoanCharges() { return loanCharges; }
+    long getPayroll() { return payroll; }
     String getStatus() { return status; }
     Instant getComputedAt() { return computedAt; }
     Instant getResolvedAt() { return resolvedAt; }

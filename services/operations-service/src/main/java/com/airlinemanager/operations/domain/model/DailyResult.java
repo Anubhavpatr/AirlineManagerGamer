@@ -28,6 +28,10 @@ import java.util.UUID;
  * <p>Round 9 (brief B1): {@code loanCharges} = one seventh of the player's weekly loan payments, read at
  * settlement and stored (a recomputation reads the stored value); accounting only, the wallet still moves the
  * net amount above. {@code structuralProfit = revenue − costs − loanCharges}.
+ *
+ * <p>Round 10 (brief B1): {@code payroll} = the player's daily payroll replicated from staff, read at settlement
+ * and stored; accounting only (staff's own job pays it). {@code structuralProfit = revenue − costs − loanCharges −
+ * payroll}.
  */
 public final class DailyResult extends AggregateRoot<DailyResult.Id> {
 
@@ -48,13 +52,14 @@ public final class DailyResult extends AggregateRoot<DailyResult.Id> {
     private final long costs;
     private final long carriedLoss;
     private final long loanCharges;
+    private final long payroll;
     private final RequestId requestId;
     private final Instant computedAt;
     private ResultStatus status;
     private Instant resolvedAt;
 
-    private DailyResult(Id id, List<RouteDayLine> lines, long carriedLoss, long loanCharges, RequestId requestId,
-                        ResultStatus status, Instant computedAt, Instant resolvedAt) {
+    private DailyResult(Id id, List<RouteDayLine> lines, long carriedLoss, long loanCharges, long payroll,
+                        RequestId requestId, ResultStatus status, Instant computedAt, Instant resolvedAt) {
         this.id = Preconditions.requireNonNull(id, INVALID, "id is required");
         this.lines = List.copyOf(Preconditions.requireNonNull(lines, INVALID, "lines are required"));
         Preconditions.require(this.lines.stream().map(RouteDayLine::routeId).distinct().count() == this.lines.size(),
@@ -65,6 +70,8 @@ public final class DailyResult extends AggregateRoot<DailyResult.Id> {
         this.carriedLoss = carriedLoss;
         Preconditions.require(loanCharges >= 0, INVALID, "loanCharges must not be negative");
         this.loanCharges = loanCharges;
+        Preconditions.require(payroll >= 0, INVALID, "payroll must not be negative");
+        this.payroll = payroll;
         this.requestId = Preconditions.requireNonNull(requestId, INVALID, "requestId is required");
         Preconditions.require(requestId.equals(SettlementRequestIds.of(id.playerId(), id.gameDay())), INVALID,
                 "The request id is derived from player and game day");
@@ -88,9 +95,15 @@ public final class DailyResult extends AggregateRoot<DailyResult.Id> {
     /** As {@link #settle(PlayerId, LocalDate, List, long, Instant)}, with the day's loan charges (round 9, B1). */
     public static DailyResult settle(PlayerId playerId, LocalDate gameDay, List<RouteDayLine> lines, long carriedLoss,
                                      long loanCharges, Instant now) {
+        return settle(playerId, gameDay, lines, carriedLoss, loanCharges, 0, now);
+    }
+
+    /** As above, with the day's loan charges and payroll (round 10, B1). */
+    public static DailyResult settle(PlayerId playerId, LocalDate gameDay, List<RouteDayLine> lines, long carriedLoss,
+                                     long loanCharges, long payroll, Instant now) {
         Id id = new Id(playerId, gameDay);
         RequestId requestId = SettlementRequestIds.of(playerId, gameDay);
-        DailyResult result = new DailyResult(id, lines, carriedLoss, loanCharges, requestId,
+        DailyResult result = new DailyResult(id, lines, carriedLoss, loanCharges, payroll, requestId,
                 ResultStatus.PENDING_PAYMENT, now, null);
         long net = result.netAmount();
         if (net > 0) {
@@ -114,7 +127,14 @@ public final class DailyResult extends AggregateRoot<DailyResult.Id> {
     /** Rehydrates from persistence with the stored loan charges. Records no events. */
     public static DailyResult restore(PlayerId playerId, LocalDate gameDay, List<RouteDayLine> lines, long carriedLoss,
                                       long loanCharges, ResultStatus status, Instant computedAt, Instant resolvedAt) {
-        return new DailyResult(new Id(playerId, gameDay), lines, carriedLoss, loanCharges,
+        return restore(playerId, gameDay, lines, carriedLoss, loanCharges, 0, status, computedAt, resolvedAt);
+    }
+
+    /** Rehydrates from persistence with the stored loan charges and payroll. Records no events. */
+    public static DailyResult restore(PlayerId playerId, LocalDate gameDay, List<RouteDayLine> lines, long carriedLoss,
+                                      long loanCharges, long payroll, ResultStatus status, Instant computedAt,
+                                      Instant resolvedAt) {
+        return new DailyResult(new Id(playerId, gameDay), lines, carriedLoss, loanCharges, payroll,
                 SettlementRequestIds.of(playerId, gameDay), status, computedAt, resolvedAt);
     }
 
@@ -155,13 +175,13 @@ public final class DailyResult extends AggregateRoot<DailyResult.Id> {
         status = ResultStatus.UNPAID;
         resolvedAt = now;
         registerEvent(new DailyResultUnpaid(UUID.randomUUID(), now, id.playerId(), id.gameDay(), -netAmount(), reason,
-                profit(), revenue, costs, loanCharges, structuralProfit()));
+                profit(), revenue, costs, loanCharges, structuralProfit(), payroll));
         return PaymentOutcome.REJECTED;
     }
 
     private void registerSettled(Instant now) {
         registerEvent(new DailyResultSettled(UUID.randomUUID(), now, id.playerId(), id.gameDay(), revenue, costs,
-                profit(), passengers(), lines.size(), loanCharges, structuralProfit()));
+                profit(), passengers(), lines.size(), loanCharges, structuralProfit(), payroll));
     }
 
     private void requireOwnRequest(RequestId answered) {
@@ -185,9 +205,12 @@ public final class DailyResult extends AggregateRoot<DailyResult.Id> {
         return revenue - costs;
     }
 
-    /** {@code revenue − costs − loanCharges} (round 9, B1): the number stars and the ranking follow. */
+    /**
+     * {@code revenue − costs − loanCharges − payroll} (round 9, B1; payroll since round 10, B1): the number stars and
+     * the ranking follow.
+     */
     public long structuralProfit() {
-        return profit() - loanCharges;
+        return profit() - loanCharges - payroll;
     }
 
     public long passengers() {
@@ -203,6 +226,7 @@ public final class DailyResult extends AggregateRoot<DailyResult.Id> {
     public long costs() { return costs; }
     public long carriedLoss() { return carriedLoss; }
     public long loanCharges() { return loanCharges; }
+    public long payroll() { return payroll; }
     public RequestId requestId() { return requestId; }
     public ResultStatus status() { return status; }
     public Instant computedAt() { return computedAt; }

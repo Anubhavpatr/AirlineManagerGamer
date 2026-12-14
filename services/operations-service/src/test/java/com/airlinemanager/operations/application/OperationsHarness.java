@@ -67,6 +67,7 @@ final class OperationsHarness {
     final InMemoryFakes.Airports airports = new InMemoryFakes.Airports();
     final InMemoryFakes.Discounts discounts = new InMemoryFakes.Discounts();
     final InMemoryFakes.LoanCharges loanCharges = new InMemoryFakes.LoanCharges();
+    final InMemoryFakes.PayrollRates payrollRates = new InMemoryFakes.PayrollRates();
     final InMemoryFakes.Spending spending = new InMemoryFakes.Spending();
     final InMemoryFakes.Allocations allocations = new InMemoryFakes.Allocations();
     final DaySettlement daySettlement = new DaySettlement(CALCULATOR);
@@ -92,9 +93,11 @@ final class OperationsHarness {
     final StudyTimeoutService studyTimeout = new StudyTimeoutService(studies, events, clock, PAYMENT_TIMEOUT);
     final GetResultsService getResults = new GetResultsService(results);
     final SettlementService settlement = new SettlementService(cursors, results, dayCharacteristics, loanCharges,
-            events, daySettlement, clocks, clock, CATCH_UP_DAYS);
+            payrollRates, events, daySettlement, clocks, clock, CATCH_UP_DAYS);
     final com.airlinemanager.operations.application.service.ReplicateLoanChargesService replicateLoans =
             new com.airlinemanager.operations.application.service.ReplicateLoanChargesService(loanCharges, inbox);
+    final com.airlinemanager.operations.application.service.ReplicatePayrollRateService replicatePayroll =
+            new com.airlinemanager.operations.application.service.ReplicatePayrollRateService(payrollRates, inbox);
     final com.airlinemanager.operations.application.service.ReplicateAllocationsService replicateAllocations =
             new com.airlinemanager.operations.application.service.ReplicateAllocationsService(allocations, inbox);
     final com.airlinemanager.operations.application.service.ChangeSpendingLevelService changeSpending =

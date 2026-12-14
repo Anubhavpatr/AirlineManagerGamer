@@ -446,4 +446,91 @@ final class InMemoryFakes {
             return Map.copyOf(totals.getOrDefault(playerId, Map.of()));
         }
     }
+
+    /** {@code service_setting_history}; records the locks taken. */
+    static final class ServiceSettingsFake implements com.airlinemanager.operations.application.port.out.ServiceSettingsRepository {
+        final List<com.airlinemanager.operations.domain.model.ServiceSettingChange> rows = new ArrayList<>();
+        final List<String> locks = new ArrayList<>();
+
+        @Override
+        public Optional<com.airlinemanager.operations.domain.model.ServiceSettingChange> findNewestForUpdate(
+                PlayerId playerId, com.airlinemanager.operations.domain.model.ServiceId serviceId) {
+            locks.add("row:" + playerId + ":" + serviceId);
+            return Optional.ofNullable(findNewest(playerId).get(serviceId));
+        }
+
+        @Override
+        public void lockFirstChange(PlayerId playerId, com.airlinemanager.operations.domain.model.ServiceId serviceId) {
+            locks.add("advisory:" + playerId + ":" + serviceId);
+        }
+
+        @Override
+        public void insert(com.airlinemanager.operations.domain.model.ServiceSettingChange change) {
+            if (rows.stream().anyMatch(r -> r.playerId().equals(change.playerId()) && r.serviceId() == change.serviceId()
+                    && r.effectiveFrom().equals(change.effectiveFrom()))) {
+                throw new IllegalStateException("duplicate key");
+            }
+            rows.add(change);
+        }
+
+        @Override
+        public Map<com.airlinemanager.operations.domain.model.ServiceId,
+                com.airlinemanager.operations.domain.model.ServiceSettingChange> findNewest(PlayerId playerId) {
+            Map<com.airlinemanager.operations.domain.model.ServiceId,
+                    com.airlinemanager.operations.domain.model.ServiceSettingChange> newest = new HashMap<>();
+            for (var r : rows) {
+                if (r.playerId().equals(playerId)) {
+                    newest.merge(r.serviceId(), r, (a, b) -> a.effectiveFrom().isAfter(b.effectiveFrom()) ? a : b);
+                }
+            }
+            return newest;
+        }
+
+        @Override
+        public com.airlinemanager.operations.domain.model.ServiceSettings settingsOn(PlayerId playerId, LocalDate day) {
+            Map<com.airlinemanager.operations.domain.model.ServiceId, LocalDate> from = new HashMap<>();
+            Map<com.airlinemanager.operations.domain.model.ServiceId, Integer> settings = new HashMap<>();
+            for (var r : rows) {
+                if (r.playerId().equals(playerId) && !r.effectiveFrom().isAfter(day)
+                        && (from.get(r.serviceId()) == null || r.effectiveFrom().isAfter(from.get(r.serviceId())))) {
+                    from.put(r.serviceId(), r.effectiveFrom());
+                    settings.put(r.serviceId(), r.setting());
+                }
+            }
+            return new com.airlinemanager.operations.domain.model.ServiceSettings(settings);
+        }
+    }
+
+    /** {@code service_unlock}: insert if absent, never updated. */
+    static final class ServiceUnlocksFake implements com.airlinemanager.operations.application.port.out.ServiceUnlocks {
+        final List<com.airlinemanager.operations.domain.model.ServiceUnlock> rows = new ArrayList<>();
+
+        @Override
+        public boolean insertIfAbsent(com.airlinemanager.operations.domain.model.ServiceUnlock unlock) {
+            if (rows.stream().anyMatch(r -> r.playerId().equals(unlock.playerId()) && r.serviceId() == unlock.serviceId()
+                    && r.side() == unlock.side())) {
+                return false;
+            }
+            return rows.add(unlock);
+        }
+
+        @Override
+        public java.util.Set<com.airlinemanager.operations.domain.model.ServiceSide> sidesOf(PlayerId playerId,
+                com.airlinemanager.operations.domain.model.ServiceId serviceId) {
+            return all(playerId).getOrDefault(serviceId, java.util.Set.of());
+        }
+
+        @Override
+        public Map<com.airlinemanager.operations.domain.model.ServiceId,
+                java.util.Set<com.airlinemanager.operations.domain.model.ServiceSide>> all(PlayerId playerId) {
+            Map<com.airlinemanager.operations.domain.model.ServiceId,
+                    java.util.Set<com.airlinemanager.operations.domain.model.ServiceSide>> all = new HashMap<>();
+            for (var r : rows) {
+                if (r.playerId().equals(playerId)) {
+                    all.computeIfAbsent(r.serviceId(), k -> new java.util.HashSet<>()).add(r.side());
+                }
+            }
+            return all;
+        }
+    }
 }

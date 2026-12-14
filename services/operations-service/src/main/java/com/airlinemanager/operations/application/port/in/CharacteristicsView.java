@@ -18,8 +18,16 @@ import java.util.Map;
  * @param values               today's values (today's level in force, today's flights)
  * @param researchPoints       the allocated research points of the five allocatable characteristics
  * @param effects              today's bonuses and cost multiplier
+ * @param servicePoints        {@code S[c]} of today's service settings, every characteristic (round 11)
  */
 public record CharacteristicsView(LocalDate gameDay, SpendingLevel spendingLevel, Instant spendingChangeableAt,
                                   CharacteristicValues values, Map<Characteristic, Integer> researchPoints,
-                                  DayEffects effects) {
+                                  DayEffects effects, Map<Characteristic, Integer> servicePoints) {
+
+    /** Without services (every service point 0). */
+    public CharacteristicsView(LocalDate gameDay, SpendingLevel spendingLevel, Instant spendingChangeableAt,
+                               CharacteristicValues values, Map<Characteristic, Integer> researchPoints,
+                               DayEffects effects) {
+        this(gameDay, spendingLevel, spendingChangeableAt, values, researchPoints, effects, Map.of());
+    }
 }

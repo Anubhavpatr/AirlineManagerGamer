@@ -72,7 +72,7 @@ public final class ResearchTree {
                 .orElse(true);
     }
 
-    /** Non-bonus GENERAL items of {@code level} that are DONE. */
+    /** GENERAL items of {@code level} that count for the level rule (not bonus, not fleet) and are DONE. */
     public long doneCountingForLevel(int level, Set<ResearchId> done) {
         return done.stream().map(items::get).filter(i -> i != null && i.countsForLevel(level)).count();
     }
@@ -84,6 +84,7 @@ public final class ResearchTree {
         int simulation = 0;
         boolean cargo = false;
         long points = 0;
+        int purchaseCap = 0;
         for (ResearchId id : done) {
             ResearchItem item = items.get(id);
             if (item == null) {
@@ -96,10 +97,11 @@ public final class ResearchTree {
                 case SIMULATION_DISCOUNT_PERCENT -> simulation = Math.max(simulation, e.value().intValue());
                 case CARGO_UNLOCKED -> cargo = true;
                 case CHARACTERISTIC_POINTS -> points += e.value();
-                case BANK_UNLOCK, AIRCRAFT_UNLOCK -> { }
+                case PURCHASE_DISCOUNT_CAP_BP -> purchaseCap = Math.max(purchaseCap, e.value().intValue());
+                case BANK_UNLOCK, AIRCRAFT_UNLOCK, SERVICE_UNLOCK -> { }
             }
         }
-        return new ResearchTotals(lab, audit, simulation, cargo, points);
+        return new ResearchTotals(lab, audit, simulation, cargo, points, purchaseCap);
     }
 
     /**
@@ -116,6 +118,7 @@ public final class ResearchTree {
             case LAB_LEVEL -> totals.labLevel();
             case AUDIT_DISCOUNT_PERCENT -> totals.auditDiscountPercent();
             case SIMULATION_DISCOUNT_PERCENT -> totals.simulationDiscountPercent();
+            case PURCHASE_DISCOUNT_CAP_BP -> totals.purchaseDiscountCapBp();
             default -> throw new IllegalStateException("not a total: " + effect.kind());
         };
         return List.of(effect.withValue(total));

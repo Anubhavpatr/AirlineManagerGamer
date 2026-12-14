@@ -24,6 +24,8 @@ public final class ConsumedTopics {
     public static final String RESEARCH_COMPLETED = "research.ResearchCompleted";
     public static final String AUDIT_DISCOUNT_PERCENT = "AUDIT_DISCOUNT_PERCENT";
     public static final String SIMULATION_DISCOUNT_PERCENT = "SIMULATION_DISCOUNT_PERCENT";
+    /** Round 11 (ADR 0038): {@code ref} = {@code <SERVICE_ID>:PREMIUM|BUDGET}. */
+    public static final String SERVICE_UNLOCK = "SERVICE_UNLOCK";
 
     /** Round 9 (brief B1): loan events for the daily loan charges. */
     public static final String LOAN_EVENTS = "banking.loan.events.v1";

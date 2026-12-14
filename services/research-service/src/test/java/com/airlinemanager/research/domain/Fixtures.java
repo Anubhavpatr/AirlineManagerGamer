@@ -133,6 +133,62 @@ public final class Fixtures {
         return items;
     }
 
+    /** Round 11 brief S-a: the twelve passenger services in catalogue order, with their label and group. */
+    public static final List<String[]> SERVICES = List.of(
+            new String[] {"DESKS", "Desks and queues", "GROUND"},
+            new String[] {"LOUNGES", "Lounges", "GROUND"},
+            new String[] {"BAGGAGE", "Baggage handling", "GROUND"},
+            new String[] {"GATES", "Gate service", "GROUND"},
+            new String[] {"SEAT_PITCH", "Seat pitch", "CABIN"},
+            new String[] {"CATERING", "Catering", "CABIN"},
+            new String[] {"ENTERTAINMENT", "In-flight entertainment", "CABIN"},
+            new String[] {"CREW_RATIO", "Cabin crew ratio", "CABIN"},
+            new String[] {"STOPOVERS", "Stopover stays", "PARTNERS"},
+            new String[] {"RAIL_LINKS", "Rail and coach links", "PARTNERS"},
+            new String[] {"CLUB", "Frequent-flyer club", "PARTNERS"},
+            new String[] {"SAFETY_AUDITS", "Safety audits", "PARTNERS"});
+
+    /**
+     * Round 11 brief S-c and F-a: two {@code SRV-*} items per service (level 1: GROUND and CABIN, general level 1
+     * with 2 done, 400,000 R$, 600 s; level 2: PARTNERS, general level 2 with 2 done, 1,200,000 R$, 1,800 s) and
+     * {@code GEN-FLEET-1..3} (levels 2..4, 800,000 / 2,400,000 / 6,000,000 R$, 900 / 2,700 / 7,200 s, caps
+     * 800 / 1,000 / 1,200 bp, each needing the previous one and its level's rule).
+     */
+    public static List<ResearchItem> round11Items() {
+        List<ResearchItem> items = new ArrayList<>();
+        for (String[] service : SERVICES) {
+            int level = service[2].equals("PARTNERS") ? 2 : 1;
+            long cost = level == 1 ? 400_000 : 1_200_000;
+            Duration duration = Duration.ofSeconds(level == 1 ? 600 : 1_800);
+            for (String side : new String[] {"PREMIUM", "BUDGET"}) {
+                items.add(new ResearchItem(id("SRV-" + service[0] + "-" + side), Track.SERVICES, level,
+                        ResearchKind.SERVICE, service[1] + ": " + side.toLowerCase(), cost, duration, List.of(),
+                        new GeneralRequirement(level, 2), Effect.of(EffectKind.SERVICE_UNLOCK, service[0] + ":" + side, null)));
+            }
+        }
+        long[] fleetCosts = {800_000, 2_400_000, 6_000_000};
+        long[] fleetSeconds = {900, 2_700, 7_200};
+        long[] caps = {800, 1_000, 1_200};
+        for (int n = 1; n <= 3; n++) {
+            items.add(new ResearchItem(id("GEN-FLEET-" + n), Track.GENERAL, n + 1, ResearchKind.FLEET,
+                    "Fleet purchasing " + ROMAN[n - 1], fleetCosts[n - 1], Duration.ofSeconds(fleetSeconds[n - 1]),
+                    n == 1 ? List.of() : List.of(id("GEN-FLEET-" + (n - 1))), new GeneralRequirement(n, 3),
+                    Effect.of(EffectKind.PURCHASE_DISCOUNT_CAP_BP, null, caps[n - 1])));
+        }
+        return items;
+    }
+
+    /** The round 8 tree plus the round 11 items: what V1 and V2 seed together. */
+    public static List<ResearchItem> allItems() {
+        List<ResearchItem> items = new ArrayList<>(briefItems());
+        items.addAll(round11Items());
+        return items;
+    }
+
+    public static ResearchTree fullTree() {
+        return new ResearchTree(allItems());
+    }
+
     private static String titleCase(String s) {
         return s.charAt(0) + s.substring(1).toLowerCase();
     }

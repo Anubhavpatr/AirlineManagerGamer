@@ -17,8 +17,13 @@ import com.airlinemanager.world.application.port.in.ListAirportsQuery;
 import com.airlinemanager.world.application.port.in.ListContinentsQuery;
 import com.airlinemanager.world.application.port.in.ListCountriesQuery;
 import com.airlinemanager.world.application.port.in.ListCountryAirportsQuery;
+import com.airlinemanager.world.application.port.in.ContinentSummary;
+import com.airlinemanager.world.application.port.in.CountrySummary;
 import com.airlinemanager.world.config.SecurityConfig;
 import com.airlinemanager.world.domain.exception.AirportNotFoundException;
+import com.airlinemanager.world.domain.exception.CountryNotFoundException;
+import com.airlinemanager.world.domain.model.Continent;
+import com.airlinemanager.world.domain.model.CountryCode;
 import com.airlinemanager.world.domain.model.AirportMarketRules;
 import com.airlinemanager.world.domain.model.Iata;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +39,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -44,6 +51,8 @@ import static org.mockito.BDDMockito.given;
  * the query ports stubbed per provider state. The JWT decoder is mocked so the consumer's example bearer token is
  * accepted while a request without one would still be refused (401). With {@code @WebMvcTest} the junit5spring
  * README requires {@link PactVerificationInvocationContextProvider}, not {@code PactVerificationSpringProvider}.
+ * Round 10 (ADR 0034): also the frontend's {@code web-world-service.json}, whose state is the login of the pact
+ * player ({@code player <uuid> is logged in}); world data is the same for every player.
  * Message interactions of the same files are verified by {@code WorldMessagePactProviderTest}.
  */
 @Tag("pact-provider")
@@ -92,5 +101,16 @@ class WorldHttpPactProviderTest {
     @State("the world data is busy")
     void worldBusy() {
         given(getAirport.getAirport(any())).willThrow(new PessimisticLockingFailureException("lock timeout"));
+    }
+
+    @State("player 11111111-2222-4333-8444-555555555555 is logged in")
+    void webPlayerLoggedIn() {
+        AirportView dxb = AirportView.of(WorldTestData.dxb(), AirportMarketRules.DEFAULT);
+        given(listAirports.listAirports("dub")).willReturn(List.of(dxb));
+        given(listContinents.listContinents()).willReturn(List.of(new ContinentSummary(Continent.AS, 48, 310)));
+        given(listCountries.listCountries(Continent.AS)).willReturn(List.of(new CountrySummary(WorldTestData.AE, 6)));
+        given(listCountryAirports.listAirports(CountryCode.parse("AE"))).willReturn(List.of(dxb));
+        given(listCountryAirports.listAirports(CountryCode.parse("ZZ")))
+                .willThrow(new CountryNotFoundException(CountryCode.parse("ZZ")));
     }
 }

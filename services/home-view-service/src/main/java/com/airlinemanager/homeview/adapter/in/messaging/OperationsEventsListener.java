@@ -32,12 +32,17 @@ class OperationsEventsListener {
 
     /** Our reading of {@code DailyResultSettled} v1 ({@code passengers} and {@code routes} are not shown on Home). */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record DailyResultSettledV1(String playerId, String gameDay, Long revenue, Long costs, Long profit) {
+    record DailyResultSettledV1(String playerId, String gameDay, Long revenue, Long costs, Long profit,
+                                Long structuralProfit) {
     }
 
-    /** Our reading of {@code DailyResultUnpaid} v1 ({@code reason} is not shown on Home). */
+    /**
+     * Our reading of {@code DailyResultUnpaid} v1 ({@code reason} is not shown on Home); the round 9 fields
+     * {@code profit}, {@code revenue}, {@code costs}, {@code structuralProfit} are optional.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record DailyResultUnpaidV1(String playerId, String gameDay, Long amount) {
+    record DailyResultUnpaidV1(String playerId, String gameDay, Long amount, Long profit, Long revenue, Long costs,
+                               Long structuralProfit) {
     }
 
     private final ProjectOperationsUseCase projectOperations;
@@ -63,13 +68,14 @@ class OperationsEventsListener {
             player = p.playerId();
             outcome = projectOperations.dailyResultSettled(new DailyResultSettledFact(envelope.eventId(),
                     envelope.occurredAt(), PlayerId.of(p.playerId()), gameDay(p.gameDay()), p.revenue(), p.costs(),
-                    p.profit()));
+                    p.profit(), p.structuralProfit()));
         } else {
             DailyResultUnpaidV1 p = reader.payload(envelope, DailyResultUnpaidV1.class);
             require(p.amount() != null && p.amount() >= 0, "DailyResultUnpaid without a non-negative amount");
             player = p.playerId();
             outcome = projectOperations.dailyResultUnpaid(new DailyResultUnpaidFact(envelope.eventId(),
-                    envelope.occurredAt(), PlayerId.of(p.playerId()), gameDay(p.gameDay()), p.amount()));
+                    envelope.occurredAt(), PlayerId.of(p.playerId()), gameDay(p.gameDay()), p.amount(), p.profit(),
+                    p.revenue(), p.costs(), p.structuralProfit()));
         }
         log.info("{} {} for player {}: {}", envelope.eventType(), envelope.eventId(), player, outcome);
     }

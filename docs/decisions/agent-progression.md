@@ -87,3 +87,35 @@ every choice below is the recommended or simplest one consistent with the brief 
 - **D15. `DailyResultUnpaid.profit`** = `revenue − costs` of the day (round 7 meaning), not `−amount`.
 - **D16. Operations declares the DLTs** of its two new consumed topics; the topics themselves are created by their
   producers (banking, progression), as for the existing consumed topics.
+
+### Progression (A)
+
+- **D17. Ranking stars** in a snapshot are the stars of the average ending at that day (what `RankRecorded`
+  carries), not the player's current stars; with equal averages the stars tie-break is then always equal and
+  the first-day and `playerId` tie-breaks decide.
+- **D18. Catch-up**: the cursor's next day is `max(lastBuilt + 1, D − 1)` (`D` = the day that ended); one run of
+  the job builds at most two snapshots (one mini transaction each); skipped days are logged by the job (the
+  application service returns the count: no logging in the application layer, ArchUnit rule).
+- **D19. An existing snapshot** for the due day (built by another replica) only advances the cursor.
+- **D20. `players`** in `GET /ranking` counts the entries of the filter (paging); `me` is the caller's line of
+  the whole snapshot (its overall position) whatever the filter; `RankRecorded.players` is the snapshot size.
+- **D21. Unknown display name** (the player event has not arrived): `"Unknown airline"`; names are replicated with
+  one conditional upsert (newest `occurredAt` wins) and cut to 100 characters.
+- **D22. Allocation without a points row** answers `progression.points_unavailable` without inserting anything;
+  only a research grant creates the row (advisory lock `progression.points:<playerId>`).
+- **D23. Grant order**: inbox → `characteristic_grant` insert-if-absent → points row lock; a research without
+  `CHARACTERISTIC_POINTS` (or with value 0 / null) is ignored in the listener (no inbox row needed).
+- **D24. A malformed `page`** (not an integer) is `progression.invalid_page` 400, like a negative one.
+- **D25. Outbox aggregate types** `Standing`, `Ranking`, `CharacteristicPoints`, all keyed by `playerId` on the
+  one topic.
+
+### Home (B6)
+
+- **D26. `lastSevenDays`** keeps every stored day within the seven days ending at the newest day seen (missing
+  days are absent, not zero); for one day the event that occurred last wins. An older day than the block's day
+  now fills the strip, so its event is `APPLIED` (the block itself still ignores it); a day older than the strip is
+  `STALE_EVENT`. Stored in `home_result_day`, written under the existing `home.operations:<playerId>` lock.
+- **D27. Unpaid with round 9 fields**: `revenue`/`costs` shown when both are present; `profit` = the event's
+  `profit`, else `−amount`.
+- **D28. `standing`**: `StarsChanged` owns stars/tier/average/gameDay; a `RankRecorded` before any `StarsChanged`
+  fills them from its own fields; `positions` = the last seven snapshot days. Lock `home.standing:<playerId>`.

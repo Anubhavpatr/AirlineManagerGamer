@@ -2,6 +2,7 @@ package com.airlinemanager.homeview.domain;
 
 import com.airlinemanager.domaincore.InvariantViolationException;
 import com.airlinemanager.homeview.domain.model.HomeOperations;
+import com.airlinemanager.homeview.domain.model.ResultDayEntry;
 import com.airlinemanager.homeview.domain.model.PlayerId;
 import org.junit.jupiter.api.Test;
 
@@ -31,8 +32,43 @@ class HomeOperationsTest {
         HomeOperations o = HomeOperations.empty(PLAYER);
         assertThat(o.settled(DAY, 10, 4, 6, T0)).isTrue();
         assertThat(o.settled(DAY.plusDays(1), 20, 4, 16, T0.minusSeconds(3600))).isTrue();
-        assertThat(o.settled(DAY, 30, 4, 26, T0.plusSeconds(3600))).isFalse();
+        // Round 9: the older day no longer changes the block, but it still fills the seven-day strip.
+        assertThat(o.settled(DAY, 30, 4, 26, T0.plusSeconds(3600))).isTrue();
         assertThat(o.profit()).isEqualTo(16);
+        assertThat(o.gameDay()).contains(DAY.plusDays(1));
+        assertThat(o.lastSevenDays()).extracting(ResultDayEntry::gameDay, ResultDayEntry::profit)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(DAY, 26L),
+                        org.assertj.core.groups.Tuple.tuple(DAY.plusDays(1), 16L));
+        assertThat(o.settled(DAY, 1, 1, 0, T0)).as("an earlier event of a stored day").isFalse();
+    }
+
+    @Test
+    void theStripKeepsTheSevenDaysEndingAtTheNewestDay() {
+        HomeOperations o = HomeOperations.empty(PLAYER);
+        for (int i = 0; i < 10; i++) {
+            o.settled(DAY.plusDays(i), 10, 4, i, 9_000L + i, T0.plusSeconds(i));
+        }
+        assertThat(o.lastSevenDays()).hasSize(7).first().satisfies(d -> {
+            assertThat(d.gameDay()).isEqualTo(DAY.plusDays(3));
+            assertThat(d.structuralProfit()).isEqualTo(9_003L);
+        });
+        assertThat(o.settled(DAY.plusDays(2), 10, 4, 6, T0.plusSeconds(99))).as("outside the strip").isFalse();
+    }
+
+    @Test
+    void anUnpaidDayWithTheRound9FieldsShowsRevenueCostsAndProfit() {
+        HomeOperations o = HomeOperations.empty(PLAYER);
+        assertThat(o.unpaid(DAY, 4_200, -3_000L, 1_000L, 4_000L, -4_815L, T0)).isTrue();
+        assertThat(o.revenue()).contains(1_000L);
+        assertThat(o.costs()).contains(4_000L);
+        assertThat(o.profit()).isEqualTo(-3_000);
+        assertThat(o.isUnpaid()).isTrue();
+        assertThat(o.lastSevenDays()).singleElement()
+                .isEqualTo(new ResultDayEntry(DAY, -3_000, -4_815L, T0));
+        o.unpaid(DAY.plusDays(1), 700, T0);
+        assertThat(o.revenue()).isEmpty();
+        assertThat(o.profit()).isEqualTo(-700);
+        assertThat(o.lastSevenDays().get(1).structuralProfit()).isNull();
     }
 
     @Test

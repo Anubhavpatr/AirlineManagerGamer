@@ -35,6 +35,6 @@ public class InMemoryHomeOperationsRepository implements HomeOperationsRepositor
 
     private static HomeOperations copy(HomeOperations o) {
         return HomeOperations.restore(o.playerId(), o.gameDay().orElseThrow(), o.revenue().orElse(null),
-                o.costs().orElse(null), o.profit(), o.isUnpaid(), o.eventAt().orElseThrow());
+                o.costs().orElse(null), o.profit(), o.isUnpaid(), o.eventAt().orElseThrow(), o.lastSevenDays());
     }
 }

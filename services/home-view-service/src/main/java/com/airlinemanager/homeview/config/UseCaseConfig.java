@@ -5,6 +5,11 @@ import com.airlinemanager.homeview.application.port.in.GetHomeDashboardQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeFleetQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeHubsQuery;
 import com.airlinemanager.homeview.application.port.in.GetHomeOperationsQuery;
+import com.airlinemanager.homeview.application.port.in.GetHomeStandingQuery;
+import com.airlinemanager.homeview.application.port.in.ProjectStandingUseCase;
+import com.airlinemanager.homeview.application.port.out.HomeStandingRepository;
+import com.airlinemanager.homeview.application.service.GetHomeStandingService;
+import com.airlinemanager.homeview.application.service.ProjectStandingService;
 import com.airlinemanager.homeview.application.port.in.GetHomeRoutesQuery;
 import com.airlinemanager.homeview.application.port.in.ProjectFleetUseCase;
 import com.airlinemanager.homeview.application.port.in.ProjectGameWorldUseCase;
@@ -108,6 +113,16 @@ class UseCaseConfig {
     ProjectOperationsUseCase projectOperationsUseCase(HomeOperationsRepository operations,
                                                       ProcessedEvents processedEvents) {
         return new ProjectOperationsService(operations, processedEvents);
+    }
+
+    @Bean
+    ProjectStandingUseCase projectStandingUseCase(HomeStandingRepository standings, ProcessedEvents processedEvents) {
+        return new ProjectStandingService(standings, processedEvents);
+    }
+
+    @Bean
+    GetHomeStandingQuery getHomeStandingQuery(HomeStandingRepository standings) {
+        return new GetHomeStandingService(standings);
     }
 
     @Bean

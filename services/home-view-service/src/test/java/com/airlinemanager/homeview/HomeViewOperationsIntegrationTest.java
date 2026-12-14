@@ -66,6 +66,7 @@ class HomeViewOperationsIntegrationTest {
     static final String RESULT_TOPIC = "operations.result.events.v1";
     static final String RESULT_DLT = "operations.result.events.v1.home-view-service.dlt";
     static final String PLAYER_TOPIC = "player.player.events.v1";
+    static final String STANDING_TOPIC = "progression.standing.events.v1";
     static final Instant T0 = Instant.parse("2026-12-12T04:00:00Z");
 
     @Container
@@ -88,6 +89,12 @@ class HomeViewOperationsIntegrationTest {
         @Bean
         NewTopic operationsResultTopic() {
             return TopicBuilder.name(RESULT_TOPIC).partitions(3).replicas(1).build();
+        }
+
+        /** Round 9: owned by progression-service. */
+        @Bean
+        NewTopic progressionStandingTopic() {
+            return TopicBuilder.name(STANDING_TOPIC).partitions(3).replicas(1).build();
         }
     }
 
@@ -207,7 +214,9 @@ class HomeViewOperationsIntegrationTest {
         send(RESULT_TOPIC, player, settled(player, "2066-09-11", 120_500, 98_250, T0));
 
         JsonNode o = awaitDashboard(player, day("2066-09-11")).get("operations");
-        assertThat(o.size()).isEqualTo(5);
+        assertThat(o.size()).isEqualTo(6); // round 9 adds lastSevenDays
+        assertThat(o.get("lastSevenDays")).hasSize(1);
+        assertThat(o.get("lastSevenDays").get(0).get("structuralProfit").isNull()).isTrue();
         assertThat(o.get("revenue").asLong()).isEqualTo(120_500);
         assertThat(o.get("costs").asLong()).isEqualTo(98_250);
         assertThat(o.get("profit").asLong()).isEqualTo(22_250);
@@ -223,7 +232,8 @@ class HomeViewOperationsIntegrationTest {
         awaitDashboard(player, day("2066-09-11"));
 
         send(RESULT_TOPIC, player, unpaid(player, "2066-09-12", 4_100, T0.plusSeconds(60)));
-        // An older game day arriving later (catch-up) and a redelivery of the first event: both ignored.
+        // An older game day arriving later (catch-up) and a redelivery of the first event: the block ignores both
+        // (round 9: the older day still fills lastSevenDays).
         send(RESULT_TOPIC, player, settled(player, "2066-09-10", 1, 1, T0.plusSeconds(120)));
         send(RESULT_TOPIC, player, settled(settledId, player, "2066-09-11", 50_000, 40_000, T0));
         // Sentinel: an unpaid event for the same day 12 that occurred later.
@@ -235,6 +245,60 @@ class HomeViewOperationsIntegrationTest {
         assertThat(o.get("unpaid").asBoolean()).isTrue();
         assertThat(o.get("revenue").isNull()).isTrue();
         assertThat(o.get("costs").isNull()).isTrue();
+        assertThat(o.get("lastSevenDays")).extracting(d -> d.get("gameDay").asText())
+                .containsExactly("2066-09-10", "2066-09-11", "2066-09-12");
+    }
+
+    @Test
+    void round9FieldsFillTheStripAndTheUnpaidFigures() throws Exception {
+        String player = newPlayer();
+        send(RESULT_TOPIC, player, envelope(UUID.randomUUID(), "operations.DailyResultSettled", player, T0, """
+                {"playerId":"%s","gameDay":"2066-09-11","revenue":26000,"costs":9200,"profit":16800,"passengers":200,
+                 "routes":1,"loanCharges":1815,"structuralProfit":14985}""".formatted(player)));
+        send(RESULT_TOPIC, player, envelope(UUID.randomUUID(), "operations.DailyResultUnpaid", player,
+                T0.plusSeconds(60), """
+                {"playerId":"%s","gameDay":"2066-09-12","amount":4200,"reason":"wallet.insufficient_funds",
+                 "profit":-3000,"revenue":1000,"costs":4000,"loanCharges":1815,"structuralProfit":-4815}"""
+                        .formatted(player)));
+        JsonNode o = awaitDashboard(player, day("2066-09-12")).get("operations");
+        assertThat(o.get("unpaid").asBoolean()).isTrue();
+        assertThat(o.get("revenue").asLong()).isEqualTo(1_000);
+        assertThat(o.get("costs").asLong()).isEqualTo(4_000);
+        assertThat(o.get("profit").asLong()).isEqualTo(-3_000);
+        JsonNode days = o.get("lastSevenDays");
+        assertThat(days).hasSize(2);
+        assertThat(days.get(0).get("structuralProfit").asLong()).isEqualTo(14_985);
+        assertThat(days.get(1).get("profit").asLong()).isEqualTo(-3_000);
+        assertThat(days.get(1).get("structuralProfit").asLong()).isEqualTo(-4_815);
+    }
+
+    @Test
+    void standingIsNullUntilTheFirstProgressionEventThenShowsStarsAndRank() throws Exception {
+        String player = newPlayer();
+        assertThat(getHome(player).getBody().get("standing").isNull()).isTrue();
+
+        send(STANDING_TOPIC, player, envelope(UUID.randomUUID(), "progression.StarsChanged", player, T0, """
+                {"playerId":"%s","gameDay":"2066-09-11","stars":1,"previousStars":null,"tier":"REGIONAL",
+                 "sevenDayAverage":5000}""".formatted(player)));
+        JsonNode first = awaitDashboard(player, b -> b.hasNonNull("standing")).get("standing");
+        assertThat(first.get("stars").asInt()).isEqualTo(1);
+        assertThat(first.get("position").isNull()).isTrue();
+        assertThat(first.get("players").isNull()).isTrue();
+
+        send(STANDING_TOPIC, player, envelope(UUID.randomUUID(), "progression.RankRecorded", player,
+                T0.plusSeconds(30), """
+                {"playerId":"%s","gameDay":"2066-09-11","position":3,"previousPosition":null,"players":12,
+                 "sevenDayAverage":5000,"stars":1,"tier":"REGIONAL"}""".formatted(player)));
+        send(STANDING_TOPIC, player, envelope(UUID.randomUUID(), "progression.StarsChanged", player,
+                T0.plusSeconds(60), """
+                {"playerId":"%s","gameDay":"2066-09-12","stars":2,"previousStars":1,"tier":"REGIONAL",
+                 "sevenDayAverage":20000}""".formatted(player)));
+        JsonNode s = awaitDashboard(player, b -> b.hasNonNull("standing") && b.get("standing").get("stars").asInt() == 2
+                && !b.get("standing").get("position").isNull()).get("standing");
+        assertThat(s.get("gameDay").asText()).isEqualTo("2066-09-12");
+        assertThat(s.get("position").asInt()).isEqualTo(3);
+        assertThat(s.get("players").asInt()).isEqualTo(12);
+        assertThat(s.get("positions")).hasSize(1);
     }
 
     @Test

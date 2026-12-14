@@ -58,6 +58,7 @@ class HomeControllerTest {
     @MockBean GetHomeFleetQuery getFleet;
     @MockBean GetHomeHubsQuery getHubs;
     @MockBean GetHomeOperationsQuery getOperations;
+    @MockBean com.airlinemanager.homeview.application.port.in.GetHomeStandingQuery getStanding;
 
     @Test
     void returnsTheV1ContractWithPlaceholdersForSectionsWithoutASource() throws Exception {
@@ -156,12 +157,52 @@ class HomeControllerTest {
 
         mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.operations.length()").value(5))
+                .andExpect(jsonPath("$.operations.length()").value(6))
                 .andExpect(jsonPath("$.operations.gameDay").value("2066-09-11"))
                 .andExpect(jsonPath("$.operations.revenue").value(120_500))
                 .andExpect(jsonPath("$.operations.costs").value(98_250))
                 .andExpect(jsonPath("$.operations.profit").value(22_250))
                 .andExpect(jsonPath("$.operations.unpaid").value(false));
+    }
+
+    @Test
+    void round9StandingAndTheSevenDayStrip() throws Exception {
+        given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
+                new PlayerSection("pilot1", null, 1), T, null, null, T));
+        LocalDate day = LocalDate.parse("2066-09-12");
+        given(getOperations.getOperations(ID)).willReturn(Optional.of(HomeOperations.restore(ID, day, 1_000L, 4_000L,
+                -3_000, true, T, java.util.List.of(
+                        new com.airlinemanager.homeview.domain.model.ResultDayEntry(day.minusDays(1), 16_800, null, T),
+                        new com.airlinemanager.homeview.domain.model.ResultDayEntry(day, -3_000, -4_815L, T)))));
+        given(getStanding.getStanding(ID)).willReturn(Optional.of(
+                com.airlinemanager.homeview.domain.model.HomeStanding.restore(ID, 2, "REGIONAL", 20_000, day, T, 3, 12,
+                        day, T, java.util.List.of(
+                                new com.airlinemanager.homeview.domain.model.HomeStanding.RankPosition(day, 3, T)))));
+
+        mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.operations.revenue").value(1_000))
+                .andExpect(jsonPath("$.operations.costs").value(4_000))
+                .andExpect(jsonPath("$.operations.lastSevenDays.length()").value(2))
+                .andExpect(jsonPath("$.operations.lastSevenDays[0].gameDay").value("2066-09-11"))
+                .andExpect(jsonPath("$.operations.lastSevenDays[0].structuralProfit").isEmpty())
+                .andExpect(jsonPath("$.operations.lastSevenDays[1].structuralProfit").value(-4_815))
+                .andExpect(jsonPath("$.standing.stars").value(2))
+                .andExpect(jsonPath("$.standing.tier").value("REGIONAL"))
+                .andExpect(jsonPath("$.standing.sevenDayAverage").value(20_000))
+                .andExpect(jsonPath("$.standing.gameDay").value("2066-09-12"))
+                .andExpect(jsonPath("$.standing.position").value(3))
+                .andExpect(jsonPath("$.standing.players").value(12))
+                .andExpect(jsonPath("$.standing.positions[0].position").value(3));
+    }
+
+    @Test
+    void standingIsNullUntilTheFirstProgressionEvent() throws Exception {
+        given(getDashboard.getDashboard(ID)).willReturn(HomeDashboard.restore(ID,
+                new PlayerSection("pilot1", null, 1), T, null, null, T));
+        mvc.perform(get("/api/home/me").with(jwt().jwt(j -> j.subject(ID.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.standing").isEmpty());
     }
 
     @Test

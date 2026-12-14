@@ -31,13 +31,14 @@ public class ProjectOperationsService implements ProjectOperationsUseCase {
     @Transactional
     public ProjectionOutcome dailyResultSettled(DailyResultSettledFact f) {
         return project(f.eventId(), f.playerId(),
-                o -> o.settled(f.gameDay(), f.revenue(), f.costs(), f.profit(), f.occurredAt()));
+                o -> o.settled(f.gameDay(), f.revenue(), f.costs(), f.profit(), f.structuralProfit(), f.occurredAt()));
     }
 
     @Override
     @Transactional
     public ProjectionOutcome dailyResultUnpaid(DailyResultUnpaidFact f) {
-        return project(f.eventId(), f.playerId(), o -> o.unpaid(f.gameDay(), f.amount(), f.occurredAt()));
+        return project(f.eventId(), f.playerId(), o -> o.unpaid(f.gameDay(), f.amount(), f.profit(),
+                f.revenue(), f.costs(), f.structuralProfit(), f.occurredAt()));
     }
 
     private ProjectionOutcome project(UUID eventId, PlayerId playerId, Predicate<HomeOperations> apply) {

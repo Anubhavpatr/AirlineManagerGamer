@@ -53,6 +53,9 @@ import com.airlinemanager.operations.application.port.in.ChangeServiceSettingUse
 import com.airlinemanager.operations.application.port.in.GetServicesQuery;
 import com.airlinemanager.operations.application.port.in.ReplicateServiceUnlocksUseCase;
 import com.airlinemanager.operations.application.port.out.ServiceSettingsRepository;
+import com.airlinemanager.operations.application.port.out.TrainingPointsHistory;
+import com.airlinemanager.operations.application.port.in.ReplicateTrainingPointsUseCase;
+import com.airlinemanager.operations.application.service.ReplicateTrainingPointsService;
 import com.airlinemanager.operations.application.port.out.ServiceUnlocks;
 import com.airlinemanager.operations.application.service.ChangeServiceSettingService;
 import com.airlinemanager.operations.application.service.GetServicesService;
@@ -164,9 +167,19 @@ class UseCaseConfig {
     @Bean
     DayCharacteristics dayCharacteristics(FlownAircraftReplica replica, RouteMarketRepository markets,
                                           SpendingLevels spending, CharacteristicAllocations allocations,
-                                          ServiceSettingsRepository services, DaySettlement daySettlement,
-                                          CharacteristicsRule rule) {
-        return new DayCharacteristics(replica, markets, spending, allocations, services, daySettlement, rule);
+                                          ServiceSettingsRepository services, TrainingPointsHistory training,
+                                          DaySettlement daySettlement, CharacteristicsRule rule) {
+        return new DayCharacteristics(replica, markets, spending, allocations, services, training, daySettlement,
+                rule);
+    }
+
+    // --- staff training points (round 12 part 1, T-f; training agent) -----------------------------
+
+    @Bean
+    ReplicateTrainingPointsUseCase replicateTrainingPointsUseCase(TrainingPointsHistory history,
+                                                                  GameClockRepository clocks,
+                                                                  ProcessedEvents processedEvents) {
+        return new ReplicateTrainingPointsService(history, clocks, processedEvents);
     }
 
     // --- services (round 11, S-b to S-d) ------------------------------------------------------------

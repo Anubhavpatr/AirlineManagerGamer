@@ -129,7 +129,30 @@ final class InMemoryFakes {
 
         @Override
         public Optional<PlayerId> findPlayerByHiringRequestId(UUID requestId) {
-            return rows.values().stream().filter(w -> w.ownsRequest(requestId)).map(Workforce::playerId).findFirst();
+            return rows.values().stream().filter(w -> w.hiring(requestId).isPresent()).map(Workforce::playerId)
+                    .findFirst();
+        }
+
+        @Override
+        public Optional<com.airlinemanager.staff.domain.model.TrainingRequest> findTraining(PlayerId playerId,
+                                                                                         UUID requestId) {
+            return find(playerId).flatMap(w -> w.training(requestId));
+        }
+
+        @Override
+        public Optional<PlayerId> findPlayerByTrainingRequestId(UUID requestId) {
+            return rows.values().stream().filter(w -> w.training(requestId).isPresent()).map(Workforce::playerId)
+                    .findFirst();
+        }
+
+        @Override
+        public List<Workforce> findWithOverdueTrainingForUpdateSkipLocked(Instant cutoff, int limit) {
+            locks.add("claim:training");
+            return rows.values().stream()
+                    .filter(w -> !heldElsewhere.contains(w.playerId()))
+                    .filter(w -> w.pendingTraining().filter(t -> !t.requestedAt().isAfter(cutoff)).isPresent())
+                    .sorted(Comparator.comparing(w -> w.pendingTraining().orElseThrow().requestedAt()))
+                    .limit(limit).toList();
         }
 
         @Override

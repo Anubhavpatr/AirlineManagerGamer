@@ -47,6 +47,12 @@ final class StaffHarness {
     final HiringTimeoutService timeouts = new HiringTimeoutService(workforces, events, clock, TIMEOUT);
     final PayrollService pay = new PayrollService(payroll, workforces, events, clocks, clock);
     final CacheGameClockService cacheClock = new CacheGameClockService(clocks, inbox);
+    final com.airlinemanager.staff.application.service.TrainStaffService train =
+            new com.airlinemanager.staff.application.service.TrainStaffService(workforces, events, WAGES,
+                    com.airlinemanager.staff.domain.model.TrainingCosts.defaults(), clock);
+    final com.airlinemanager.staff.application.service.TrainingTimeoutService trainingTimeouts =
+            new com.airlinemanager.staff.application.service.TrainingTimeoutService(workforces, events, clock,
+                    TIMEOUT);
 
     StaffHarness() {
         clocks.clock = new GameClock(REAL_START, REAL_START, 1, REAL_START);

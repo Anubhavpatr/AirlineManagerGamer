@@ -70,10 +70,12 @@ final class OperationsHarness {
     final InMemoryFakes.PayrollRates payrollRates = new InMemoryFakes.PayrollRates();
     final InMemoryFakes.Spending spending = new InMemoryFakes.Spending();
     final InMemoryFakes.Allocations allocations = new InMemoryFakes.Allocations();
+    final InMemoryFakes.ServiceSettingsFake serviceSettings = new InMemoryFakes.ServiceSettingsFake();
+    final InMemoryFakes.ServiceUnlocksFake serviceUnlocks = new InMemoryFakes.ServiceUnlocksFake();
     final DaySettlement daySettlement = new DaySettlement(CALCULATOR);
     final com.airlinemanager.operations.application.service.DayCharacteristics dayCharacteristics =
             new com.airlinemanager.operations.application.service.DayCharacteristics(replica, markets, spending,
-                    allocations, daySettlement, new com.airlinemanager.operations.domain.model.CharacteristicsRule(
+                    allocations, serviceSettings, daySettlement, new com.airlinemanager.operations.domain.model.CharacteristicsRule(
                     com.airlinemanager.operations.domain.model.CharacteristicBonusRules.defaults()));
 
     final ReplicateRoutesService replicateRoutes = new ReplicateRoutesService(markets, cursors, clocks, inbox, DEMAND);
@@ -106,6 +108,14 @@ final class OperationsHarness {
     final com.airlinemanager.operations.application.service.GetCharacteristicsService getCharacteristics =
             new com.airlinemanager.operations.application.service.GetCharacteristicsService(dayCharacteristics,
                     spending, allocations, clocks, Duration.ofDays(1), clock);
+    final com.airlinemanager.operations.application.service.ChangeServiceSettingService changeService =
+            new com.airlinemanager.operations.application.service.ChangeServiceSettingService(serviceSettings,
+                    serviceUnlocks, clocks, Duration.ofDays(1), clock);
+    final com.airlinemanager.operations.application.service.GetServicesService getServices =
+            new com.airlinemanager.operations.application.service.GetServicesService(serviceSettings, serviceUnlocks,
+                    clocks, Duration.ofDays(1), clock);
+    final com.airlinemanager.operations.application.service.ReplicateServiceUnlocksService replicateUnlocks =
+            new com.airlinemanager.operations.application.service.ReplicateServiceUnlocksService(serviceUnlocks, inbox);
     final HandleWalletAnswerService walletAnswers = new HandleWalletAnswerService(results, cursors, studies, replica,
             inbox, events, ESTIMATOR, clocks, clock);
 

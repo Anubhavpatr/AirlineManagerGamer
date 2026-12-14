@@ -10,6 +10,7 @@ import com.airlinemanager.operations.domain.model.CharacteristicValues;
 import com.airlinemanager.operations.domain.model.GameCalendar;
 import com.airlinemanager.operations.domain.model.GameClock;
 import com.airlinemanager.operations.domain.model.PlayerId;
+import com.airlinemanager.operations.domain.model.ServiceSettings;
 import com.airlinemanager.operations.domain.model.SpendingChange;
 import com.airlinemanager.operations.domain.model.SpendingLevel;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,13 +54,16 @@ public class GetCharacteristicsService implements GetCharacteristicsQuery {
         Instant changeableAt = SpendingChange.changeableAt(newest, cooldown, gameNow).orElse(null);
         if (!gameClock.isStarted()) {
             Map<Characteristic, Integer> allocated = allocations.totals(playerId);
-            CharacteristicValues values = dayCharacteristics.rule().compute(List.of(), SpendingLevel.NEUTRAL, allocated);
+            ServiceSettings services = dayCharacteristics.servicesOn(playerId, GameCalendar.dayOf(gameNow));
+            CharacteristicValues values = dayCharacteristics.rule().compute(List.of(), SpendingLevel.NEUTRAL, allocated,
+                    services.points());
             return new CharacteristicsView(null, chosen, changeableAt, values, researchPoints(allocated),
-                    dayCharacteristics.rule().effects(values, SpendingLevel.NEUTRAL));
+                    dayCharacteristics.rule().effects(values, SpendingLevel.NEUTRAL, services.costPerPassenger()),
+                    services.points());
         }
         DayCharacteristics.Day today = dayCharacteristics.of(playerId, GameCalendar.dayOf(gameNow));
         return new CharacteristicsView(today.day(), chosen, changeableAt, today.values(),
-                researchPoints(today.allocated()), today.effects());
+                researchPoints(today.allocated()), today.effects(), today.services().points());
     }
 
     private static Map<Characteristic, Integer> researchPoints(Map<Characteristic, Integer> allocated) {

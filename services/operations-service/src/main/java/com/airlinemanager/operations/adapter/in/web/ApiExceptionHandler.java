@@ -6,12 +6,16 @@ import com.airlinemanager.operations.domain.exception.AirportNotFoundException;
 import com.airlinemanager.operations.domain.exception.AirportsUnavailableException;
 import com.airlinemanager.operations.domain.exception.FareChangeCooldownException;
 import com.airlinemanager.operations.domain.exception.FareOutOfRangeException;
+import com.airlinemanager.operations.domain.exception.InvalidServiceSettingException;
 import com.airlinemanager.operations.domain.exception.RouteClosedException;
 import com.airlinemanager.operations.domain.exception.RouteMarketNotFoundException;
 import com.airlinemanager.operations.domain.exception.SameAirportException;
+import com.airlinemanager.operations.domain.exception.ServiceChangeCooldownException;
+import com.airlinemanager.operations.domain.exception.ServiceSettingLockedException;
 import com.airlinemanager.operations.domain.exception.SpendingChangeCooldownException;
 import com.airlinemanager.operations.domain.exception.SpendingOutOfRangeException;
 import com.airlinemanager.operations.domain.exception.StudyNotFoundException;
+import com.airlinemanager.operations.domain.exception.UnknownServiceException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
@@ -47,7 +51,11 @@ class ApiExceptionHandler {
             Map.entry(AirportNotFoundException.class, HttpStatus.NOT_FOUND),
             Map.entry(FareChangeCooldownException.class, HttpStatus.CONFLICT),
             Map.entry(RouteClosedException.class, HttpStatus.CONFLICT),
-            Map.entry(AirportsUnavailableException.class, HttpStatus.SERVICE_UNAVAILABLE));
+            Map.entry(AirportsUnavailableException.class, HttpStatus.SERVICE_UNAVAILABLE),
+            Map.entry(UnknownServiceException.class, HttpStatus.NOT_FOUND),
+            Map.entry(InvalidServiceSettingException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(ServiceSettingLockedException.class, HttpStatus.CONFLICT),
+            Map.entry(ServiceChangeCooldownException.class, HttpStatus.CONFLICT));
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomain(DomainException e) {
@@ -57,6 +65,9 @@ class ApiExceptionHandler {
             problem.setProperty("changeableAt", cooldown.changeableAt().toString());
         }
         if (e instanceof SpendingChangeCooldownException cooldown) {
+            problem.setProperty("changeableAt", cooldown.changeableAt().toString());
+        }
+        if (e instanceof ServiceChangeCooldownException cooldown) {
             problem.setProperty("changeableAt", cooldown.changeableAt().toString());
         }
         return problem;

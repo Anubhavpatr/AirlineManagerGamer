@@ -9,9 +9,12 @@ import java.math.RoundingMode;
  * What the characteristics and the spending level of one game day change in the route calculation
  * (round 9 brief, B3 and B4): demand bonuses in basis points by class and route length, extra revenue per
  * carried passenger and leg, and the cost multiplier of the spending level. {@link #NEUTRAL} changes nothing.
+ * Round 11 (brief S-b, ADR 0038): {@code servicesCostPerPassenger}, CASH per carried passenger (both legs counted),
+ * the sum of the service settings' costs; may be negative (a saving).
  */
 public record DayEffects(int economyShortHaulBp, int premiumBp, int economyBusinessBp, int longHaulBp,
-                         BigDecimal extrasPerPassenger, SpendingLevel spending, long shortHaulLimitKm) {
+                         BigDecimal extrasPerPassenger, SpendingLevel spending, long shortHaulLimitKm,
+                         long servicesCostPerPassenger) {
 
     public static final DayEffects NEUTRAL = new DayEffects(0, 0, 0, 0, BigDecimal.ZERO.setScale(2), SpendingLevel.NEUTRAL,
             CharacteristicBonusRules.defaults().shortHaulLimitKm());
@@ -21,6 +24,13 @@ public record DayEffects(int economyShortHaulBp, int premiumBp, int economyBusin
                 CharacteristicValues.INVALID, "extras must not be negative");
         Preconditions.requireNonNull(spending, CharacteristicValues.INVALID, "spending is required");
         Preconditions.require(shortHaulLimitKm > 0, CharacteristicValues.INVALID, "shortHaulLimitKm must be positive");
+    }
+
+    /** The round 9 effects, without services cost. */
+    public DayEffects(int economyShortHaulBp, int premiumBp, int economyBusinessBp, int longHaulBp,
+                      BigDecimal extrasPerPassenger, SpendingLevel spending, long shortHaulLimitKm) {
+        this(economyShortHaulBp, premiumBp, economyBusinessBp, longHaulBp, extrasPerPassenger, spending,
+                shortHaulLimitKm, 0);
     }
 
     /** Neutral bonuses with only the spending level's cost multiplier. */

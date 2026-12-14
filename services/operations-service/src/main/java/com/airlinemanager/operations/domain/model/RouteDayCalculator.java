@@ -24,6 +24,8 @@ import java.util.List;
  * {@code floor(base × (10,000 + bp) / 10,000)} before the fare curve; carried passengers bring
  * {@code extrasPerPassenger} each per leg ({@code floor} of the route's total); the exact costs are multiplied
  * by the spending level's {@code (10,000 + L) / 10,000} before the one rounding.
+ * Round 11 (brief S-b): the costs then gain {@code passengers × servicesCostPerPassenger} (both legs) and never go
+ * below 0 (floor), on the route and on each aircraft's share.
  */
 public final class RouteDayCalculator {
 
@@ -96,6 +98,7 @@ public final class RouteDayCalculator {
         BigDecimal extras = effects.extrasPerPassenger();
         revenue += BigDecimal.valueOf(passengers).multiply(extras).setScale(0, RoundingMode.DOWN).longValueExact();
         BigDecimal multiplier = effects.costMultiplier();
+        BigDecimal servicesPerPassenger = BigDecimal.valueOf(effects.servicesCostPerPassenger());
 
         BigDecimal total = costs.handling(BigDecimal.valueOf(passengers));
         List<AircraftShare> shares = new ArrayList<>();
@@ -117,10 +120,17 @@ public final class RouteDayCalculator {
                 shareRevenue = shareRevenue.add(carried.multiply(BigDecimal.valueOf(2 * fares.of(c))));
             }
             shareRevenue = shareRevenue.add(shareCarried.multiply(BigDecimal.valueOf(2)).multiply(extras));
-            BigDecimal shareCosts = flying.add(costs.handling(shareCarried.multiply(BigDecimal.valueOf(2))))
-                    .multiply(multiplier);
+            BigDecimal sharePassengers = shareCarried.multiply(BigDecimal.valueOf(2));
+            BigDecimal shareCosts = floorAtZero(flying.add(costs.handling(sharePassengers)).multiply(multiplier)
+                    .add(sharePassengers.multiply(servicesPerPassenger)));
             shares.add(new AircraftShare(f.aircraftId(), f.departures(), shareRevenue, shareCosts));
         }
-        return new RouteDay(classes, revenue, total.multiply(multiplier), passengers, List.copyOf(shares));
+        BigDecimal routeCosts = floorAtZero(total.multiply(multiplier)
+                .add(BigDecimal.valueOf(passengers).multiply(servicesPerPassenger)));
+        return new RouteDay(classes, revenue, routeCosts, passengers, List.copyOf(shares));
+    }
+
+    private static BigDecimal floorAtZero(BigDecimal costs) {
+        return costs.signum() < 0 ? BigDecimal.ZERO : costs;
     }
 }

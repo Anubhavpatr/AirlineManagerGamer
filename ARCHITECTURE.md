@@ -938,10 +938,12 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | Web | Controllers, validation, ProblemDetail mapping | `@WebMvcTest` | `src/test/.../adapter/in/web` |
 | Contract (hand-written, pre round 9) | Producer JSON and consumer parsing of one event | `OutboxDomainEventPublisherTest`, listener tests with copied producer JSON | `src/test/.../adapter` |
 | Contract (Pact, round 9 on) | Consumer-driven contracts: every consumed event and every service-to-service HTTP call | pact-jvm 4.7.7, spec V4, `libs/contract-testing` | `src/test/.../contract/pact`, files in `contracts/pacts` |
+| Contract (Pact, frontend, round 10 on) | Consumer `web`: every endpoint the browser calls, through the real api function and zod schema; verified by each service's `WebHttpPactProviderTest` | pact-js 17.1.4 (`PactV4`, spec V4), Vitest; pact-jvm on the provider side | `frontend/web/src/**/*.pact.test.ts`, files `contracts/pacts/web-<service>.json` |
 
 `./gradlew build` runs unit, web-slice, ArchUnit and Pact **provider** tests. Tests tagged
 `@Tag("integration")` (Testcontainers; need Docker) run with `./gradlew integrationTest`. Pact
-**consumer** tests (tag `pact-consumer`) run with `./gradlew pactConsumerTests`.
+**consumer** tests (tag `pact-consumer`) run with `./gradlew pactConsumerTests`; the frontend's with
+`cd frontend/web && npm run test:pact` (excluded from `npm test`).
 
 ### The Pact layer (ADR 0033)
 
@@ -959,10 +961,28 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 - **Vocabulary:** message descriptions are `"<eventType> v<n>"` or `"<eventType> v<n>: <variant>"`; a nullable
   field the consumer reads gets its own `": <field> null"` interaction; fixed examples only, so regeneration
   is byte-identical.
-- **CI:** job `contracts` runs `pactConsumerTests` and fails when `contracts/pacts` changed; the
-  provider verifications run in the `backend` job. No broker yet (ADR 0033, "Later").
-- The gateway has no pact (it forwards bytes; `ProxyControllerTest`). The frontend joins as consumer `web`
-  with pact-js in round 10.
+- **CI:** job `contracts` runs `pactConsumerTests` and `npm run test:pact` and fails when `contracts/pacts`
+  changed; the provider verifications run in the `backend` job. No Pact Broker (ADR 0034: one repository,
+  one commit; revisit when a service gets its own release pipeline).
+- The gateway has no pact (it forwards bytes; `ProxyControllerTest`).
+
+### Frontend pacts (ADR 0034)
+
+- **Consumer `web`** (`src/features/<f>/api/<module>.pact.test.ts`, `// @vitest-environment node`, helpers in
+  `src/shared/testing/pact/webPact.ts`): each test calls the **real api function** against the Pact mock server
+  (base URL set with `setApiBaseUrlForTests`), so the request is the app's and the answer is parsed by the
+  **real zod schema**. Per endpoint: the success shape (every field the schema requires), one interaction per
+  error code the module maps (`"<METHOD> <path>: <code>"`, body `{ code }`, `application/problem+json`), one per
+  nullable block a screen reads (`": <field> null"`). State `"player 11111111-2222-4333-8444-555555555555 is
+  logged in[ and …]"`; `Authorization` by regex. `npm run test:pact` deletes `contracts/pacts/web-*.json` and
+  regenerates them (byte-identical).
+- **Provider** (`<service>/src/test/.../contract/pact/WebHttpPactProviderTest.java`, tag `pact-provider`,
+  `@PactFilter("Synchronous/HTTP")`): all controllers in a `@WebMvcTest` with the real `SecurityConfig` and
+  exception handler, `@MockBean` ports, a mocked `JwtDecoder` whose subject is the state's player, `@State`
+  methods stubbing the ports for that player. Message providers filter `Asynchronous/Messages`.
+- Hand-written contract tests are removed only case by case, when every variant is an interaction (ADR 0034
+  lists them with verdicts). Schema tests stay for invalid input; client behaviour (URL encoding, broken
+  bodies) stays in the fetch-mocked tests.
 
 Rules: every aggregate method has a test for its happy path and each invariant. Every bug fix
 starts with a failing test. Do not mock domain objects.
@@ -1055,6 +1075,13 @@ When you work in this repository:
   domain event, or a `@State` for HTTP). Run `./gradlew :services:<consumer>:pactConsumerTests` and
   commit the regenerated `contracts/pacts` files; never edit them by hand. A consumer that starts
   reading a field adds it to its pact; an additive field nobody reads needs no pact change.
+- **The same holds for the browser** (ADR 0034): a new or changed endpoint the frontend calls ships with
+  its `web` interactions in the api module's `<module>.pact.test.ts` (real api function, real zod schema;
+  success shape, each mapped error code, each nullable block a screen reads) **and** the provider's
+  `@State` in that service's `WebHttpPactProviderTest`. Run `cd frontend/web && npm run test:pact`, commit the
+  regenerated `contracts/pacts/web-*.json`, and run `./gradlew :services:<svc>:test --rerun`. When the
+  provider fails, fix whichever side is wrong (the schema or the controller); never loosen a matcher to
+  make it pass.
 - Run `./gradlew build` (unit + ArchUnit tests) before declaring work done. If you add an
   adapter integration test, it must use Testcontainers, not a locally running database.
 - Keep pull requests to one bounded context where possible, with a description listing

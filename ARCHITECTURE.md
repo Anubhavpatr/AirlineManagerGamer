@@ -865,10 +865,33 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 | Architecture | Layer rules, no framework in domain, no adapter-to-adapter calls | ArchUnit | `ArchitectureTest` per service |
 | Adapter integration | JPA mappings, Flyway, outbox relay, Kafka listeners | `@DataJpaTest`, Testcontainers (Postgres, Kafka) | `src/test/.../adapter` |
 | Web | Controllers, validation, ProblemDetail mapping | `@WebMvcTest` | `src/test/.../adapter/in/web` |
-| Contract | Event and HTTP contracts between services | JSON schema snapshot tests | `libs/*/src/test` |
+| Contract (hand-written, pre round 9) | Producer JSON and consumer parsing of one event | `OutboxDomainEventPublisherTest`, listener tests with copied producer JSON | `src/test/.../adapter` |
+| Contract (Pact, round 9 on) | Consumer-driven contracts: every consumed event and every service-to-service HTTP call | pact-jvm 4.7.7, spec V4, `libs/contract-testing` | `src/test/.../contract/pact`, files in `contracts/pacts` |
 
-`./gradlew build` runs unit, web-slice and ArchUnit tests. Tests tagged `@Tag("integration")`
-(Testcontainers; need Docker) run with `./gradlew integrationTest`.
+`./gradlew build` runs unit, web-slice, ArchUnit and Pact **provider** tests. Tests tagged
+`@Tag("integration")` (Testcontainers; need Docker) run with `./gradlew integrationTest`. Pact
+**consumer** tests (tag `pact-consumer`) run with `./gradlew pactConsumerTests`.
+
+### The Pact layer (ADR 0033)
+
+- **Consumer side** (`<Provider>EventsPactTest`, `WorldHttpPactTest`, tag `pact-consumer`): the consumer
+  states only the fields it reads. A message example (our envelope built by `EnvelopePact`, topic and key as
+  metadata) is fed as a `ConsumerRecord` to the **real listener** with a recording fake input port, and the
+  test asserts the fact or command the listener built. An HTTP example is served by the Pact mock server to
+  the **real** `RestClient` adapter. `pactConsumerTests` deletes and regenerates `contracts/pacts/<consumer>-*.json`.
+- **Provider side** (`<Self>MessagePactProviderTest`, `WorldHttpPactProviderTest`, tag `pact-provider`):
+  each message interaction is produced from the **real domain event**, mapped by the service's real
+  `OutboxDomainEventPublisher` and enveloped by `EventEnvelopes.toJson`, the code the outbox relay runs
+  (`WireEnvelopes`). HTTP interactions run against the controllers in a `@WebMvcTest` (`MockMvcTestTarget`,
+  `@State` stubs of the query ports, real security with a mocked `JwtDecoder`). A provider with message and
+  HTTP interactions splits them with `@PactFilter`.
+- **Vocabulary:** message descriptions are `"<eventType> v<n>"` or `"<eventType> v<n>: <variant>"`; a nullable
+  field the consumer reads gets its own `": <field> null"` interaction; fixed examples only, so regeneration
+  is byte-identical.
+- **CI:** job `contracts` runs `pactConsumerTests` and fails when `contracts/pacts` changed; the
+  provider verifications run in the `backend` job. No broker yet (ADR 0033, "Later").
+- The gateway has no pact (it forwards bytes; `ProxyControllerTest`). The frontend joins as consumer `web`
+  with pact-js in round 10.
 
 Rules: every aggregate method has a test for its happy path and each invariant. Every bug fix
 starts with a failing test. Do not mock domain objects.
@@ -948,6 +971,13 @@ When you work in this repository:
   (`User` vs `Player` vs `Account` mean different things here).
 - For any schema change, add a new Flyway migration; never edit an applied one.
 - For event changes, follow section 7 versioning rules.
+- **Every new or changed event or service-to-service HTTP endpoint ships with its pacts, in the
+  same round and branch** (ADR 0033, section 10): the consumer pact (`contract/pact`, tag
+  `pact-consumer`, only the fields the consumer reads, one interaction per variant and per nullable
+  field) **and** the provider verification (a `@PactVerifyProvider` method built from the real
+  domain event, or a `@State` for HTTP). Run `./gradlew :services:<consumer>:pactConsumerTests` and
+  commit the regenerated `contracts/pacts` files; never edit them by hand. A consumer that starts
+  reading a field adds it to its pact; an additive field nobody reads needs no pact change.
 - Run `./gradlew build` (unit + ArchUnit tests) before declaring work done. If you add an
   adapter integration test, it must use Testcontainers, not a locally running database.
 - Keep pull requests to one bounded context where possible, with a description listing

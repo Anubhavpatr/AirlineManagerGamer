@@ -1,0 +1,2 @@
+# Pact files are generated with LF on every OS; keep them byte-identical so the CI drift check is exact.
+pacts/*.json text eol=lf

@@ -107,9 +107,20 @@ value; `only(method, type)` returns the one argument.
 - operations reads the nullable `hubId` of `RouteOpened`: extra interaction "hubId null".
 - No mismatch found: no `fix:` commit was needed.
 
-**Not done yet (a re-run continues here):** P-d.1 HTTP pacts (network, fleet, operations → world
-`GET /api/world/airports/{iata}`: 200, 404 `AirportNotFoundException`, 503 `PessimisticLockingFailureException`;
-the request carries the forwarded `Authorization: Bearer` header; world provider test `WorldHttpPactProviderTest`
-with `@WebMvcTest(WorldController)`, `@Import(SecurityConfig)`, `@MockBean JwtDecoder` and query ports, `@State`,
-`@PactFilter("Synchronous/HTTP")`); Step 3 (CI `contracts` job, ADR 0033, ARCHITECTURE sections 10 and 13);
-Step 4 (full build, determinism run, `DONE-pact.md`).
+**Completed after the interruption:** P-d.1 HTTP pacts (D13), the CI `contracts` job, ADR 0033,
+ARCHITECTURE.md sections 10 and 13, the full build and the determinism check (see `DONE-pact.md`).
+
+**D13. HTTP pacts.** `WorldHttpPactTest` in network, fleet and operations: the real adapter, built with
+`RestClient.builder()` and the mock server URL, `GET /api/world/airports/{iata}` with states "airport DXB
+exists" (200, only the fields each adapter reads), "airport ZZZ does not exist" (404 → empty) and "the world
+data is busy" (503 → `AirportsUnavailableException`; 503 is what world really answers, from its
+`PessimisticLockingFailureException` mapping). The adapters forward the caller's JWT, so the request has
+`Authorization` matching `Bearer [A-Za-z0-9._-]+`; the consumer test signs in with a `JwtAuthenticationToken`.
+`WorldHttpPactProviderTest`: `@WebMvcTest` with the real `SecurityConfig`, a mocked `JwtDecoder` (any token is
+accepted, a missing one is still 401), `@MockBean` query ports stubbed in `@State` methods with
+`WorldTestData.dxb()`, `MockMvcTestTarget`, `@PactFilter("Synchronous/HTTP")`.
+
+**D14. CI job.** `contracts` needs `backend`, runs `./gradlew pactConsumerTests`, prints an `::error::` with the
+changed files when `git status --porcelain -- contracts/pacts` is not empty, then `git diff --exit-code`.
+
+**D15. ADR 0019.** No lock site, job or transaction was added: no ADR 0019 change.

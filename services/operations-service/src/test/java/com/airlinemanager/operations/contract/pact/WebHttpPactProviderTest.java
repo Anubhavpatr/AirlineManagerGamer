@@ -10,7 +10,10 @@ import au.com.dius.pact.provider.junitsupport.loader.PactFolder;
 import au.com.dius.pact.provider.spring.junit5.MockMvcTestTarget;
 import com.airlinemanager.contracttesting.PactDirs;
 import com.airlinemanager.operations.application.port.in.ChangeFaresUseCase;
+import com.airlinemanager.operations.application.port.in.ChangeServiceSettingUseCase;
 import com.airlinemanager.operations.application.port.in.ChangeSpendingLevelUseCase;
+import com.airlinemanager.operations.application.port.in.GetServicesQuery;
+import com.airlinemanager.operations.application.port.in.ServicesView;
 import com.airlinemanager.operations.application.port.in.CharacteristicsView;
 import com.airlinemanager.operations.application.port.in.GetCharacteristicsQuery;
 import com.airlinemanager.operations.application.port.in.GetMarketsQuery;
@@ -25,6 +28,8 @@ import com.airlinemanager.operations.domain.exception.FareChangeCooldownExceptio
 import com.airlinemanager.operations.domain.exception.FareOutOfRangeException;
 import com.airlinemanager.operations.domain.exception.RouteClosedException;
 import com.airlinemanager.operations.domain.exception.RouteMarketNotFoundException;
+import com.airlinemanager.operations.domain.exception.ServiceChangeCooldownException;
+import com.airlinemanager.operations.domain.exception.ServiceSettingLockedException;
 import com.airlinemanager.operations.domain.exception.SpendingChangeCooldownException;
 import com.airlinemanager.operations.domain.exception.SpendingOutOfRangeException;
 import com.airlinemanager.operations.domain.exception.StudyNotFoundException;
@@ -41,6 +46,12 @@ import com.airlinemanager.operations.domain.model.PlayerId;
 import com.airlinemanager.operations.domain.model.RequestId;
 import com.airlinemanager.operations.domain.model.RouteDayLine;
 import com.airlinemanager.operations.domain.model.RouteId;
+import com.airlinemanager.operations.domain.model.PassengerService;
+import com.airlinemanager.operations.domain.model.ServiceCatalogue;
+import com.airlinemanager.operations.domain.model.ServiceId;
+import com.airlinemanager.operations.domain.model.ServiceSettingChange;
+import com.airlinemanager.operations.domain.model.ServiceSettings;
+import com.airlinemanager.operations.domain.model.ServiceSide;
 import com.airlinemanager.operations.domain.model.SpendingLevel;
 import com.airlinemanager.operations.domain.model.StudyId;
 import com.airlinemanager.operations.domain.model.StudyResult;
@@ -58,8 +69,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.airlinemanager.operations.domain.Fixtures.DEMAND;
 import static com.airlinemanager.operations.domain.Fixtures.ESTIMATOR;
@@ -74,7 +89,10 @@ import static com.airlinemanager.operations.domain.Fixtures.TO;
 import static com.airlinemanager.operations.domain.Fixtures.TWICE_A_WEEK;
 import static com.airlinemanager.operations.domain.Fixtures.openMarket;
 import static com.airlinemanager.operations.domain.Fixtures.segment;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 
 /**
@@ -111,6 +129,8 @@ class WebHttpPactProviderTest {
     @MockBean GetResultsQuery results;
     @MockBean GetCharacteristicsQuery characteristics;
     @MockBean ChangeSpendingLevelUseCase spending;
+    @MockBean GetServicesQuery services;
+    @MockBean ChangeServiceSettingUseCase changeService;
 
     @BeforeEach
     void target(PactVerificationContext context) {
@@ -198,6 +218,73 @@ class WebHttpPactProviderTest {
     @State(LOGGED_IN + " and has no game day yet")
     void noGameDay() {
         given(characteristics.characteristics(PLAYER)).willReturn(characteristicsView(null, null));
+    }
+
+    // --- services (round 11 brief S-e; the frontend agent writes the interactions) -----------------------
+
+    /** The state's services: {@code GET} answers it, a successful {@code PUT} replaces it with its pending change. */
+    final AtomicReference<ServicesView> servicesNow = new AtomicReference<>();
+
+    @State(LOGGED_IN + " and has default services")
+    void defaultServices() {
+        stubServices(new ServicesState(Map.of(), null, null, false, Set.of()));
+    }
+
+    @State(LOGGED_IN + " and has services with a pending change")
+    void servicesWithAPendingChange() {
+        stubServices(new ServicesState(Map.of(ServiceId.SEAT_PITCH, -1), ServiceId.LOUNGES, 1, true, Set.of()));
+    }
+
+    @State(LOGGED_IN + " and has the LOUNGES premium setting unlocked")
+    void loungesPremiumUnlocked() {
+        stubServices(new ServicesState(Map.of(), null, null, false, Set.of(ServiceId.LOUNGES)));
+    }
+
+    @State(LOGGED_IN + " and changed LOUNGES today")
+    void changedLoungesToday() {
+        stubServices(new ServicesState(Map.of(), ServiceId.LOUNGES, 1, true, Set.of()));
+        given(changeService.changeSetting(eq(PLAYER), eq(ServiceId.LOUNGES), anyInt()))
+                .willThrow(new ServiceChangeCooldownException(ServiceId.LOUNGES, CHANGEABLE));
+    }
+
+    /**
+     * @param today          settings in force today (others 0)
+     * @param pending        the service with a pending change (from tomorrow), or null
+     * @param next           its pending setting
+     * @param cooling        the pending service cannot change before {@link #CHANGEABLE}
+     * @param premiumUnlocked services whose +2 is unlocked
+     */
+    record ServicesState(Map<ServiceId, Integer> today, ServiceId pending, Integer next, boolean cooling,
+                         Set<ServiceId> premiumUnlocked) {
+    }
+
+    void stubServices(ServicesState state) {
+        servicesNow.set(servicesView(state));
+        given(services.services(PLAYER)).willAnswer(invocation -> servicesNow.get());
+        given(changeService.changeSetting(eq(PLAYER), any(ServiceId.class), anyInt())).willAnswer(invocation -> {
+            ServiceId service = invocation.getArgument(1);
+            int setting = invocation.getArgument(2);
+            if (ServiceCatalogue.isLocked(setting)
+                    && !(setting > 0 && state.premiumUnlocked().contains(service))) {
+                throw new ServiceSettingLockedException(service, ServiceSide.of(setting));
+            }
+            servicesNow.set(servicesView(new ServicesState(state.today(), service, setting, true,
+                    state.premiumUnlocked())));
+            return new ServiceSettingChange(PLAYER, service, MONDAY.plusDays(1), setting, CHANGEABLE.minusSeconds(86_400));
+        });
+    }
+
+    static ServicesView servicesView(ServicesState state) {
+        ServiceSettings today = new ServiceSettings(state.today());
+        List<ServicesView.Line> lines = new ArrayList<>();
+        for (PassengerService s : ServiceCatalogue.ALL) {
+            ServiceId id = s.serviceId();
+            boolean pending = id == state.pending();
+            lines.add(new ServicesView.Line(id, s.group(), today.of(id), pending ? state.next() : null,
+                    pending ? MONDAY.plusDays(1) : null, pending && state.cooling() ? CHANGEABLE : null, false,
+                    state.premiumUnlocked().contains(id)));
+        }
+        return new ServicesView(MONDAY, lines, new EnumMap<>(today.points()), today.costPerPassenger());
     }
 
     static MarketView market(Instant faresChangeableAt) {

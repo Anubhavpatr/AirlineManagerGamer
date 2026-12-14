@@ -1,7 +1,11 @@
 package com.airlinemanager.operations.adapter.in.messaging;
 
 import com.airlinemanager.operations.application.port.in.ApplyStudyDiscountsUseCase;
+import com.airlinemanager.operations.application.port.in.ReplicateServiceUnlocksUseCase;
+import com.airlinemanager.operations.application.port.in.ServiceUnlockFact;
 import com.airlinemanager.operations.application.port.in.StudyDiscountFact;
+import com.airlinemanager.operations.domain.model.ServiceId;
+import com.airlinemanager.operations.domain.model.ServiceSide;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -26,9 +30,13 @@ class ResearchEventsListenerTest {
 
     final ObjectMapper mapper = JsonMapper.builder().findAndAddModules().build();
     final List<StudyDiscountFact> calls = new ArrayList<>();
+    final List<ServiceUnlockFact> unlockCalls = new ArrayList<>();
     final ResearchEventsListener listener = new ResearchEventsListener(f -> {
         calls.add(f);
         return ApplyStudyDiscountsUseCase.Outcome.APPLIED;
+    }, f -> {
+        unlockCalls.add(f);
+        return ReplicateServiceUnlocksUseCase.Outcome.APPLIED;
     }, new EnvelopeReader(mapper));
     final UUID eventId = UUID.randomUUID();
 
@@ -116,5 +124,51 @@ class ResearchEventsListenerTest {
                 .isInstanceOf(UnprocessableEventException.class);
         assertThatThrownBy(() -> listener.onResearchEvent(new ConsumerRecord<>("t", 0, 0L, PLAYER,
                 envelope("research.ResearchCompleted", 2, "{}")))).isInstanceOf(UnprocessableEventException.class);
+    }
+
+    // --- round 11: SERVICE_UNLOCK (brief S-c) ----------------------------------------------------------
+
+    @Test
+    void theProducersServiceUnlockJson() throws Exception {
+        deliver("""
+                {"playerId":"11111111-2222-3333-4444-555555555555","researchId":"SRV-LOUNGES-PREMIUM","track":"SERVICES",\
+                "level":1,"completedAt":"2026-12-14T10:00:00.123456Z",\
+                "effects":[{"kind":"SERVICE_UNLOCK","ref":"LOUNGES:PREMIUM","value":null}]}""");
+        assertThat(calls).as("no study discount").isEmpty();
+        assertThat(unlockCalls).singleElement().satisfies(f -> {
+            assertThat(f.eventId()).isEqualTo(eventId);
+            assertThat(f.playerId().toString()).isEqualTo(PLAYER);
+            assertThat(f.unlocks()).singleElement().satisfies(u -> {
+                assertThat(u.serviceId()).isEqualTo(ServiceId.LOUNGES);
+                assertThat(u.side()).isEqualTo(ServiceSide.PREMIUM);
+                assertThat(u.researchId()).isEqualTo("SRV-LOUNGES-PREMIUM");
+                assertThat(u.completedAt()).isEqualTo(Instant.parse("2026-12-14T10:00:00.123456Z"));
+            });
+        });
+    }
+
+    @Test
+    void unknownServicesSidesAndMalformedRefsAreIgnored() throws Exception {
+        deliver("""
+                {"playerId":"11111111-2222-3333-4444-555555555555","researchId":"SRV-X","track":"SERVICES","level":1,\
+                "effects":[{"kind":"SERVICE_UNLOCK","ref":"CARGO_HOLD:PREMIUM"},{"kind":"SERVICE_UNLOCK","ref":"DESKS:LUXURY"},\
+                {"kind":"SERVICE_UNLOCK","ref":"DESKS"},{"kind":"SERVICE_UNLOCK","ref":null},{"kind":"SERVICE_UNLOCK"},\
+                {"kind":"SERVICE_UNLOCK","ref":"DESKS:BUDGET"}]}""");
+        assertThat(unlockCalls).singleElement().satisfies(f -> {
+            assertThat(f.unlocks()).singleElement().satisfies(u -> {
+                assertThat(u.serviceId()).isEqualTo(ServiceId.DESKS);
+                assertThat(u.side()).isEqualTo(ServiceSide.BUDGET);
+                assertThat(u.completedAt()).as("envelope occurredAt").isEqualTo(Instant.parse("2026-12-14T09:00:00Z"));
+            });
+        });
+    }
+
+    @Test
+    void anEventWithOnlyUnknownUnlocksCallsNothing() throws Exception {
+        deliver("""
+                {"playerId":"11111111-2222-3333-4444-555555555555","researchId":"SRV-X","track":"FUTURE_TRACK","level":1,\
+                "effects":[{"kind":"SERVICE_UNLOCK","ref":"CARGO_HOLD:PREMIUM"},{"kind":"FUTURE_KIND","ref":"X"}]}""");
+        assertThat(unlockCalls).isEmpty();
+        assertThat(calls).isEmpty();
     }
 }

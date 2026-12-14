@@ -49,6 +49,14 @@ import com.airlinemanager.operations.application.port.out.PayrollRateReplica;
 import com.airlinemanager.operations.application.port.out.SpendingLevels;
 import com.airlinemanager.operations.application.service.ChangeSpendingLevelService;
 import com.airlinemanager.operations.application.service.DayCharacteristics;
+import com.airlinemanager.operations.application.port.in.ChangeServiceSettingUseCase;
+import com.airlinemanager.operations.application.port.in.GetServicesQuery;
+import com.airlinemanager.operations.application.port.in.ReplicateServiceUnlocksUseCase;
+import com.airlinemanager.operations.application.port.out.ServiceSettingsRepository;
+import com.airlinemanager.operations.application.port.out.ServiceUnlocks;
+import com.airlinemanager.operations.application.service.ChangeServiceSettingService;
+import com.airlinemanager.operations.application.service.GetServicesService;
+import com.airlinemanager.operations.application.service.ReplicateServiceUnlocksService;
 import com.airlinemanager.operations.application.service.GetCharacteristicsService;
 import com.airlinemanager.operations.application.service.ReplicateAllocationsService;
 import com.airlinemanager.operations.application.service.ReplicateLoanChargesService;
@@ -156,8 +164,30 @@ class UseCaseConfig {
     @Bean
     DayCharacteristics dayCharacteristics(FlownAircraftReplica replica, RouteMarketRepository markets,
                                           SpendingLevels spending, CharacteristicAllocations allocations,
-                                          DaySettlement daySettlement, CharacteristicsRule rule) {
-        return new DayCharacteristics(replica, markets, spending, allocations, daySettlement, rule);
+                                          ServiceSettingsRepository services, DaySettlement daySettlement,
+                                          CharacteristicsRule rule) {
+        return new DayCharacteristics(replica, markets, spending, allocations, services, daySettlement, rule);
+    }
+
+    // --- services (round 11, S-b to S-d) ------------------------------------------------------------
+
+    @Bean
+    GetServicesQuery getServicesQuery(ServiceSettingsRepository settings, ServiceUnlocks unlocks,
+                                      GameClockRepository clocks, OperationsProperties p, Clock clock) {
+        return new GetServicesService(settings, unlocks, clocks, p.serviceCooldown(), clock);
+    }
+
+    @Bean
+    ChangeServiceSettingUseCase changeServiceSettingUseCase(ServiceSettingsRepository settings, ServiceUnlocks unlocks,
+                                                            GameClockRepository clocks, OperationsProperties p,
+                                                            Clock clock) {
+        return new ChangeServiceSettingService(settings, unlocks, clocks, p.serviceCooldown(), clock);
+    }
+
+    @Bean
+    ReplicateServiceUnlocksUseCase replicateServiceUnlocksUseCase(ServiceUnlocks unlocks,
+                                                                  ProcessedEvents processedEvents) {
+        return new ReplicateServiceUnlocksService(unlocks, processedEvents);
     }
 
     /** The market view shows today's effects; before the game clock starts, none. */

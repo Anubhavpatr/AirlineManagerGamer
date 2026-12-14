@@ -13,11 +13,16 @@ import java.time.Duration;
 public record OperationsProperties(Demand demand, FareRule fares, Costs costs, Duration fareChangeCooldown,
                                    Duration settlementInterval, int settlementCatchUpDays, Studies studies,
                                    Duration studyTimeoutInterval, String worldUrl, Characteristics characteristics,
-                                   Duration spendingChangeCooldown) {
+                                   Duration spendingChangeCooldown, Duration serviceChangeCooldown) {
 
     /** Round 9 (B3): one game day between two spending level changes unless configured. */
     public Duration spendingCooldown() {
         return spendingChangeCooldown == null ? Duration.ofDays(1) : spendingChangeCooldown;
+    }
+
+    /** Round 11 (S-b): one game day between two changes of one service unless configured. */
+    public Duration serviceCooldown() {
+        return serviceChangeCooldown == null ? Duration.ofDays(1) : serviceChangeCooldown;
     }
 
     /** Round 9 (B4): the brief's bonus sizes unless configured. */

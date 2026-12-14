@@ -24,8 +24,11 @@ import java.util.Map;
  *   <li>{@code EXTRAS = 1000 × E − 500 − L + A}, {@code E} = economy share of the seats flown;</li>
  *   <li>{@code SAFETY = 500}.</li>
  * </ul>
- * Values are rounded half up and clamped to 0..1000; with no flight that day every value is {@code 500 + A}
- * ({@code SAFETY} 500).
+ * Round 11 (brief S-b, ADR 0038): every value becomes {@code formula + A[c] + S[c]}, {@code S[c]} the points of the
+ * day's service settings ({@link ServiceSettings#points()}); {@code SAFETY = 500 + S[SAFETY]} ({@code A[SAFETY]} is
+ * always 0: SAFETY is not allocatable).
+ * Values are rounded half up and clamped to 0..1000; with no flight that day every value is {@code 500 + A + S}
+ * ({@code SAFETY} {@code 500 + S}).
  *
  * <p>Bonuses: linear, 0 at 500, {@code +max} at 1000, {@code −max} at 0 ({@link #effects}).
  */
@@ -47,12 +50,22 @@ public final class CharacteristicsRule {
         return rules;
     }
 
-    /** @param allocated research points per characteristic (missing = 0) */
+    /** Without services (every setting 0). @param allocated research points per characteristic (missing = 0) */
     public CharacteristicValues compute(List<FlightSample> flights, SpendingLevel level,
                                         Map<Characteristic, Integer> allocated) {
+        return compute(flights, level, allocated, Map.of());
+    }
+
+    /**
+     * @param allocated research points per characteristic (missing = 0; {@code SAFETY} ignored)
+     * @param services  {@code S[c]}, signed points of the day's service settings (missing = 0)
+     */
+    public CharacteristicValues compute(List<FlightSample> flights, SpendingLevel level,
+                                        Map<Characteristic, Integer> allocated, Map<Characteristic, Integer> services) {
         Preconditions.requireNonNull(flights, CharacteristicValues.INVALID, "flights are required");
         Preconditions.requireNonNull(level, CharacteristicValues.INVALID, "level is required");
         Preconditions.requireNonNull(allocated, CharacteristicValues.INVALID, "allocated is required");
+        Preconditions.requireNonNull(services, CharacteristicValues.INVALID, "services are required");
         List<FlightSample> flown = flights.stream().filter(f -> f.departures() > 0).toList();
         long seats = 0;
         for (FlightSample f : flown) {
@@ -63,7 +76,7 @@ public final class CharacteristicsRule {
         EnumMap<Characteristic, Integer> values = new EnumMap<>(Characteristic.class);
         if (seats == 0) {
             for (Characteristic c : Characteristic.values()) {
-                values.put(c, c == Characteristic.SAFETY ? BASE : clamp(BigDecimal.valueOf(BASE + points(allocated, c))));
+                values.put(c, clamp(BigDecimal.valueOf(BASE + points(allocated, c) + s(services, c))));
             }
             return new CharacteristicValues(values);
         }
@@ -95,17 +108,17 @@ public final class CharacteristicsRule {
         BigDecimal u = utilisation.divide(BigDecimal.valueOf(flown.size()), MC);
         BigDecimal e = BigDecimal.valueOf(economySeats).divide(BigDecimal.valueOf(seats), MC);
 
-        values.put(Characteristic.VALUE_FOR_MONEY, clamp(new BigDecimal("1.5").subtract(r).multiply(BigDecimal.valueOf(1000))
-                .add(a(allocated, Characteristic.VALUE_FOR_MONEY))));
-        values.put(Characteristic.COMFORT, clamp(p.multiply(BigDecimal.valueOf(2000)).add(halfL)
-                .add(a(allocated, Characteristic.COMFORT))));
-        values.put(Characteristic.RELIABILITY, clamp(BigDecimal.ONE.subtract(u).multiply(BigDecimal.valueOf(1000))
-                .divide(new BigDecimal("0.4"), MC).add(halfL).add(a(allocated, Characteristic.RELIABILITY))));
-        values.put(Characteristic.ONBOARD_EXPERIENCE, clamp(BigDecimal.valueOf(BASE).add(l)
-                .add(a(allocated, Characteristic.ONBOARD_EXPERIENCE))));
-        values.put(Characteristic.EXTRAS, clamp(e.multiply(BigDecimal.valueOf(1000)).subtract(BigDecimal.valueOf(BASE))
-                .subtract(l).add(a(allocated, Characteristic.EXTRAS))));
-        values.put(Characteristic.SAFETY, BASE);
+        EnumMap<Characteristic, BigDecimal> formula = new EnumMap<>(Characteristic.class);
+        formula.put(Characteristic.VALUE_FOR_MONEY, new BigDecimal("1.5").subtract(r).multiply(BigDecimal.valueOf(1000)));
+        formula.put(Characteristic.COMFORT, p.multiply(BigDecimal.valueOf(2000)).add(halfL));
+        formula.put(Characteristic.RELIABILITY, BigDecimal.ONE.subtract(u).multiply(BigDecimal.valueOf(1000))
+                .divide(new BigDecimal("0.4"), MC).add(halfL));
+        formula.put(Characteristic.ONBOARD_EXPERIENCE, BigDecimal.valueOf(BASE).add(l));
+        formula.put(Characteristic.EXTRAS, e.multiply(BigDecimal.valueOf(1000)).subtract(BigDecimal.valueOf(BASE)).subtract(l));
+        formula.put(Characteristic.SAFETY, BigDecimal.valueOf(BASE));
+        for (Characteristic c : Characteristic.values()) {
+            values.put(c, clamp(formula.get(c).add(BigDecimal.valueOf(points(allocated, c) + s(services, c)))));
+        }
         return new CharacteristicValues(values);
     }
 
@@ -119,8 +132,16 @@ public final class CharacteristicsRule {
         return u.min(BigDecimal.ONE);
     }
 
-    /** The bonuses and the cost multiplier of a day with these values and spending level. */
+    /** The bonuses and the cost multiplier of a day with these values and spending level (no services cost). */
     public DayEffects effects(CharacteristicValues values, SpendingLevel level) {
+        return effects(values, level, 0);
+    }
+
+    /**
+     * The bonuses, the cost multiplier and the services cost per passenger of a day (round 11 brief S-b: the
+     * bonuses are computed from the new values unchanged).
+     */
+    public DayEffects effects(CharacteristicValues values, SpendingLevel level, long servicesCostPerPassenger) {
         Preconditions.requireNonNull(values, CharacteristicValues.INVALID, "values are required");
         return new DayEffects(
                 bonusBp(values.of(Characteristic.VALUE_FOR_MONEY), rules.valueForMoneyBp()),
@@ -128,7 +149,7 @@ public final class CharacteristicsRule {
                 bonusBp(values.of(Characteristic.RELIABILITY), rules.reliabilityBp()),
                 bonusBp(values.of(Characteristic.ONBOARD_EXPERIENCE), rules.onboardBp()),
                 extrasPerPassenger(values.of(Characteristic.EXTRAS), rules.extrasMax()),
-                level, rules.shortHaulLimitKm());
+                level, rules.shortHaulLimitKm(), servicesCostPerPassenger);
     }
 
     /** Linear: 0 at 500, {@code +maxBp} at 1000, {@code −maxBp} at 0; rounded half up. */
@@ -145,13 +166,19 @@ public final class CharacteristicsRule {
         return max.multiply(BigDecimal.valueOf(value - BASE)).divide(BigDecimal.valueOf(BASE), 2, RoundingMode.DOWN);
     }
 
+    /** {@code A[c]}: allocated research points, never negative; {@code A[SAFETY]} is always 0. */
     private static int points(Map<Characteristic, Integer> allocated, Characteristic c) {
+        if (c == Characteristic.SAFETY) {
+            return 0;
+        }
         Integer v = allocated.get(c);
         return v == null ? 0 : Math.max(0, v);
     }
 
-    private static BigDecimal a(Map<Characteristic, Integer> allocated, Characteristic c) {
-        return BigDecimal.valueOf(points(allocated, c));
+    /** {@code S[c]}: signed points of the service settings. */
+    private static int s(Map<Characteristic, Integer> services, Characteristic c) {
+        Integer v = services.get(c);
+        return v == null ? 0 : v;
     }
 
     private static int clamp(BigDecimal value) {

@@ -109,6 +109,21 @@ class ResearchMessagePactProviderTest {
         return completed("GEN-BANK-1", Track.GENERAL, 1, Effect.of(EffectKind.BANK_UNLOCK, "HARBOUR", null));
     }
 
+    // operations-service (round 11, ADR 0038): service unlocks
+
+    @PactVerifyProvider("research.ResearchCompleted v1: service unlock")
+    MessageAndMetadata serviceUnlock() {
+        return completed("SRV-LOUNGES-PREMIUM", Track.SERVICES, 1,
+                Effect.of(EffectKind.SERVICE_UNLOCK, "LOUNGES:PREMIUM", null));
+    }
+
+    // fleet-service (round 11, ADR 0038 / 0039): the multiple-purchase discount cap (consumer test by the fleet agent)
+
+    @PactVerifyProvider("research.ResearchCompleted v1: purchase discount cap")
+    MessageAndMetadata purchaseDiscountCap() {
+        return completed("GEN-FLEET-1", Track.GENERAL, 2, Effect.of(EffectKind.PURCHASE_DISCOUNT_CAP_BP, null, 800L));
+    }
+
     // wallet-service: money requests (one interaction per reason and currency). research.refund in R$ is also sent
     // by LabRefundRequested with the same payload shape; one interaction covers both.
 

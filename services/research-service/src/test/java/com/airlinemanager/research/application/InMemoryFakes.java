@@ -87,7 +87,7 @@ public final class InMemoryFakes {
     }
 
     public static final class FixedCatalogue implements ResearchCatalogue {
-        private final ResearchTree tree = Fixtures.briefTree();
+        private final ResearchTree tree = Fixtures.fullTree();
 
         @Override
         public ResearchTree tree() {

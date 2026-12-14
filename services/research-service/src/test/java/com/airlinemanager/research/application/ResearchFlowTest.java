@@ -51,6 +51,7 @@ import com.airlinemanager.research.domain.model.PlayerId;
 import com.airlinemanager.research.domain.model.RequestId;
 import com.airlinemanager.research.domain.model.ResearchRequestIds;
 import com.airlinemanager.research.domain.model.StartOutcome;
+import com.airlinemanager.research.domain.model.Track;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -138,7 +139,7 @@ class ResearchFlowTest {
         assertThat(overview.labLevel()).isZero();
         assertThat(overview.dailyBudget()).isEqualTo(200_000);
         assertThat(overview.active()).isNull();
-        assertThat(overview.items()).hasSize(30);
+        assertThat(overview.items()).hasSize(30 + 24 + 3);
         assertThat(overview.items()).filteredOn(v -> v.status() == ItemStatus.AVAILABLE).hasSize(7);
         assertThat(researches.rows).as("a read creates nothing").isEmpty();
     }
@@ -254,6 +255,39 @@ class ResearchFlowTest {
         assertThat(overview.labLevel()).isEqualTo(1);
         assertThat(overview.dailyBudget()).isEqualTo(300_000);
         assertThat(overview.active()).isNull();
+    }
+
+    @Test
+    void aServicesItemCompletesWithItsServiceUnlock() {
+        research("GEN-LAB-1");
+        research("GEN-TEAM-1");
+        events.clear();
+        research("SRV-LOUNGES-PREMIUM");
+
+        assertThat(events.of(ResearchCompleted.class)).singleElement().satisfies(e -> {
+            assertThat(e.track()).isEqualTo(Track.SERVICES);
+            assertThat(e.level()).isEqualTo(1);
+            assertThat(e.effects()).containsExactly(Effect.of(EffectKind.SERVICE_UNLOCK, "LOUNGES:PREMIUM", null));
+        });
+    }
+
+    @Test
+    void fleetPurchasingPublishesThePlayersNewTotalCap() {
+        research("GEN-LAB-1");
+        research("GEN-TEAM-1");
+        research("GEN-OFFICE-1");
+        research("GEN-LAB-2");
+        research("GEN-TEAM-2");
+        research("GEN-OFFICE-2");
+        research("GEN-FLEET-1");
+        events.clear();
+        research("GEN-FLEET-2");
+
+        assertThat(events.of(ResearchCompleted.class)).singleElement().satisfies(e -> {
+            assertThat(e.track()).isEqualTo(Track.GENERAL);
+            assertThat(e.effects()).containsExactly(Effect.of(EffectKind.PURCHASE_DISCOUNT_CAP_BP, null, 1_000L));
+        });
+        assertThat(get.overview(PLAYER).totals().purchaseDiscountCapBp()).isEqualTo(1_000);
     }
 
     @Test

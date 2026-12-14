@@ -5,11 +5,11 @@ import com.airlinemanager.domaincore.Preconditions;
 
 import java.util.regex.Pattern;
 
-/** The id of a research item of the tree, e.g. {@code GEN-LAB-2} or {@code AIR-MR-200}. */
+/** The id of a research item of the tree, e.g. {@code GEN-LAB-2}, {@code AIR-MR-200} or (round 11) {@code SRV-SEAT_PITCH-PREMIUM}. */
 public record ResearchId(String value) {
 
     public static final String INVALID = "research.invalid_research_id";
-    private static final Pattern FORMAT = Pattern.compile("[A-Z0-9][A-Z0-9-]{0,39}");
+    private static final Pattern FORMAT = Pattern.compile("[A-Z0-9][A-Z0-9_-]{0,39}");
 
     public ResearchId {
         Preconditions.requireNonNull(value, INVALID, "Research id is required");

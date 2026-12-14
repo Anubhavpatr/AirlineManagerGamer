@@ -82,7 +82,7 @@ class ResearchControllerTest {
     }
 
     static ResearchItem item(String id) {
-        return Fixtures.briefItems().stream().filter(i -> i.id().value().equals(id)).findFirst().orElseThrow();
+        return Fixtures.allItems().stream().filter(i -> i.id().value().equals(id)).findFirst().orElseThrow();
     }
 
     @Test
@@ -120,6 +120,30 @@ class ResearchControllerTest {
                 .andExpect(jsonPath("$.items[1].status").value("LOCKED"))
                 .andExpect(jsonPath("$.items[1].effects[0].kind").value("AIRCRAFT_UNLOCK"))
                 .andExpect(jsonPath("$.items[1].effects[0].ref").value("NS-260"));
+    }
+
+    @Test
+    void overviewListsTheServicesTrackAndThePurchaseCap() throws Exception {
+        ItemView service = new ItemView(item("SRV-LOUNGES-PREMIUM"), ItemStatus.AVAILABLE, Duration.ofMinutes(10), null,
+                null);
+        ItemView fleet = new ItemView(item("GEN-FLEET-1"), ItemStatus.DONE, Duration.ofMinutes(15), NOW, NOW);
+        given(getResearch.overview(PLAYER)).willReturn(new ResearchOverview(1, 300_000, null,
+                new ResearchTotals(1, 10, 15, true, 50, 800), List.of(service, fleet)));
+
+        mvc.perform(get("/api/research").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totals.purchaseDiscountCapBp").value(800))
+                .andExpect(jsonPath("$.items[0].researchId").value("SRV-LOUNGES-PREMIUM"))
+                .andExpect(jsonPath("$.items[0].track").value("SERVICES"))
+                .andExpect(jsonPath("$.items[0].kind").value("SERVICE"))
+                .andExpect(jsonPath("$.items[0].requiresGeneral.level").value(1))
+                .andExpect(jsonPath("$.items[0].requiresGeneral.count").value(2))
+                .andExpect(jsonPath("$.items[0].effects[0].kind").value("SERVICE_UNLOCK"))
+                .andExpect(jsonPath("$.items[0].effects[0].ref").value("LOUNGES:PREMIUM"))
+                .andExpect(jsonPath("$.items[1].kind").value("FLEET"))
+                .andExpect(jsonPath("$.items[1].track").value("GENERAL"))
+                .andExpect(jsonPath("$.items[1].effects[0].kind").value("PURCHASE_DISCOUNT_CAP_BP"))
+                .andExpect(jsonPath("$.items[1].effects[0].value").value(800));
     }
 
     @Test

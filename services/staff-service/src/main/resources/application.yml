@@ -1,0 +1,84 @@
+spring:
+  datasource:
+    hikari:
+      # ADR 0019: every connection gets these limits, so a stuck lock holder or a transaction left
+      # open is cut off instead of piling up waiting connections. A lock timeout surfaces as 503 for
+      # requests and as a retry for Kafka listeners.
+      connection-init-sql: "SELECT set_config('lock_timeout', '5s', false), set_config('statement_timeout', '30s', false), set_config('idle_in_transaction_session_timeout', '30s', false)"
+  application:
+    name: staff-service
+  main:
+    banner-mode: off
+  jmx:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.default_schema: staff
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Own schema per service (ARCHITECTURE.md section 9). The JDBC URL also sets
+    # currentSchema=staff so native queries (inbox, advisory locks, claims) hit this schema.
+    schemas: staff
+    default-schema: staff
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: staff-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 2147483647
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 25000 # below outbox.relay.lease-duration (30s), ADR 0018
+        request.timeout.ms: 10000
+
+server:
+  port: 8092
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
+    issuer: airline-manager-auth
+  # Staff context (ADR 0035, round 10 brief Part 2, A).
+  staff:
+    # Wages per worker and game day and the one-off hiring cost per worker, whole CASH (ours).
+    wages:
+      agency-per-day: 120
+      permanent-per-day: 60
+      hiring-cost: 300
+    # Payroll job: pays each player's complete game days (at most one day caught up).
+    payroll-interval: PT30S
+    # A hiring debit unanswered this long (real time) times out; a late debit is refunded (banking's values).
+    payment-timeout: 2m
+    payment-timeout-interval: PT15S
+
+outbox:
+  relay:
+    retention: 7d
+    poll-interval: 500ms
+    batch-size: 100
+    send-timeout: 10s
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN

@@ -16,6 +16,9 @@ import java.util.Map;
  * <p>Round 8 (ADR 0028) adds {@link #LOANS} and {@link #RESEARCH}. Their refunds ({@code loan.refund},
  * {@code research.refund}) are listed by exact code and so belong to their own context's category, not to
  * {@link #REFUNDS}: both reasons are new in round 8, so no movement changes category.
+ *
+ * <p>Round 10 (ADR 0036) adds {@link #STAFF} for {@code staff.hiring} and {@code staff.payroll}; {@code staff.refund}
+ * stays a {@link #REFUNDS} (brief B3).
  */
 public enum CashFlowCategory {
 
@@ -35,12 +38,14 @@ public enum CashFlowCategory {
     LOANS("loans"),
     /** Research (round 8): {@code research.budget}, {@code research.purchase}, {@code research.refund}, {@code lab.convert}. */
     RESEARCH("research"),
+    /** Staff (round 10): {@code staff.hiring}, {@code staff.payroll}. Its refund {@code staff.refund} is a refund. */
+    STAFF("staff"),
     /** Anything else, including reasons this version does not know yet. */
     OTHER("other");
 
     static final String REFUND_SUFFIX = ".refund";
 
-    /** Every reason an asker sends today (fleet, network, operations, banking, research), by exact code. */
+    /** Every reason an asker sends today (fleet, network, operations, banking, research, staff), by exact code. */
     static final Map<String, CashFlowCategory> KNOWN = Map.ofEntries(
             Map.entry("flight.revenue", FLIGHTS),
             Map.entry("flight.loss", FLIGHTS),
@@ -64,7 +69,10 @@ public enum CashFlowCategory {
             Map.entry("research.budget", RESEARCH),
             Map.entry("research.purchase", RESEARCH),
             Map.entry("research.refund", RESEARCH),
-            Map.entry("lab.convert", RESEARCH));
+            Map.entry("lab.convert", RESEARCH),
+            Map.entry("staff.hiring", STAFF),
+            Map.entry("staff.payroll", STAFF),
+            Map.entry("staff.refund", REFUNDS));
 
     private final String code;
 

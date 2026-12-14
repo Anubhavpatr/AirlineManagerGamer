@@ -59,11 +59,11 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
             case DailyResultSettled e -> message(e, e.playerId(), RESULT_AGGREGATE, DAILY_RESULT_SETTLED,
                     OperationsTopics.RESULT_EVENTS, new DailyResultSettledPayloadV1(e.playerId().toString(),
                             e.gameDay().toString(), e.revenue(), e.costs(), e.profit(), e.passengers(), e.routes(),
-                            e.loanCharges(), e.structuralProfit()));
+                            e.loanCharges(), e.structuralProfit(), e.payroll()));
             case DailyResultUnpaid e -> message(e, e.playerId(), RESULT_AGGREGATE, DAILY_RESULT_UNPAID,
                     OperationsTopics.RESULT_EVENTS, new DailyResultUnpaidPayloadV1(e.playerId().toString(),
                             e.gameDay().toString(), e.amount(), e.reason(), e.profit(), e.revenue(), e.costs(),
-                            e.loanCharges(), e.structuralProfit()));
+                            e.loanCharges(), e.structuralProfit(), e.payroll()));
             case DayCreditRequested e -> walletCommand(e, e.playerId(), CREDIT_REQUESTED,
                     new MoneyRequestPayloadV1(e.requestId().toString(), e.playerId().toString(), CASH, e.amount(),
                             REVENUE_REASON));

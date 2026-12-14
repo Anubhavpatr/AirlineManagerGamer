@@ -149,6 +149,52 @@ class SpendingAndLoanChargeTest {
         assertThat(LoanCharge.first(id, PLAYER, LoanCharge.LoanEvent.REPAID, null, NOW).isCharged()).isFalse();
     }
 
+    /** Round 10 (B1): {@code structuralProfit = revenue − costs − loanCharges − payroll}; money unchanged. */
+    @Test
+    void theStructuralProfitSubtractsThePayrollToo() {
+        DailyResult settled = DailyResult.settle(PLAYER, MONDAY, List.of(new RouteDayLine(ROUTE, 200, 26_000, 9_200)),
+                0, 1_815, 3_840, NOW);
+        assertThat(settled.profit()).isEqualTo(16_800);
+        assertThat(settled.netAmount()).isEqualTo(16_800);
+        assertThat(settled.payroll()).isEqualTo(3_840);
+        assertThat(settled.structuralProfit()).isEqualTo(11_145);
+        assertThat(DailyResult.restore(PLAYER, MONDAY, settled.lines(), 0, 1_815, 3_840, settled.status(), NOW,
+                settled.resolvedAt().orElse(null)).structuralProfit()).isEqualTo(11_145);
+        assertThatThrownBy(() -> DailyResult.settle(PLAYER, MONDAY, List.of(), 0, 0, -1, NOW))
+                .hasMessageContaining("payroll");
+
+        DailyResult idle = DailyResult.settle(PLAYER, MONDAY, List.of(), 0, 1_000, 500, NOW);
+        assertThat(idle.pullDomainEvents()).singleElement().isInstanceOfSatisfying(DailyResultSettled.class, e -> {
+            assertThat(e.payroll()).isEqualTo(500);
+            assertThat(e.structuralProfit()).isEqualTo(-1_500);
+            assertThat(e.profit()).isZero();
+        });
+
+        DailyResult loss = DailyResult.settle(PLAYER, MONDAY, List.of(new RouteDayLine(ROUTE, 10, 1_000, 5_000)), 0, 300,
+                200, NOW);
+        loss.pullDomainEvents();
+        loss.rejectDebit(loss.requestId(), "wallet.insufficient_funds", NOW);
+        assertThat(loss.pullDomainEvents()).singleElement().isInstanceOfSatisfying(DailyResultUnpaid.class, e -> {
+            assertThat(e.amount()).isEqualTo(4_000); // the payroll is not part of the money moved
+            assertThat(e.payroll()).isEqualTo(200);
+            assertThat(e.structuralProfit()).isEqualTo(-4_500);
+        });
+    }
+
+    @Test
+    void aPayrollRateKeepsTheNewerChange() {
+        Instant t = NOW;
+        com.airlinemanager.operations.domain.model.PayrollRate rate =
+                new com.airlinemanager.operations.domain.model.PayrollRate(PLAYER, 3_840, t);
+        assertThat(rate.apply(100, t.minusSeconds(1))).isSameAs(rate);
+        assertThat(rate.apply(100, t)).isSameAs(rate);
+        assertThat(rate.apply(100, t.plusSeconds(1)).dailyPayroll()).isEqualTo(100);
+        assertThat(com.airlinemanager.operations.domain.model.PayrollRate.dailyPayroll(java.util.Optional.empty()))
+                .isZero();
+        assertThatThrownBy(() -> new com.airlinemanager.operations.domain.model.PayrollRate(PLAYER, -1, t))
+                .hasMessageContaining("dailyPayroll");
+    }
+
     @Test
     void theStructuralProfitSubtractsTheStoredLoanCharges() {
         DailyResult settled = DailyResult.settle(PLAYER, MONDAY, List.of(new RouteDayLine(ROUTE, 200, 26_000, 9_200)),

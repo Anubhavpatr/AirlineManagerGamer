@@ -13,6 +13,8 @@ import com.airlinemanager.operations.application.port.out.SettlementCursors;
 import com.airlinemanager.operations.application.port.out.StudyDiscountRepository;
 import com.airlinemanager.operations.application.port.out.CharacteristicAllocations;
 import com.airlinemanager.operations.application.port.out.LoanChargeReplica;
+import com.airlinemanager.operations.application.port.out.PayrollRateReplica;
+import com.airlinemanager.operations.domain.model.PayrollRate;
 import com.airlinemanager.operations.application.port.out.SpendingLevels;
 import com.airlinemanager.operations.domain.model.Characteristic;
 import com.airlinemanager.operations.domain.model.LoanCharge;
@@ -357,6 +359,31 @@ final class InMemoryFakes {
         @Override
         public List<LoanCharge> findByPlayer(PlayerId playerId) {
             return rows.values().stream().filter(r -> r.playerId().equals(playerId)).toList();
+        }
+    }
+
+    /** {@code payroll_rate} (round 10, B1). */
+    static final class PayrollRates implements PayrollRateReplica {
+        final Map<PlayerId, PayrollRate> rows = new LinkedHashMap<>();
+
+        @Override
+        public boolean insertIfAbsent(PayrollRate rate) {
+            return rows.putIfAbsent(rate.playerId(), rate) == null;
+        }
+
+        @Override
+        public Optional<PayrollRate> findForUpdate(PlayerId playerId) {
+            return Optional.ofNullable(rows.get(playerId));
+        }
+
+        @Override
+        public void save(PayrollRate rate) {
+            rows.put(rate.playerId(), rate);
+        }
+
+        @Override
+        public Optional<PayrollRate> find(PlayerId playerId) {
+            return Optional.ofNullable(rows.get(playerId));
         }
     }
 

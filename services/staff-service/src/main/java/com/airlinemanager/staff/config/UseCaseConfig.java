@@ -1,0 +1,97 @@
+package com.airlinemanager.staff.config;
+
+import com.airlinemanager.domaincore.DomainEventPublisher;
+import com.airlinemanager.staff.application.port.in.CacheGameClockUseCase;
+import com.airlinemanager.staff.application.port.in.GetWorkforceQuery;
+import com.airlinemanager.staff.application.port.in.HandleWalletAnswerUseCase;
+import com.airlinemanager.staff.application.port.in.HireStaffUseCase;
+import com.airlinemanager.staff.application.port.in.PayPayrollUseCase;
+import com.airlinemanager.staff.application.port.in.RecordAssetUseCase;
+import com.airlinemanager.staff.application.port.in.RetireStaffUseCase;
+import com.airlinemanager.staff.application.port.in.TimeOutHiringsUseCase;
+import com.airlinemanager.staff.application.port.out.GameClockRepository;
+import com.airlinemanager.staff.application.port.out.PayrollRepository;
+import com.airlinemanager.staff.application.port.out.ProcessedEvents;
+import com.airlinemanager.staff.application.port.out.StaffedAssets;
+import com.airlinemanager.staff.application.port.out.WorkforcePayroll;
+import com.airlinemanager.staff.application.port.out.WorkforceRepository;
+import com.airlinemanager.staff.application.service.CacheGameClockService;
+import com.airlinemanager.staff.application.service.GetWorkforceService;
+import com.airlinemanager.staff.application.service.HandleWalletAnswerService;
+import com.airlinemanager.staff.application.service.HireStaffService;
+import com.airlinemanager.staff.application.service.HiringTimeoutService;
+import com.airlinemanager.staff.application.service.PayrollService;
+import com.airlinemanager.staff.application.service.RecordAssetService;
+import com.airlinemanager.staff.application.service.RetireStaffService;
+import com.airlinemanager.staff.domain.model.Wages;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
+
+/** Wires use cases to their ports. Application services carry no Spring stereotypes. */
+@Configuration
+@EnableConfigurationProperties(StaffProperties.class)
+class UseCaseConfig {
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    Wages wages(StaffProperties properties) {
+        return properties.domainWages();
+    }
+
+    @Bean
+    CacheGameClockUseCase cacheGameClockUseCase(GameClockRepository clocks, ProcessedEvents processedEvents) {
+        return new CacheGameClockService(clocks, processedEvents);
+    }
+
+    @Bean
+    RecordAssetUseCase recordAssetUseCase(WorkforceRepository workforces, StaffedAssets assets,
+                                          PayrollRepository payroll, ProcessedEvents processedEvents,
+                                          DomainEventPublisher eventPublisher, GameClockRepository clocks, Wages wages,
+                                          Clock clock) {
+        return new RecordAssetService(workforces, assets, payroll, processedEvents, eventPublisher, clocks, wages,
+                clock);
+    }
+
+    @Bean
+    HireStaffUseCase hireStaffUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher, Wages wages,
+                                      Clock clock) {
+        return new HireStaffService(workforces, eventPublisher, wages, clock);
+    }
+
+    @Bean
+    RetireStaffUseCase retireStaffUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher,
+                                          Wages wages, Clock clock) {
+        return new RetireStaffService(workforces, eventPublisher, wages, clock);
+    }
+
+    @Bean
+    GetWorkforceQuery getWorkforceQuery(WorkforceRepository workforces, Wages wages) {
+        return new GetWorkforceService(workforces, wages);
+    }
+
+    @Bean
+    HandleWalletAnswerUseCase handleWalletAnswerUseCase(WorkforceRepository workforces, PayrollRepository payroll,
+                                                        ProcessedEvents processedEvents,
+                                                        DomainEventPublisher eventPublisher, Wages wages, Clock clock) {
+        return new HandleWalletAnswerService(workforces, payroll, processedEvents, eventPublisher, wages, clock);
+    }
+
+    @Bean
+    TimeOutHiringsUseCase timeOutHiringsUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher,
+                                                Clock clock, StaffProperties properties) {
+        return new HiringTimeoutService(workforces, eventPublisher, clock, properties.timeout());
+    }
+
+    @Bean
+    PayPayrollUseCase payPayrollUseCase(PayrollRepository payroll, WorkforcePayroll workforcePayroll,
+                                        DomainEventPublisher eventPublisher, GameClockRepository clocks, Clock clock) {
+        return new PayrollService(payroll, workforcePayroll, eventPublisher, clocks, clock);
+    }
+}

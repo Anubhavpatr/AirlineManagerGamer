@@ -1,5 +1,6 @@
 package com.airlinemanager.banking.adapter.in.web;
 
+import com.airlinemanager.banking.application.port.in.ExtendLoanUseCase;
 import com.airlinemanager.banking.application.port.in.GetBanksQuery;
 import com.airlinemanager.banking.application.port.in.GetLoansQuery;
 import com.airlinemanager.banking.application.port.in.QuoteLoanQuery;
@@ -43,15 +44,17 @@ class BankingController {
     private final GetLoansQuery getLoans;
     private final RepayLoanUseCase repay;
     private final ShortenLoanUseCase shorten;
+    private final ExtendLoanUseCase extend;
 
     BankingController(GetBanksQuery getBanks, QuoteLoanQuery quote, TakeLoanUseCase takeLoan, GetLoansQuery getLoans,
-                      RepayLoanUseCase repay, ShortenLoanUseCase shorten) {
+                      RepayLoanUseCase repay, ShortenLoanUseCase shorten, ExtendLoanUseCase extend) {
         this.getBanks = getBanks;
         this.quote = quote;
         this.takeLoan = takeLoan;
         this.getLoans = getLoans;
         this.repay = repay;
         this.shorten = shorten;
+        this.extend = extend;
     }
 
     @GetMapping("/banks")
@@ -105,6 +108,13 @@ class BankingController {
     LoanResponse shorten(@AuthenticationPrincipal Jwt jwt, @PathVariable String loanId,
                          @Valid @RequestBody ShortenRequest request) {
         return LoanResponse.detail(shorten.shorten(player(jwt), loanId(loanId), request.weeks()));
+    }
+
+    /** Round 10 (B2): extends the term by whole weeks; extra charges for the extra weeks. */
+    @PostMapping("/loans/{loanId}/extend")
+    LoanResponse extend(@AuthenticationPrincipal Jwt jwt, @PathVariable String loanId,
+                        @Valid @RequestBody ExtendRequest request) {
+        return LoanResponse.detail(extend.extend(player(jwt), loanId(loanId), request.weeks()));
     }
 
     private static RepaymentAcceptedResponse accepted(LoanId loanId, RequestId requestId) {

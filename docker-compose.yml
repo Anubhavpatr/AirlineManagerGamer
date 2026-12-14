@@ -271,6 +271,27 @@ services:
       kafka:
         condition: service_healthy
 
+  staff-service:
+    build:
+      context: .
+      dockerfile: services/staff-service/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Round 10 (ADR 0035): how often the payroll job pays each player's complete game days.
+      APP_STAFF_PAYROLLINTERVAL: ${STAFF_PAYROLL_INTERVAL:-PT30S}
+    ports:
+      - "8092:8092"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   gateway-service:
     build:
       context: .
@@ -292,6 +313,7 @@ services:
       - research-service
       - banking-service
       - progression-service
+      - staff-service
 
   frontend:
     build:

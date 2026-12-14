@@ -1,0 +1,132 @@
+{
+  "consumer": {
+    "name": "operations-service"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "testname": "com.airlinemanager.operations.contract.pact.StaffEventsPactTest.theDailyPayrollIsReplicated(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "55555555-6666-7777-8888-999999999999",
+          "aggregateType": "Workforce",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "staff.WorkforceChanged",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "changedAt": "2026-12-14T10:00:00Z",
+            "dailyPayroll": 3840,
+            "playerId": "55555555-6666-7777-8888-999999999999"
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "staff.WorkforceChanged v1",
+      "key": "",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.changedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.dailyPayroll": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "55555555-6666-7777-8888-999999999999",
+        "topic": "staff.workforce.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.7.7"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "staff-service"
+  }
+}

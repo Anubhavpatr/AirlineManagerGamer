@@ -1,6 +1,7 @@
 package com.airlinemanager.banking.adapter.in.web;
 
 import com.airlinemanager.banking.application.port.in.BankView;
+import com.airlinemanager.banking.application.port.in.ExtendLoanUseCase;
 import com.airlinemanager.banking.application.port.in.GetBanksQuery;
 import com.airlinemanager.banking.application.port.in.GetLoansQuery;
 import com.airlinemanager.banking.application.port.in.QuoteLoanQuery;
@@ -14,6 +15,7 @@ import com.airlinemanager.banking.domain.exception.BankLockedException;
 import com.airlinemanager.banking.domain.exception.DefaultedException;
 import com.airlinemanager.banking.domain.exception.InvalidAmountException;
 import com.airlinemanager.banking.domain.exception.InvalidTermException;
+import com.airlinemanager.banking.domain.exception.LoanNotActiveException;
 import com.airlinemanager.banking.domain.exception.LoanNotFoundException;
 import com.airlinemanager.banking.domain.exception.PaymentPendingException;
 import com.airlinemanager.banking.domain.model.BankFixtures;
@@ -78,6 +80,8 @@ class BankingControllerTest {
     RepayLoanUseCase repay;
     @MockBean
     ShortenLoanUseCase shorten;
+    @MockBean
+    ExtendLoanUseCase extend;
 
     static RequestPostProcessor player() {
         return jwt().jwt(j -> j.subject(PLAYER.toString()));
@@ -230,6 +234,43 @@ class BankingControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"weeks\":2}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("banking.payment_pending"));
+    }
+
+    @Test
+    void extendAnswersTheLoanDetail() throws Exception {
+        Loan loan = loan();
+        given(extend.extend(PLAYER, loan.id(), 2)).willReturn(loan);
+        mvc.perform(post("/api/banking/loans/" + loan.id() + "/extend").with(player())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"weeks\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loanId").value(loan.id().toString()))
+                .andExpect(jsonPath("$.weeksLeft").value(loan.weeksLeft()))
+                .andExpect(jsonPath("$.installments").isArray());
+    }
+
+    @Test
+    void extendErrorsMapToTheirCodes() throws Exception {
+        LoanId id = LoanId.newId();
+        given(extend.extend(PLAYER, id, 1)).willThrow(new LoanNotActiveException("x"));
+        given(extend.extend(PLAYER, id, 2)).willThrow(new PaymentPendingException("x"));
+        given(extend.extend(PLAYER, id, 99)).willThrow(new InvalidTermException("x"));
+        given(extend.extend(PLAYER, id, 3)).willThrow(new LoanNotFoundException("x"));
+        String[][] cases = {{"1", "409", "banking.loan_not_active"}, {"2", "409", "banking.payment_pending"},
+                {"99", "400", "banking.invalid_term"}, {"3", "404", "banking.loan_not_found"}};
+        for (String[] c : cases) {
+            mvc.perform(post("/api/banking/loans/" + id + "/extend").with(player())
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"weeks\":" + c[0] + "}"))
+                    .andExpect(status().is(Integer.parseInt(c[1])))
+                    .andExpect(jsonPath("$.code").value(c[2]));
+        }
+        mvc.perform(post("/api/banking/loans/not-a-uuid/extend").with(player())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"weeks\":1}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("banking.loan_not_found"));
+        mvc.perform(post("/api/banking/loans/" + id + "/extend").with(player())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("request.invalid"));
     }
 
     @Test

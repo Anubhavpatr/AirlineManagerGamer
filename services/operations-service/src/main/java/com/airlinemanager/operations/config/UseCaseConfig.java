@@ -42,14 +42,17 @@ import com.airlinemanager.operations.application.port.in.ChangeSpendingLevelUseC
 import com.airlinemanager.operations.application.port.in.GetCharacteristicsQuery;
 import com.airlinemanager.operations.application.port.in.ReplicateAllocationsUseCase;
 import com.airlinemanager.operations.application.port.in.ReplicateLoanChargesUseCase;
+import com.airlinemanager.operations.application.port.in.ReplicatePayrollRateUseCase;
 import com.airlinemanager.operations.application.port.out.CharacteristicAllocations;
 import com.airlinemanager.operations.application.port.out.LoanChargeReplica;
+import com.airlinemanager.operations.application.port.out.PayrollRateReplica;
 import com.airlinemanager.operations.application.port.out.SpendingLevels;
 import com.airlinemanager.operations.application.service.ChangeSpendingLevelService;
 import com.airlinemanager.operations.application.service.DayCharacteristics;
 import com.airlinemanager.operations.application.service.GetCharacteristicsService;
 import com.airlinemanager.operations.application.service.ReplicateAllocationsService;
 import com.airlinemanager.operations.application.service.ReplicateLoanChargesService;
+import com.airlinemanager.operations.application.service.ReplicatePayrollRateService;
 import com.airlinemanager.operations.application.service.TodayEffects;
 import com.airlinemanager.operations.domain.model.CharacteristicBonusRules;
 import com.airlinemanager.operations.domain.model.CharacteristicsRule;
@@ -190,6 +193,12 @@ class UseCaseConfig {
     }
 
     @Bean
+    ReplicatePayrollRateUseCase replicatePayrollRateUseCase(PayrollRateReplica replica,
+                                                            ProcessedEvents processedEvents) {
+        return new ReplicatePayrollRateService(replica, processedEvents);
+    }
+
+    @Bean
     ReplicateAllocationsUseCase replicateAllocationsUseCase(CharacteristicAllocations allocations,
                                                             ProcessedEvents processedEvents) {
         return new ReplicateAllocationsService(allocations, processedEvents);
@@ -257,9 +266,10 @@ class UseCaseConfig {
     @Bean
     SettleGameDaysUseCase settleGameDaysUseCase(SettlementCursors cursors, DailyResultRepository results,
                                                 DayCharacteristics dayCharacteristics, LoanChargeReplica loans,
+                                                PayrollRateReplica payroll,
                                                 DomainEventPublisher eventPublisher, DaySettlement daySettlement,
                                                 GameClockRepository clocks, Clock clock, OperationsProperties p) {
-        return new SettlementService(cursors, results, dayCharacteristics, loans, eventPublisher, daySettlement,
+        return new SettlementService(cursors, results, dayCharacteristics, loans, payroll, eventPublisher, daySettlement,
                 clocks, clock, p.settlementCatchUpDays());
     }
 

@@ -262,6 +262,19 @@ class OperationsControllerTest {
                 .andExpect(jsonPath("$[0].structuralProfit").value(14985));
     }
 
+    @Test
+    void resultsCarryThePayroll() throws Exception {
+        DailyResult result = DailyResult.settle(PLAYER, MONDAY, List.of(new RouteDayLine(ROUTE, 200, 26000, 9200)), 0,
+                1_815, 3_840, NOW);
+        given(getResults.latestResults(PLAYER, 7)).willReturn(List.of(result));
+        mvc.perform(get("/api/operations/results").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].profit").value(16800))
+                .andExpect(jsonPath("$[0].loanCharges").value(1815))
+                .andExpect(jsonPath("$[0].payroll").value(3840))
+                .andExpect(jsonPath("$[0].structuralProfit").value(11145));
+    }
+
     static com.airlinemanager.operations.application.port.in.CharacteristicsView characteristicsView(int level,
                                                                                                     Instant changeableAt) {
         var rule = new com.airlinemanager.operations.domain.model.CharacteristicsRule(

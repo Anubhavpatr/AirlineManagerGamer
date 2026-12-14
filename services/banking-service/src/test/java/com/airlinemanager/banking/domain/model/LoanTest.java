@@ -317,6 +317,72 @@ class LoanTest {
         assertThatThrownBy(() -> active().shorten(8, NOW)).isInstanceOf(InvalidTermException.class);
     }
 
+    // --- extend (round 10 brief, B2) ---------------------------------------------------------------------------
+
+    @Test
+    void extendingAddsTheChargesOfTheExtraWeeksAndLowersTheWeeklyPayment() {
+        Loan loan = active();
+        loan.extend(4, MINIBANK.longestTermWeeks(), NOW);
+        // extra = ceil(101,661 × 1,080 × 4 / 520,000) = ceil(844.57) = 845
+        assertThat(loan.charges()).isEqualTo(1_661 + 845);
+        assertThat(loan.total()).isEqualTo(102_506);
+        assertThat(loan.total()).isEqualTo(loan.principal() + loan.charges());
+        assertThat(loan.remaining()).isEqualTo(102_506);
+        assertThat(loan.weeksLeft()).isEqualTo(12);
+        assertThat(loan.weeklyPayment()).isEqualTo(8_543); // ceil(102,506 / 12)
+        assertThat(loan.annualRateBp()).isEqualTo(1080);
+        LoanTermsChanged changed = only(loan, LoanTermsChanged.class);
+        assertThat(changed.reason()).isEqualTo(LoanTermsChangeReason.EXTEND);
+        assertThat(changed.weeklyPayment()).isEqualTo(8_543);
+        assertThat(changed.weeksLeft()).isEqualTo(12);
+        assertThat(changed.remaining()).isEqualTo(102_506);
+        assertThat(changed.changedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void extensionChargesRoundUp() {
+        assertThat(LoanRules.extensionCharges(520_000, 10_000, 1)).isEqualTo(10_000); // exact
+        assertThat(LoanRules.extensionCharges(520_001, 10_000, 1)).isEqualTo(10_001); // 10,000.02 up
+        assertThat(LoanRules.extensionCharges(1, 1, 1)).isEqualTo(1);
+        assertThat(LoanRules.extensionCharges(0, 1080, 4)).isZero();
+        assertThat(LoanRules.extensionCharges(100_000, 0, 4)).isZero();
+    }
+
+    @Test
+    void anExtensionMayReachButNotPassTheLongestTerm() {
+        assertThat(MINIBANK.longestTermWeeks()).isEqualTo(12);
+        assertThat(HARBOUR.longestTermWeeks()).isEqualTo(26);
+        Loan loan = active(); // 8 weeks left
+        assertThatThrownBy(() -> loan.extend(5, 12, NOW)).isInstanceOf(InvalidTermException.class);
+        assertThatThrownBy(() -> loan.extend(0, 12, NOW)).isInstanceOf(InvalidTermException.class);
+        assertThatThrownBy(() -> loan.extend(-1, 12, NOW)).isInstanceOf(InvalidTermException.class);
+        assertThat(loan.pullDomainEvents()).isEmpty();
+        assertThat(loan.weeksLeft()).isEqualTo(8);
+        loan.extend(4, 12, NOW);
+        assertThat(loan.weeksLeft()).isEqualTo(12);
+        assertThatThrownBy(() -> loan.extend(1, 12, NOW)).isInstanceOf(InvalidTermException.class);
+    }
+
+    @Test
+    void anExtensionNeedsAnActiveLoanWithNothingPending() {
+        assertThatThrownBy(() -> taken().extend(1, 12, NOW)).isInstanceOf(LoanNotActiveException.class);
+        Loan pending = active();
+        pending.requestRepayment(10_000L, NOW);
+        assertThatThrownBy(() -> pending.extend(1, 12, NOW)).isInstanceOf(PaymentPendingException.class);
+        Loan defaulted = active();
+        Instant at = GAME.plus(WEEK);
+        for (int miss = 1; miss <= 3; miss++) {
+            defaulted.applyAnswer(WalletAnswer.DEBIT_REJECTED, charge(defaulted, at), at, NOW);
+            at = at.plus(DAY);
+        }
+        assertThat(defaulted.status()).isEqualTo(LoanStatus.DEFAULTED);
+        assertThatThrownBy(() -> defaulted.extend(1, 12, NOW)).isInstanceOf(LoanNotActiveException.class);
+        Loan closed = active();
+        RequestId all = closed.requestRepayment(null, NOW);
+        closed.applyAnswer(WalletAnswer.DEBITED, all, GAME, NOW);
+        assertThatThrownBy(() -> closed.extend(1, 12, NOW)).isInstanceOf(LoanNotActiveException.class);
+    }
+
     // --- LoanTermsChanged (round 9 brief, B2) ------------------------------------------------------------------
 
     @Test

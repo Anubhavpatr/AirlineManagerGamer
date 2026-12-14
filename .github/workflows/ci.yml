@@ -146,6 +146,8 @@ jobs:
             echo "OPERATIONS_SETTLEMENT_INTERVAL=PT2S"
             # Round 9 (ADR 0030): build the ranking snapshot within 5 s of a game midnight (a game day is 30 s).
             echo "PROGRESSION_RANKING_INTERVAL=PT5S"
+            # Round 10 (ADR 0035): pay each complete game day within 5 s (a game day is 30 s).
+            echo "STAFF_PAYROLL_INTERVAL=PT5S"
           } >> .env
           # Round 7: a fresh world runs at 2,880 game seconds per real second, so a game day passes in
           # 30 s and the smoke sees a daily result settled (only read when the world is first started).
@@ -205,6 +207,7 @@ jobs:
           - { image: research-service,  context: .,            dockerfile: services/research-service/Dockerfile }
           - { image: banking-service,   context: .,            dockerfile: services/banking-service/Dockerfile }
           - { image: progression-service, context: .,          dockerfile: services/progression-service/Dockerfile }
+          - { image: staff-service,     context: .,            dockerfile: services/staff-service/Dockerfile }
           - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
     steps:
       - uses: actions/checkout@v4

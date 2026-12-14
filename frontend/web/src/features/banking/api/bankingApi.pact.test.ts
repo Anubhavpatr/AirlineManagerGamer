@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { MatchersV3 } from "@pact-foundation/pact";
 import { describe, expect, it } from "vitest";
-import { httpPost } from "../../../shared/api/httpClient";
 import {
   authHeaders,
   JSON_HEADERS,
@@ -13,10 +12,10 @@ import {
 } from "../../../shared/testing/pact/webPact";
 import {
   BANKING_ERRORS,
+  extendLoan,
   getLoan,
   getLoanQuote,
   listBanks,
-  LoanSchema,
   listLoans,
   repayAll,
   repayLoan,
@@ -29,8 +28,8 @@ import {
  * null for the starter bank), a quote, taking a loan, the loan list and detail, repayments and
  * shortening, with each error code the page maps to words where the endpoint can answer it.
  * Round 10 (Part 2): extending a loan's term, `POST /api/banking/loans/{loanId}/extend`, with its four
- * error codes. The page's api function comes with feature/staff-ui; until then `extendLoan` below
- * posts the brief's body and reads the answer with the loan schema.
+ * error codes, through the real `extendLoan` of `bankingApi.ts` (feature/staff-ui; the round 10
+ * integrator replaced the Pact agent's local stand-in with it, the interactions are unchanged).
  */
 const { boolean, eachLike, integer, regex, string } = MatchersV3;
 const pact = webPact("banking-service");
@@ -266,11 +265,6 @@ describe("web -> banking-service", () => {
   }
 });
 
-/** Local stand-in for the round 10 api function (READY-staff-api.md): `{ weeks }` in, the loan detail out. */
-function extendLoan(loanId: string, weeks: number) {
-  return httpPost(`/banking/loans/${loanId}/extend`, { weeks }, LoanSchema);
-}
-
 describe("web -> banking-service: extending a loan (round 10)", () => {
   it("POST extend", async () => {
     await interaction("has an active loan", "POST /api/banking/loans/{loanId}/extend", "POST", `/api/banking/loans/${LOAN_ID}/extend`, { weeks: 4 })
@@ -284,7 +278,7 @@ describe("web -> banking-service: extending a loan (round 10)", () => {
 
   const missing = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e94";
   const extendErrors = [
-    { code: "banking.loan_not_active", status: 409, weeks: 4, loanId: LOAN_ID, state: "has a loan that is no longer active" },
+    { code: BANKING_ERRORS.loanNotActive, status: 409, weeks: 4, loanId: LOAN_ID, state: "has a loan that is no longer active" },
     { code: BANKING_ERRORS.paymentPending, status: 409, weeks: 4, loanId: LOAN_ID, state: "has a loan with a payment pending" },
     { code: BANKING_ERRORS.invalidTerm, status: 400, weeks: 99, loanId: LOAN_ID, state: "has an active loan" },
     { code: BANKING_ERRORS.loanNotFound, status: 404, weeks: 4, loanId: missing, state: "has an active loan" }

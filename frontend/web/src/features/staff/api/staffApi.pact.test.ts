@@ -1,8 +1,6 @@
 // @vitest-environment node
 import { MatchersV3 } from "@pact-foundation/pact";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
-import { httpGet, httpPost } from "../../../shared/api/httpClient";
 import {
   authHeaders,
   JSON_HEADERS,
@@ -12,42 +10,20 @@ import {
   useMockServer,
   webPact
 } from "../../../shared/testing/pact/webPact";
+import { getHiring, getStaff, hireStaff, retireStaff } from "./staffApi";
 
 /**
  * Consumer pact `web` -> `staff-service` (ADR 0034, round 10 Part 2): the staff body (with and
  * without `pendingHiring`), hiring and its status, retirement, and each `staff.*` error code of the
- * brief (READY-staff-api.md). The page's api module comes with feature/staff-ui; until then the small
- * request helpers and schemas below follow the brief's paths and shapes. When `staffApi.ts` lands,
- * point the tests at its functions and keep the interactions.
+ * brief (READY-staff-api.md). Calls the real api functions of `staffApi.ts` (feature/staff-ui), so the
+ * requests are the ones the page sends and the answers go through the page's zod schemas. The round 10
+ * integrator replaced the Pact agent's local request helpers with them; the interactions are unchanged.
  */
 const { integer, regex, string } = MatchersV3;
 const pact = webPact("staff-service");
 
 const REQUEST_ID = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ecc";
 const HIRING_STATUS = (s: string) => regex("PAYMENT_PENDING|HIRED|REJECTED|TIMED_OUT", s);
-
-const count = z.number().int().min(0);
-const StaffSchema = z.object({
-  jobs: count,
-  agencyWorkers: count,
-  permanentWorkers: count,
-  idleWorkers: count,
-  dailyPayroll: count,
-  wages: z.object({ agencyPerDay: count, permanentPerDay: count, hiringCost: count }),
-  byAsset: z.object({ hubs: count, routes: count, aircraft: count }),
-  pendingHiring: z.object({ requestId: z.string(), workers: count, cost: count }).nullable()
-});
-const HiringSchema = z.object({
-  requestId: z.string(),
-  workers: count,
-  cost: count,
-  status: z.enum(["PAYMENT_PENDING", "HIRED", "REJECTED", "TIMED_OUT"])
-});
-
-const getStaff = () => httpGet("/staff", StaffSchema);
-const hire = (workers: number) => httpPost("/staff/hiring", { workers }, HiringSchema);
-const getHiring = (requestId: string) => httpGet(`/staff/hiring/${requestId}`, HiringSchema);
-const retire = (workers: number) => httpPost("/staff/retirement", { workers }, StaffSchema);
 
 const staff = (pendingHiring: unknown) => ({
   jobs: integer(37),
@@ -107,7 +83,7 @@ describe("web -> staff-service", () => {
       .willRespondWith(202, (b) => b.headers(JSON_HEADERS).jsonBody(hiring("PAYMENT_PENDING")))
       .executeTest(async (server) => {
         useMockServer(server);
-        expect(await hire(10)).toEqual({ requestId: REQUEST_ID, workers: 10, cost: 3000, status: "PAYMENT_PENDING" });
+        expect(await hireStaff(10)).toEqual({ requestId: REQUEST_ID, workers: 10, cost: 3000, status: "PAYMENT_PENDING" });
       }));
 
   const hiringErrors = [
@@ -117,7 +93,7 @@ describe("web -> staff-service", () => {
   ];
   for (const e of hiringErrors) {
     it(`POST hiring: ${e.code}`, () =>
-      failure(e.state, "POST /api/staff/hiring", "POST", "/api/staff/hiring", e.status, e.code, () => hire(e.workers), { workers: e.workers }));
+      failure(e.state, "POST /api/staff/hiring", "POST", "/api/staff/hiring", e.status, e.code, () => hireStaff(e.workers), { workers: e.workers }));
   }
 
   it("GET hiring", () =>
@@ -138,7 +114,7 @@ describe("web -> staff-service", () => {
       .willRespondWith(200, (b) => b.headers(JSON_HEADERS).jsonBody(staff(null)))
       .executeTest(async (server) => {
         useMockServer(server);
-        expect((await retire(2)).permanentWorkers).toBe(10);
+        expect((await retireStaff(2)).permanentWorkers).toBe(10);
       }));
 
   const retirementErrors = [
@@ -147,6 +123,6 @@ describe("web -> staff-service", () => {
   ];
   for (const e of retirementErrors) {
     it(`POST retirement: ${e.code}`, () =>
-      failure(STAFFED, "POST /api/staff/retirement", "POST", "/api/staff/retirement", e.status, e.code, () => retire(e.workers), { workers: e.workers }));
+      failure(STAFFED, "POST /api/staff/retirement", "POST", "/api/staff/retirement", e.status, e.code, () => retireStaff(e.workers), { workers: e.workers }));
   }
 });

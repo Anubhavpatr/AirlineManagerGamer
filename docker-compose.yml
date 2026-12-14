@@ -261,6 +261,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Round 9 (ADR 0030): how often the ranking job looks for the snapshot of the day that ended.
+      APP_PROGRESSION_RANKINGINTERVAL: ${PROGRESSION_RANKING_INTERVAL:-PT30S}
     ports:
       - "8089:8089"
     depends_on:

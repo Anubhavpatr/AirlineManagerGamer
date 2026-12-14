@@ -22,6 +22,11 @@
 # (AL-140) is refused with fleet.model_locked, the daily R$ budget pays for its research AIR-AL-140,
 # the research completes in a few seconds (CI sets RESEARCH_DURATION_DIVISOR=300: 15 min become 3 s)
 # and the model can then be ordered. The R$ budget needs about five game days (2.5 min in CI).
+#
+# Round 9 (docs/next/round-9-brief.md) goes on with the second player: it opens a hub and a route but
+# flies nothing, so each settled day carries only its loan (structuralProfit = -loanCharges); the
+# standing gets a game day, the daily ranking lists it (CI sets PROGRESSION_RANKING_INTERVAL=PT5S), the
+# spending level changes once (then the one-game-day cooldown refuses), and Home shows the standing.
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -178,6 +183,16 @@ loan_disbursed() {
   api GET '/api/wallets/me/transactions?currency=CASH&limit=50'
   [[ "$STATUS" == 200 ]] && jq -e 'any(.items[]; .reason == "loan.disbursement" and .outcome == "CREDITED"
                                           and .category == "loans")' <<<"$BODY" >/dev/null 2>&1
+}
+
+loan_charged_day_settled() {
+  api GET '/api/operations/results?days=7'
+  [[ "$STATUS" == 200 ]] && jq -e 'any(.[]; .status == "SETTLED" and .loanCharges > 0)' <<<"$BODY" >/dev/null 2>&1
+}
+
+progression_matches() { # progression_matches PATH JQ_FILTER
+  api GET "$1"
+  [[ "$STATUS" == 200 ]] && jq -e "$2" <<<"$BODY" >/dev/null 2>&1
 }
 
 # register_and_login PREFIX: a fresh user; sets TOKEN and USERNAME.
@@ -514,6 +529,80 @@ wait_until "fleet unlocked AL-140 from ResearchCompleted" model_locked_is AL-140
 api POST /api/fleet/aircraft "$AL140_ORDER"
 expect_status 202
 check '.aircraftId != null and .price > 0' "AL-140 order accepted"
+
+# ------------------------------------- round 9: loan charges, standing, ranking, spending level
+
+step "Round 9: the second player opens a hub and a route (no aircraft flies it)"
+api POST /api/network/hubs '{"iata":"DXB"}'
+expect_status 202
+check '.status == "ACTIVE"' "hub ACTIVE"
+R9_HUB_ID="$(field .hubId)"
+api POST /api/network/routes '{"from":"DXB","to":"AUH"}'
+expect_status 202
+R9_ROUTE_ID="$(field .routeId)"
+wait_until "route DXB-AUH ACTIVE" status_is "/api/network/routes/${R9_ROUTE_ID}" ACTIVE
+check ".hubId == \"${R9_HUB_ID}\"" "route belongs to the second player's hub"
+
+step "A settled day without flights carries the loan: structuralProfit = -loanCharges"
+SAVED_TIMEOUT="$TIMEOUT"
+TIMEOUT=$((TIMEOUT > 240 ? TIMEOUT : 240))
+wait_until "a settled day with positive loan charges" loan_charged_day_settled
+TIMEOUT="$SAVED_TIMEOUT"
+check 'all(.[]; .structuralProfit == .revenue - .costs - .loanCharges)' \
+  "every day: structuralProfit = revenue - costs - loanCharges"
+check 'any(.[]; .status == "SETTLED" and .loanCharges > 0 and .revenue == 0 and .structuralProfit == -.loanCharges)' \
+  "a day without flights: structuralProfit = -loanCharges"
+
+step "Progression: the standing gets a game day"
+SAVED_TIMEOUT="$TIMEOUT"
+TIMEOUT=$((TIMEOUT > 240 ? TIMEOUT : 240))
+wait_until "standing has a gameDay" progression_matches /api/progression/standing '.gameDay != null'
+TIMEOUT="$SAVED_TIMEOUT"
+check '(.days | length) == 7 and .days[-1].gameDay == .gameDay' "seven days ending at gameDay"
+check '.stars == 0 and .tier == "NONE" and .next.stars == 1 and .next.threshold == 5000' \
+  "a loan without flights earns no star"
+
+step "Progression: the daily ranking lists me"
+SAVED_TIMEOUT="$TIMEOUT"
+TIMEOUT=$((TIMEOUT > 240 ? TIMEOUT : 240))
+wait_until "ranking has me" progression_matches /api/progression/ranking '.me != null'
+TIMEOUT="$SAVED_TIMEOUT"
+check '.gameDay != null and .pageSize == 50 and .page == 0 and .players >= 1' "ranking page fields"
+check '.me.position >= 1 and (.me.displayName | type) == "string" and .me.tier == "NONE"' "my ranking line"
+api GET '/api/progression/ranking?tier=SILVER'
+expect_status 400
+check '.code == "progression.invalid_tier"' "an unknown tier is refused"
+
+step "Progression: research points start empty"
+api GET /api/progression/characteristic-points
+expect_status 200
+check '.unallocated == 0 and .capPerCharacteristic == 300 and .step == 10 and (.allocated | length) == 5' \
+  "empty pool, cap 300, steps of 10"
+api POST /api/progression/characteristic-points '{"characteristic":"COMFORT","points":10}'
+expect_status 409
+check '.code == "progression.points_unavailable"' "nothing to allocate yet"
+
+step "Operations: characteristics and the spending level"
+api GET /api/operations/characteristics
+expect_status 200
+check '(.values | length) == 6 and all(.values[]; . >= 0 and . <= 1000) and (.researchPoints | length) == 5
+       and .spendingLevel >= -500 and .spendingLevel <= 500' "six values 0..1000, five research totals"
+api PUT /api/operations/spending '{"level":600}'
+expect_status 400
+check '.code == "operations.spending_out_of_range"' "a level outside -500..500 is refused"
+api PUT /api/operations/spending '{"level":-100}'
+expect_status 200
+check '.spendingChangeableAt != null and (.values | length) == 6' "spending level set, cooldown running"
+api PUT /api/operations/spending '{"level":-50}'
+expect_status 409
+check '.code == "operations.spending_change_cooldown" and .changeableAt != null' "a second change within a game day is refused"
+
+step "Home shows the standing and the last seven days"
+wait_until "Home standing block" home_matches \
+  '.standing != null and .standing.stars == 0 and .standing.tier == "NONE" and .standing.gameDay != null'
+wait_until "Home seven-day strip with the structural profit" home_matches \
+  '.operations != null and (.operations.lastSevenDays | length) >= 1
+   and any(.operations.lastSevenDays[]; .structuralProfit != null and .structuralProfit < 0)'
 
 echo
 echo "E2E SMOKE PASSED (users ${FIRST_USER} and ${USERNAME})"

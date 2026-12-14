@@ -785,10 +785,11 @@
                 }
               ],
               "loanCharges": 1815,
+              "payroll": 1200,
               "profit": 16800,
               "revenue": 26000,
               "status": "SETTLED",
-              "structuralProfit": 14985
+              "structuralProfit": 13785
             }
           ],
           "contentType": "application/json",
@@ -869,6 +870,14 @@
               ]
             },
             "$[*].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$[*].payroll": {
               "combine": "AND",
               "matchers": [
                 {

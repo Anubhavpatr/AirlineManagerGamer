@@ -222,11 +222,13 @@ describe("web -> operations-service: results and characteristics", () => {
         status: regex("SETTLED|UNPAID|PENDING|PENDING_PAYMENT", "SETTLED"),
         lines: eachLike({ routeId: string(ROUTE_ID), passengers: integer(200), revenue: integer(26000), costs: integer(9200) }, 1),
         loanCharges: integer(1815),
-        structuralProfit: integer(14985)
+        // Round 10 (B1): the results table shows the day's payroll; structuralProfit = 26000 − 9200 − 1815 − 1200.
+        payroll: integer(1200),
+        structuralProfit: integer(13785)
       }, 1),
       async () => {
         const [day] = await listResults(7);
-        expect(day).toMatchObject({ gameDay: "2026-12-14", status: "SETTLED", loanCharges: 1815, structuralProfit: 14985 });
+        expect(day).toMatchObject({ gameDay: "2026-12-14", status: "SETTLED", loanCharges: 1815, payroll: 1200, structuralProfit: 13785 });
       },
       { query: { days: "7" } }));
 

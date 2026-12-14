@@ -182,7 +182,7 @@ class WebHttpPactProviderTest {
     @State(LOGGED_IN + " and has a settled day")
     void settledDay() {
         given(results.latestResults(PLAYER, 7)).willReturn(List.of(DailyResult.settle(PLAYER, MONDAY,
-                List.of(new RouteDayLine(ROUTE, 200, 26000, 9200)), 0, 1815, NOW)));
+                List.of(new RouteDayLine(ROUTE, 200, 26000, 9200)), 0, 1815, 1200, NOW)));
     }
 
     @State(LOGGED_IN + " and has characteristics")

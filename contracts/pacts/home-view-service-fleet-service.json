@@ -1,0 +1,543 @@
+{
+  "consumer": {
+    "name": "home-view-service"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "testname": "com.airlinemanager.homeview.contract.pact.FleetEventsPactTest.anAssignmentCountsAnAssignedAircraft(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "cccccccc-dddd-eeee-ffff-000000000000",
+          "aggregateType": "Aircraft",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "fleet.AircraftAssigned",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "aircraftId": "dddddddd-eeee-ffff-0000-111111111111",
+            "playerId": "cccccccc-dddd-eeee-ffff-000000000000"
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "fleet.AircraftAssigned v1",
+      "key": "9073ed3e",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.aircraftId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "cccccccc-dddd-eeee-ffff-000000000000",
+        "topic": "fleet.aircraft.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "com.airlinemanager.homeview.contract.pact.FleetEventsPactTest.aDeliveryCountsAnAircraft(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "cccccccc-dddd-eeee-ffff-000000000000",
+          "aggregateType": "Aircraft",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "fleet.AircraftDelivered",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "aircraftId": "dddddddd-eeee-ffff-0000-111111111111",
+            "playerId": "cccccccc-dddd-eeee-ffff-000000000000"
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "fleet.AircraftDelivered v1",
+      "key": "130f0374",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.aircraftId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "cccccccc-dddd-eeee-ffff-000000000000",
+        "topic": "fleet.aircraft.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "com.airlinemanager.homeview.contract.pact.FleetEventsPactTest.aScheduledDeliveryCountsOnOrder(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "cccccccc-dddd-eeee-ffff-000000000000",
+          "aggregateType": "Aircraft",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "fleet.AircraftDeliveryScheduled",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "aircraftId": "dddddddd-eeee-ffff-0000-111111111111",
+            "playerId": "cccccccc-dddd-eeee-ffff-000000000000"
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "fleet.AircraftDeliveryScheduled v1",
+      "key": "1f0312bf",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.aircraftId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "cccccccc-dddd-eeee-ffff-000000000000",
+        "topic": "fleet.aircraft.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "com.airlinemanager.homeview.contract.pact.FleetEventsPactTest.aSaleRemovesTheAircraft(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "cccccccc-dddd-eeee-ffff-000000000000",
+          "aggregateType": "Aircraft",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "fleet.AircraftSold",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "aircraftId": "dddddddd-eeee-ffff-0000-111111111111",
+            "playerId": "cccccccc-dddd-eeee-ffff-000000000000"
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "fleet.AircraftSold v1",
+      "key": "160e1578",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.aircraftId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "cccccccc-dddd-eeee-ffff-000000000000",
+        "topic": "fleet.aircraft.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "com.airlinemanager.homeview.contract.pact.FleetEventsPactTest.anUnassignmentCountsAnUnassignedAircraft(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "cccccccc-dddd-eeee-ffff-000000000000",
+          "aggregateType": "Aircraft",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "fleet.AircraftUnassigned",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "aircraftId": "dddddddd-eeee-ffff-0000-111111111111",
+            "playerId": "cccccccc-dddd-eeee-ffff-000000000000"
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "fleet.AircraftUnassigned v1",
+      "key": "3c288a85",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.aircraftId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "cccccccc-dddd-eeee-ffff-000000000000",
+        "topic": "fleet.aircraft.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.7.7"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "fleet-service"
+  }
+}

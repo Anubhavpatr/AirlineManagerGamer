@@ -277,11 +277,9 @@ public class OutboxRelay implements AutoCloseable {
     }
 
     private ProducerRecord<String, String> toRecord(ClaimedEvent row) throws Exception {
-        EventEnvelope envelope = new EventEnvelope(
-                row.id(), row.eventType(), row.eventVersion(), row.aggregateType(),
-                row.aggregateId(), row.occurredAt(), producer, objectMapper.readTree(row.payload()));
-        ProducerRecord<String, String> record = new ProducerRecord<>(
-                row.topic(), row.aggregateId(), objectMapper.writeValueAsString(envelope));
+        String value = EventEnvelopes.toJson(row.id(), row.eventType(), row.eventVersion(), row.aggregateType(),
+                row.aggregateId(), row.occurredAt(), row.payload(), producer, objectMapper);
+        ProducerRecord<String, String> record = new ProducerRecord<>(row.topic(), row.aggregateId(), value);
         record.headers()
                 .add(new RecordHeader(EventHeaders.EVENT_ID, bytes(row.id().toString())))
                 .add(new RecordHeader(EventHeaders.EVENT_TYPE, bytes(row.eventType())))

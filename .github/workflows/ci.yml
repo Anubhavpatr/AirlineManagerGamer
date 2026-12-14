@@ -1,7 +1,7 @@
 name: CI/CD
 
 # CI on every pull request and push to main: backend build (unit, web-slice, ArchUnit),
-# Testcontainers integration tests, frontend tests and build, Docker image builds.
+# Testcontainers integration tests, Pact contract drift check, frontend tests and build, Docker image builds.
 # CD on push to main only: the images are pushed to GitHub Container Registry (ghcr.io),
 # tagged with the commit SHA and `latest`.
 
@@ -57,6 +57,38 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: integration-test-reports
+          path: '**/build/reports/tests/'
+          retention-days: 7
+
+  contracts:
+    name: Pact contracts (drift check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: backend                   # provider verifications (tag pact-provider) already ran in `build`
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      # Regenerates every consumer pact (ADR 0033). A consumer change committed without its regenerated
+      # pact file shows up as a change in contracts/pacts and fails the job. Nothing is published.
+      - run: ./gradlew pactConsumerTests --console=plain
+      - name: contracts/pacts must be unchanged
+        run: |
+          status="$(git status --porcelain -- contracts/pacts)"
+          if [ -n "$status" ]; then
+            echo "::error::contracts/pacts changed: run ./gradlew pactConsumerTests and commit the pact files"
+            echo "$status"
+            exit 1
+          fi
+          git diff --exit-code -- contracts/pacts
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pact-test-reports
           path: '**/build/reports/tests/'
           retention-days: 7
 

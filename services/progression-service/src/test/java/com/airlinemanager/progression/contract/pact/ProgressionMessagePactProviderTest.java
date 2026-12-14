@@ -6,6 +6,8 @@ import au.com.dius.pact.provider.junit5.MessageTestTarget;
 import au.com.dius.pact.provider.junit5.PactVerificationContext;
 import au.com.dius.pact.provider.junit5.PactVerificationInvocationContextProvider;
 import au.com.dius.pact.provider.junitsupport.Provider;
+import au.com.dius.pact.provider.junitsupport.filter.InteractionFilter;
+import au.com.dius.pact.provider.junitsupport.loader.PactFilter;
 import au.com.dius.pact.provider.junitsupport.loader.PactFolder;
 import com.airlinemanager.contracttesting.PactDirs;
 import com.airlinemanager.contracttesting.WireEnvelopes;
@@ -32,6 +34,7 @@ import java.util.UUID;
 @Tag("pact-provider")
 @Provider("progression-service")
 @PactFolder(PactDirs.FROM_SERVICE)
+@PactFilter(value = "Asynchronous/Messages", filter = InteractionFilter.ByInteractionType.class)
 class ProgressionMessagePactProviderTest {
 
     static final WireEnvelopes WIRE = WireEnvelopes.of("progression-service",

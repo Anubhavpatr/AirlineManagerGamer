@@ -58,8 +58,8 @@ public final class Loan extends AggregateRoot<LoanId> {
     private final BankId bankId;
     private final long principal;
     private final int annualRateBp;
-    private final long charges;
-    private final long total;
+    private long charges;
+    private long total;
     private final int termWeeks;
     private final RequestId disburseRequestId;
     private final Instant requestedAt;
@@ -407,6 +407,39 @@ public final class Loan extends AggregateRoot<LoanId> {
         }
         weeksLeft -= weeks;
         changeWeeklyPayment(LoanRules.weeklyPayment(remaining, weeksLeft), LoanTermsChangeReason.SHORTEN, now);
+    }
+
+    /**
+     * Extends the term by {@code weeks} (round 10 brief, B2; source: one-week steps, the rate not lowered; ours: the
+     * rate keeps running on the extra weeks): {@code extra = ceil(remaining × annualRateBp × weeks / (52 × 10,000))}
+     * is added to {@code charges}, {@code total} and {@code remaining}; weeks left grow by {@code weeks}; the weekly
+     * payment is {@code ceil(remaining / weeksLeft)}. Records {@code LoanTermsChanged} ({@code EXTEND}) every time
+     * (remaining and weeks left always change; ADR 0036).
+     *
+     * @param longestTermWeeks the bank's longest term: weeks left may not exceed it
+     * @throws LoanNotActiveException  {@code banking.loan_not_active}
+     * @throws PaymentPendingException {@code banking.payment_pending}
+     * @throws InvalidTermException    {@code banking.invalid_term}: weeks below 1 or beyond the longest term
+     */
+    public void extend(int weeks, int longestTermWeeks, Instant now) {
+        Preconditions.requireNonNull(now, INVALID, "now is required");
+        if (status != LoanStatus.ACTIVE) {
+            throw new LoanNotActiveException("Loan " + id + " is " + status);
+        }
+        requireNothingPending();
+        if (weeks < 1 || (long) weeksLeft + weeks > longestTermWeeks) {
+            throw new InvalidTermException("Loan " + id + " has " + weeksLeft + " weeks left and the longest term is "
+                    + longestTermWeeks + " weeks; it can be extended by 1 to "
+                    + Math.max(0, longestTermWeeks - weeksLeft) + " weeks, not " + weeks);
+        }
+        long extra = LoanRules.extensionCharges(remaining, annualRateBp, weeks);
+        charges = Math.addExact(charges, extra);
+        total = Math.addExact(total, extra);
+        remaining = Math.addExact(remaining, extra);
+        weeksLeft += weeks;
+        weeklyPayment = LoanRules.weeklyPayment(remaining, weeksLeft);
+        registerEvent(new LoanTermsChanged(UUID.randomUUID(), now, id, playerId, weeklyPayment, weeksLeft, remaining,
+                LoanTermsChangeReason.EXTEND, now));
     }
 
     /**

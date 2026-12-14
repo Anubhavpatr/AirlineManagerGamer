@@ -41,6 +41,18 @@ public final class LoanRules {
         return Math.ceilDiv(amount, (long) weeks);
     }
 
+    /**
+     * {@code ceil(remaining × annualRateBp × weeks / (52 × 10,000))}: the extra charges of extending a loan by
+     * {@code weeks} (round 10 brief, B2; ours: the rate keeps running on the extra weeks).
+     */
+    public static long extensionCharges(long remaining, int annualRateBp, int weeks) {
+        if (remaining < 0 || annualRateBp < 0 || weeks < 0) {
+            throw new IllegalArgumentException("remaining, rate and weeks must not be negative");
+        }
+        return Math.ceilDiv(Math.multiplyExact(Math.multiplyExact(remaining, (long) annualRateBp), (long) weeks),
+                WEEKS_PER_YEAR * BP);
+    }
+
     /** {@code floor(amount × 5 / 100)}: the penalty of a missed installment of {@code amount}. */
     public static long missedPenalty(long amount) {
         return Math.multiplyExact(amount, (long) MISSED_PENALTY_PERCENT) / 100;

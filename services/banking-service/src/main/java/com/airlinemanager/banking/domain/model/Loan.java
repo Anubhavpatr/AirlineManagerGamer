@@ -156,11 +156,18 @@ public final class Loan extends AggregateRoot<LoanId> {
             throw new AmountOverLimitException("At most " + bank.availableToBorrow(standing.outstandingAtBank())
                     + " can be borrowed from " + bank.id() + " now");
         }
+        return create(id, playerId, bank, quote, now, LoanKind.EXPRESS);
+    }
+
+    /** A new loan in {@code PENDING_DISBURSEMENT} with its disbursement credit; the caller has checked the standing. */
+    private static Loan create(LoanId id, PlayerId playerId, Bank bank, LoanQuote quote, Instant now, LoanKind kind) {
+        Preconditions.require(quote.bankId().equals(bank.id()), INVALID, "the quote is of this bank");
         RequestId disburse = LoanRequestIds.disbursement(Preconditions.requireNonNull(id, INVALID, "id is required"));
         Loan loan = new Loan(id, playerId, bank.id(), quote.principal(), quote.annualRateBp(), quote.charges(),
                 quote.total(), quote.termWeeks(), disburse, now, LoanStatus.PENDING_DISBURSEMENT, quote.weeklyPayment(),
                 quote.total(), quote.termWeeks(), 0, 0, null, null, null, null, null, disburse,
                 PaymentKind.DISBURSEMENT, now, List.of(), List.of());
+        loan.kind = kind;
         loan.registerEvent(new DisbursementRequested(UUID.randomUUID(), now, id, playerId, disburse, quote.principal()));
         return loan;
     }
@@ -193,17 +200,9 @@ public final class Loan extends AggregateRoot<LoanId> {
             throw new DefaultedException("A defaulted loan must be repaid before a new loan");
         }
         market.requireCanBorrow(quote.quote().principal());
-        // Not over the bank's express maximum: market loans have their own capacity (brief M-a).
-        BorrowerStanding noExpressLimit = new BorrowerStanding(true, 0, false);
-        Loan loan = take(id, playerId, bank, quote.quote(), noExpressLimit, now, LoanKind.MARKET);
+        // Not checked against the bank's express maximum: market loans have their own capacity (brief M-a).
+        Loan loan = create(id, playerId, bank, quote.quote(), now, LoanKind.MARKET);
         loan.forecast = MarketForecast.open(id, playerId, quote.forecastGameDay(), forecast);
-        return loan;
-    }
-
-    private static Loan take(LoanId id, PlayerId playerId, Bank bank, LoanQuote quote, BorrowerStanding standing,
-                             Instant now, LoanKind kind) {
-        Loan loan = take(id, playerId, bank, quote, standing, now);
-        loan.kind = kind;
         return loan;
     }
 

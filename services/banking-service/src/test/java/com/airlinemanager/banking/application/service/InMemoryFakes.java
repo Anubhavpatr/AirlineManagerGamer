@@ -77,7 +77,7 @@ final class InMemoryFakes {
      * Stores snapshots (restored copies), so a test sees only what a service saved. {@code busy} loans are
      * "locked elsewhere" for the SKIP LOCKED reads.
      */
-    static final class Loans implements LoanRepository {
+    static class Loans implements LoanRepository {
         final Map<LoanId, Loan> rows = new LinkedHashMap<>();
         final Set<LoanId> busy = new HashSet<>();
         final List<PlayerId> playerLocks = new ArrayList<>();

@@ -62,7 +62,7 @@ re-read; the PK is the backstop. Checks in order: setting in −2..2 (`operation
 - Research `V2` also seeds `GEN-FLEET-1..3` (kind `FLEET`, track `GENERAL`, levels 2..4, a chain, each with its
   level's general rule) with effect `PURCHASE_DISCOUNT_CAP_BP` (no ref, `value` = the player's new total cap, a
   total like the study discounts). `FLEET` and `SERVICE` items do not count toward the general level rule and are
-  no bonus prerequisite. Fleet consumes the cap (ADR 0039, fleet agent).
+  no bonus prerequisite. Fleet consumes the cap ([ADR 0039](0039-multiple-aircraft-orders.md)).
 - Operations replicates `SERVICE_UNLOCK` into `service_unlock(player_id, service_id, side, research_id,
   completed_at)`, PK `(player_id, service_id, side)`, `INSERT … ON CONFLICT DO NOTHING`, never updated (unlocks are
   never taken back), read without a lock. Unknown service ids, sides and effect kinds are ignored and logged. The

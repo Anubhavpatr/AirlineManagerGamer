@@ -5,8 +5,8 @@
 - Builds on: ADR 0010 (polling rule), ADR 0013 / 0022 (frontend fleet), ADR 0024 / 0032 (frontend
   operations and characteristics), ADR 0034 (frontend pacts, consumer `web`), ADR 0037 (the staff slice,
   the newest example). The round 11 brief (`docs/next/round-11-brief.md`: "Rules for all new code",
-  Part 1 S-a and S-d, the web rows of S-e and F-d, Part 2 F-c, Part 3). Backend: ADR 0038 (services,
-  services agent) and ADR 0039 (multiple-aircraft orders, fleet agent), written in parallel.
+  Part 1 S-a and S-d, the web rows of S-e and F-d, Part 2 F-c, Part 3). Backend: [ADR 0038](0038-services.md) (services,
+  services agent) and [ADR 0039](0039-multiple-aircraft-orders.md) (multiple-aircraft orders, fleet agent), written in parallel.
 - Decision log: `docs/decisions/agent-servicesui.md`.
 
 ## Purpose

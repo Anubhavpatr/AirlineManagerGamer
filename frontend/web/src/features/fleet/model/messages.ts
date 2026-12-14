@@ -34,7 +34,9 @@ export const FLEET_ERROR_MESSAGES: Readonly<Record<FleetErrorCode, string>> = {
   [FLEET_ERRORS.saleValueChanged]: "The sale value has changed since you looked. Check the new value and confirm again.",
   [FLEET_ERRORS.scheduleOverlap]: "Two round trips in this week overlap. Move or remove one of them.",
   [FLEET_ERRORS.invalidSchedule]: "The week needs at least one departure.",
-  [FLEET_ERRORS.modelLocked]: lockedModelText(null)
+  [FLEET_ERRORS.modelLocked]: lockedModelText(null),
+  [FLEET_ERRORS.invalidQuantity]: "Order between 1 and 10 aircraft at a time.",
+  [FLEET_ERRORS.orderNotFound]: "This order could not be found."
 };
 
 const OTHER_MESSAGES: Readonly<Record<string, string>> = {

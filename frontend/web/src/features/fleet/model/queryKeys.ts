@@ -16,7 +16,20 @@ export const fleetKeys = {
   models: (routeId: string | null) => ["fleet", "models", routeId ?? "any"] as const
 };
 
+/**
+ * Multiple-aircraft orders (round 11), under the fleet root so `fleetKeys.all` clears them too
+ * (decision 8 of agent-servicesui.md).
+ */
+export const orderKeys = {
+  all: ["fleet", "orders"] as const,
+  /** `GET /fleet/orders/quote`: the discount for this many aircraft of this model. */
+  quote: (modelId: string, quantity: number) => ["fleet", "orders", "quote", modelId, quantity] as const,
+  /** An order's poll (`GET /fleet/orders/{orderId}`). */
+  poll: (orderId: string) => ["fleet", "orders", "poll", orderId] as const
+};
+
 /** Mutation keys, for `useMutationState` (which aircraft have a command in flight). */
 export const fleetMutations = {
-  aircraftCommand: ["fleet", "aircraft", "command"] as const
+  aircraftCommand: ["fleet", "aircraft", "command"] as const,
+  placeOrder: ["fleet", "orders", "place"] as const
 };

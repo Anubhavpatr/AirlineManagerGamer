@@ -152,6 +152,45 @@ export interface ScheduleRequest {
   departures: number[];
 }
 
+/**
+ * `GET /fleet/orders/quote` (round 11, brief F-a and F-c): the discount for `quantity` aircraft of one
+ * model, capped at `capBp`. Amounts in whole CASH, discounts in basis points.
+ */
+export const OrderQuoteSchema = z.object({
+  modelId: z.string(),
+  quantity: z.number().int().min(1),
+  listPrice: z.number().int().min(0),
+  discountBp: z.number().int().min(0),
+  unitPrice: z.number().int().min(0),
+  total: z.number().int().min(0),
+  capBp: z.number().int().min(0)
+});
+export type OrderQuote = z.infer<typeof OrderQuoteSchema>;
+
+/** PAYMENT_PENDING → PAID → COMPLETED, or REJECTED, or TIMED_OUT (brief F-b). */
+export const AircraftOrderStatusSchema = z.enum(["PAYMENT_PENDING", "PAID", "COMPLETED", "REJECTED", "TIMED_OUT"]);
+export type AircraftOrderStatus = z.infer<typeof AircraftOrderStatusSchema>;
+
+/** The 202 of `POST /fleet/orders` (PAYMENT_PENDING, nothing created) and `GET /fleet/orders/{orderId}`. */
+export const AircraftOrderSchema = z.object({
+  orderId: z.string(),
+  modelId: z.string(),
+  quantity: z.number().int().min(1),
+  unitPrice: z.number().int().min(0),
+  discountBp: z.number().int().min(0),
+  total: z.number().int().min(0),
+  status: AircraftOrderStatusSchema,
+  /** Aircraft created so far, 0..quantity. */
+  created: z.number().int().min(0),
+  aircraftIds: z.array(z.string())
+});
+export type AircraftOrder = z.infer<typeof AircraftOrderSchema>;
+
+export interface PlaceOrderRequest extends CabinLayout {
+  modelId: string;
+  quantity: number;
+}
+
 /** Stable error codes from fleet-service's ProblemDetail responses. */
 export const FLEET_ERRORS = {
   modelNotFound: "fleet.model_not_found",
@@ -171,7 +210,10 @@ export const FLEET_ERRORS = {
   scheduleOverlap: "fleet.schedule_overlap",
   invalidSchedule: "fleet.invalid_schedule",
   // Round 8
-  modelLocked: "fleet.model_locked"
+  modelLocked: "fleet.model_locked",
+  // Round 11 (multiple-aircraft orders, brief F-c)
+  invalidQuantity: "fleet.invalid_quantity",
+  orderNotFound: "fleet.order_not_found"
 } as const;
 
 export type FleetErrorCode = (typeof FLEET_ERRORS)[keyof typeof FLEET_ERRORS];
@@ -227,4 +269,18 @@ export function sellAircraft(aircraftId: string, minValue: number): Promise<Sale
 /** Replaces the aircraft's weekly departures on the route (round 6). Answers the updated aircraft. */
 export function setSchedule(aircraftId: string, body: ScheduleRequest): Promise<Aircraft> {
   return httpPut(`${aircraftPath(aircraftId)}/schedule`, body, AircraftSchema);
+}
+
+/** What `quantity` aircraft of the model would cost now, with the multiple-purchase discount (round 11). */
+export function getOrderQuote(modelId: string, quantity: number): Promise<OrderQuote> {
+  return httpGet(`/fleet/orders/quote?modelId=${encodeURIComponent(modelId)}&quantity=${quantity}`, OrderQuoteSchema);
+}
+
+/** `202`: the total is requested from the wallet; poll `getOrder` until it settles (round 11). */
+export function placeOrder(body: PlaceOrderRequest): Promise<AircraftOrder> {
+  return httpPost("/fleet/orders", body, AircraftOrderSchema);
+}
+
+export function getOrder(orderId: string): Promise<AircraftOrder> {
+  return httpGet(`/fleet/orders/${encodeURIComponent(orderId)}`, AircraftOrderSchema);
 }

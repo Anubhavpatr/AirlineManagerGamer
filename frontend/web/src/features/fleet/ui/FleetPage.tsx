@@ -9,6 +9,8 @@ import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { useActiveRoutes } from "../model/useActiveRoutes";
 import { useCatalogue } from "../model/useCatalogue";
 import { useFleet } from "../model/useFleet";
+import { useAircraftOrder } from "../model/useAircraftOrder";
+import { orderStatusText, orderTone } from "../model/orders";
 import { useAircraftSchedule } from "../model/useAircraftSchedule";
 import { useSaleQuote } from "../model/useSaleQuote";
 import { AssignForm, RouteFit } from "./AssignForm";
@@ -24,6 +26,8 @@ import { SellForm } from "./SellForm";
 interface Props {
   /** Polling tuning (payments and deliveries); tests shorten it. */
   pollOptions?: PollTuning;
+  /** Debounce of the order quote; tests shorten it. */
+  quoteDebounceMs?: number;
 }
 
 type OpenDialog =
@@ -35,8 +39,10 @@ type OpenDialog =
   | null;
 
 /** Buy, configure, assign and maintain aircraft. The page owns every hook; the widgets only get props. */
-export function FleetPage({ pollOptions }: Props) {
+export function FleetPage({ pollOptions, quoteDebounceMs }: Props) {
   const fleet = useFleet(pollOptions, pollOptions);
+  const orders = useAircraftOrder(pollOptions);
+  const followedOrder = orders.followed;
   const activeRoutes = useActiveRoutes();
   const [routeId, setRouteId] = useState<string | null>(null);
   const [fitsOnly, setFitsOnly] = useState(false);
@@ -145,6 +151,33 @@ export function FleetPage({ pollOptions }: Props) {
         </p>
       )}
 
+      {followedOrder && (
+        <div className="fleet-order" data-testid="order-status">
+          {followedOrder.slow ? (
+            <div className="route-card__note">
+              <p>Still processing. The order of {followedOrder.order.quantity} {followedOrder.modelName} is taking longer than usual.</p>
+              <button type="button" className="button button--secondary button--small" onClick={orders.recheck}>
+                Check again
+              </button>
+            </div>
+          ) : (
+            <p
+              className={`route-card__note${orderTone(followedOrder.order.status) === "bad" ? " route-card__note--bad" : ""}`}
+              role={orderTone(followedOrder.order.status) === "bad" ? "alert" : "status"}
+              data-status={followedOrder.order.status}
+            >
+              {orderTone(followedOrder.order.status) === "busy" && <span className="spinner" aria-hidden="true" />}
+              {orderStatusText(followedOrder.order, followedOrder.modelName)}
+              {orderTone(followedOrder.order.status) !== "busy" && (
+                <button type="button" className="button button--secondary button--small" onClick={orders.dismiss}>
+                  Dismiss
+                </button>
+              )}
+            </p>
+          )}
+        </div>
+      )}
+
       <section className="network__card" aria-labelledby="aircraft-title">
         <h2 id="aircraft-title" className="network__section-title">
           Your aircraft{fleet.list.status === "ready" ? ` (${fleet.aircraft.length})` : ""}
@@ -211,6 +244,7 @@ export function FleetPage({ pollOptions }: Props) {
           researchNames={researchNames}
           onChoose={(model) => {
             setPageNotice(null);
+            if (followedOrder && orderTone(followedOrder.order.status) !== "busy") orders.dismiss();
             setDialog({ kind: "buy", model });
           }}
         />
@@ -221,8 +255,14 @@ export function FleetPage({ pollOptions }: Props) {
           <BuyForm
             model={dialog.model}
             lockedResearchName={researchNameOf(dialog.model)}
+            quoteDebounceMs={quoteDebounceMs}
             onCancel={() => setDialog(null)}
-            onSubmit={async (cabin) => {
+            onSubmit={async (cabin, quantity) => {
+              if (quantity > 1) {
+                const placed = await orders.place({ modelId: dialog.model.modelId, ...cabin, quantity }, dialog.model.name);
+                if (placed.ok) setDialog(null);
+                return placed;
+              }
               const result = await fleet.buy({ modelId: dialog.model.modelId, ...cabin }, dialog.model);
               if (result.ok) {
                 setDialog(null);

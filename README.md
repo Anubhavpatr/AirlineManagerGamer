@@ -47,6 +47,9 @@ in [`docs/adr/`](docs/adr/):
 | [0035](docs/adr/0035-staff-context.md) | Staff context: jobs per asset, agency and permanent staff, hiring, daily payroll |
 | [0036](docs/adr/0036-payroll-and-loan-extension.md) | Payroll in the structural profit, loan term extension, wallet `staff` category |
 | [0037](docs/adr/0037-frontend-staff-and-loan-extension.md) | Frontend staff page, loan extension, payroll column |
+| [0038](docs/adr/0038-services.md) | Passenger services in operations, the services research track, characteristic points |
+| [0039](docs/adr/0039-multiple-aircraft-orders.md) | Multiple-aircraft orders, the purchase discount and its cap |
+| [0040](docs/adr/0040-frontend-services-orders-crisis.md) | Frontend services page, order quantity, Home crisis card |
 
 ## Layout
 
@@ -277,8 +280,9 @@ field or calls a new endpoint, add the interaction and the provider `@State`, ru
    the 100 km rule, buy an aircraft, close a route, a settled day (round 7), a loan, a locked
    model and its research (round 8), loan charges in the structural profit, the standing, the
    ranking, the spending level and Home's standing (round 9), staff jobs, hiring, payroll in the
-   structural profit, retirement errors and the loan extension (round 10). Logs of every service are
-   printed on failure. It does not gate the image job yet.
+   structural profit, retirement errors and the loan extension (round 10), the twelve services, a
+   setting change with its cooldown and lock, and a 3-aircraft order with its discount and one debit
+   (round 11). Logs of every service are printed on failure. It does not gate the image job yet.
 6. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
    they are pushed to `ghcr.io/<owner>/airline-manager-<service>`, tagged `sha-<commit>` and
    `latest`. Pull requests build the images but do not push them.

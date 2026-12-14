@@ -582,3 +582,37 @@ a.button { display: inline-block; text-decoration: none; text-align: center; }
 .field input.staff-form__slider { padding: 0; border: none; background: none; accent-color: var(--accent); }
 .staff-hiring { margin-bottom: 0.6rem; }
 .results-note { margin: 0.6rem 0 0; font-size: 0.8rem; color: var(--muted); }
+
+/* Services, orders, crisis card (round 11, ADR 0040) */
+.services__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.75rem; }
+.service { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.7rem 0.8rem; border-radius: 10px;
+  background: rgba(14, 32, 54, 0.7); border: 1px solid var(--panel-edge); }
+.service__fieldset { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+.service__fieldset:disabled { opacity: 0.7; }
+.service__name { font-weight: 600; padding: 0; }
+.service__now, .service__pending { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.service__pending { color: var(--accent); }
+.service__options { display: flex; flex-direction: column; gap: 0.3rem; }
+.service__option { display: grid; grid-template-columns: auto 1fr; column-gap: 0.5rem; align-items: center; padding: 0.3rem 0.4rem; border-radius: 6px; }
+.service__option input { accent-color: var(--accent); margin: 0; }
+.service__option--chosen { background: rgba(255, 207, 90, 0.1); }
+.service__option--today .service__option-label { font-weight: 600; }
+.service__option--locked .service__option-label { color: var(--muted); }
+.service__preview, .service__unlock { grid-column: 2; font-size: 0.78rem; color: var(--muted); }
+.service__unlock { color: var(--accent); }
+.services__totals { border-collapse: collapse; margin-bottom: 0.5rem; }
+.services__totals th { text-align: left; font-weight: 400; color: var(--muted); padding: 0.15rem 1.5rem 0.15rem 0; }
+.services__totals td { font-variant-numeric: tabular-nums; font-weight: 600; }
+.characteristic__services { margin: 0; font-size: 0.8rem; color: var(--accent); }
+.buy-form__quantity { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1.25rem; }
+.buy-form__quantity .field { width: 8rem; }
+.buy-form__quote { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: auto auto; gap: 0.2rem 1rem; font-size: 0.88rem; }
+.buy-form__quote dt { color: var(--muted); }
+.buy-form__quote dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.fleet-order { margin: 0 0 0.9rem; }
+.crisis-card { position: relative; margin: 0 1rem 0.75rem; padding: 0.8rem 1rem; border-radius: 12px; background: rgba(60, 20, 26, 0.85);
+  border: 1px solid var(--danger); max-width: 40rem; }
+.crisis-card h2 { margin: 0 0 0.3rem; font-size: 1rem; color: var(--danger); }
+.crisis-card p { margin: 0 0 0.4rem; font-size: 0.88rem; }
+.crisis-card ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.88rem; }
+.crisis-card__close { position: absolute; top: 0.4rem; right: 0.5rem; background: none; border: none; color: var(--muted); font-size: 1.1rem; }

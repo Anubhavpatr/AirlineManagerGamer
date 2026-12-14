@@ -25,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Consumer pact fleet-service ← research-service (round 9 brief P-c): {@code research.ResearchCompleted} v1,
- * which fleet reads for {@code AIRCRAFT_UNLOCK} effects (ADR 0028). Each example goes through the real
+ * which fleet reads for {@code AIRCRAFT_UNLOCK} effects (ADR 0028) and, since round 11 (brief F-d, ADR 0039),
+ * {@code PURCHASE_DISCOUNT_CAP_BP} effects (no ref read; {@code value} = the new total cap, an integer). Each example goes through the real
  * {@code ResearchEventsListener} with a fake {@link UnlockModelsUseCase}.
  */
 @Tag("pact-consumer")
@@ -77,6 +78,28 @@ class ResearchEventsPactTest {
         return researchCompleted(payload("GEN-CARGO-1", new PactDslJsonBody()
                 .stringType("kind", "CARGO_UNLOCKED")))
                 .toPact(builder, EVENT + " v1: unknown kind");
+    }
+
+    @Pact(consumer = CONSUMER)
+    V4Pact purchaseDiscountCap(MessagePactBuilder builder) {
+        return researchCompleted(payload("GEN-FLEET-1", new PactDslJsonBody()
+                .stringMatcher("kind", "PURCHASE_DISCOUNT_CAP_BP", "PURCHASE_DISCOUNT_CAP_BP")
+                .integerType("value", 800)))
+                .toPact(builder, EVENT + " v1: purchase discount cap");
+    }
+
+    @Test
+    @PactTestFor(pactMethod = "purchaseDiscountCap")
+    void aPurchaseDiscountCapRaisesTheCap(V4Interaction.AsynchronousMessage message) {
+        PackagePrivate.deliver(listener, KafkaRecords.of(message));
+
+        assertThat(facts).singleElement().satisfies(fact -> {
+            assertThat(fact.eventId()).isEqualTo(EnvelopePact.EXAMPLE_EVENT_ID);
+            assertThat(fact.playerId().toString()).isEqualTo(PLAYER);
+            assertThat(fact.researchId()).isEqualTo("GEN-FLEET-1");
+            assertThat(fact.unlockedModelRefs()).isEmpty();
+            assertThat(fact.discountCapBp()).isEqualTo(800);
+        });
     }
 
     @Test

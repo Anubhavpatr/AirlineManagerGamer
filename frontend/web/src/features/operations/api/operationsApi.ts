@@ -190,6 +190,7 @@ export type Characteristic = (typeof CHARACTERISTICS)[number];
 
 const characteristicValue = z.number().min(0).max(1000);
 const researchTotal = z.number().int().min(0);
+const servicePoints = z.number().int();
 
 /** Bonuses in force, percentages up to 2 decimals (negative for a malus); `extrasPerPassenger` in CASH. */
 export const CharacteristicBonusesSchema = z.object({
@@ -220,7 +221,24 @@ export const CharacteristicsSchema = z.object({
     SAFETY: characteristicValue
   }),
   researchPoints: z.object({ VALUE_FOR_MONEY: researchTotal, COMFORT: researchTotal, RELIABILITY: researchTotal, ONBOARD_EXPERIENCE: researchTotal, EXTRAS: researchTotal }),
-  bonuses: CharacteristicBonusesSchema
+  bonuses: CharacteristicBonusesSchema,
+  /**
+   * Additive (round 11, brief S-d): the points from services per characteristic, signed integers.
+   * Every key optional and the block nullable and optional (decision 4 of agent-servicesui.md):
+   * missing means not known, and the panel then shows no services part.
+   */
+  services: z
+    .object({
+      VALUE_FOR_MONEY: servicePoints,
+      COMFORT: servicePoints,
+      RELIABILITY: servicePoints,
+      ONBOARD_EXPERIENCE: servicePoints,
+      EXTRAS: servicePoints,
+      SAFETY: servicePoints
+    })
+    .partial()
+    .nullable()
+    .optional()
 });
 export type Characteristics = z.infer<typeof CharacteristicsSchema>;
 

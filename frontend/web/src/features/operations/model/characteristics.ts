@@ -109,3 +109,9 @@ export function cooldownFrom(error: ApiError): string | null {
   const at = error.properties.changeableAt;
   return typeof at === "string" ? at : null;
 }
+
+/** "+28 from services", "−14 from services"; null when the services part is not known or 0. */
+export function servicesPartText(points: number | null | undefined): string | null {
+  if (points === null || points === undefined || points === 0) return null;
+  return `${points > 0 ? "+" : "−"}${Math.abs(points)} from services`;
+}

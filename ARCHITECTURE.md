@@ -103,6 +103,11 @@ Relationships:
   network, fleet and operations, is a consumer-driven Pact contract in `contracts/pacts`
   (`<consumer>-<provider>.json`, written by the consumer's tests, verified by the provider's build;
   [ADR 0033](docs/adr/0033-pact-contract-testing.md), section 10).
+- **Browser → every service (round 10):** the frontend is Pact consumer `web`: every endpoint it
+  calls through the gateway is a `web-<service>.json` contract written by `npm run test:pact` from
+  the real api functions and zod schemas, verified by each service's `WebHttpPactProviderTest`
+  ([ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md)). No Pact Broker: one repository, one
+  commit per release.
 
 ### Ubiquitous language (use these exact words in code)
 
@@ -145,9 +150,14 @@ Relationships:
 | **Daily rate** | A bank's annual rate on one game day, between its minimum and maximum: deterministic from the bank and the day; the loan rate adds a term surcharge (20 bp per week beyond 4, capped at the maximum + 400 bp). |
 | **Installment** | One weekly debit of a loan, a game week after the disbursement and then every game week; the last one pays the exact remainder. A refused one is **missed**: 5 % penalty, retried the next game day; three in a row **default** the loan. |
 | **Repayment** | A player's early payment of part or all of a loan's remainder; the weekly installment is recalculated over the weeks left. |
-| **Structural profit** | A game day's `revenue − costs − loanCharges` (Operations, round 9). Accounting only: the wallet still settles `profit`. |
+| **Extension** | Lengthening a loan's remaining term by whole weeks, up to the bank's longest term; the rate keeps running on the extra weeks, so their charges are added to the loan (round 10, [ADR 0036](docs/adr/0036-payroll-and-loan-extension.md)). Its opposite, **shortening**, adds nothing. |
+| **Structural profit** | A game day's `revenue − costs − loanCharges − payroll` (Operations; round 9 without payroll, round 10 with it). Accounting only: the wallet still settles `profit`, and staff pays the payroll itself. |
 | **Loan charges** | `floorDiv(Σ weeklyPayment of the player's active and defaulted loans, 7)`, stored on the day's daily result when it is settled. |
 | **Seven-day average** | `floorDiv(Σ structural profit of the 7 game days ending at a day, 7)`; a missing day counts 0. Derived, never stored. |
+| **Workforce** | A player's staff (Staff context, round 10): the **jobs** their hubs, routes and aircraft bring, and the **permanent workers** hired for good. Agency and idle workers are derived from both. |
+| **Agency worker** | Fills a job no permanent worker holds: `max(0, jobs − permanent)`; paid more per day; leaves by itself when the job goes. |
+| **Permanent worker** | An agency worker hired for good for a one-off hiring cost; paid less per day. **Idle** when there are more permanent workers than jobs (`max(0, permanent − jobs)`): still paid; can be retired. |
+| **Payroll** | A workforce's daily wages, `agency × agency wage + permanent × permanent wage`, debited by staff once per game day and subtracted in the structural profit; a refused day is carried into the next. |
 | **Stars** | 0–10, the highest level whose threshold (5,000 … 3,000,000 CASH a day) is at most the current seven-day average; lost when it falls. Not World's traffic stars. |
 | **Tier** | `NONE` (0 stars), `REGIONAL` (1–3), `CONTINENTAL` (4–6), `GLOBAL` (7–10): the ranking filter. |
 | **Ranking** | One snapshot per game day: every player with a recorded day in the 14 days before, by seven-day average; dense positions. |
@@ -388,11 +398,13 @@ src/
 ├── main.tsx             # the one QueryClient + QueryClientProvider, BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
 ├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, /research, /bank, /standing, /staff, * → /), clears the query cache on log in / out, global styles
 ├── shared/
-│   ├── api/httpClient.ts     # httpGet/httpPost/httpPut(path, …, zodSchema), httpDelete: attaches JWT, ProblemDetail → ApiError, body parsed by the schema
+│   ├── api/httpClient.ts     # httpGet/httpPost/httpPut(path, …, zodSchema), httpDelete: attaches JWT, ProblemDetail → ApiError, body parsed by the schema; the base URL is read through a function (round 10 seam, ADR 0034)
+│   ├── api/testing.ts        # setApiBaseUrlForTests(url) for the Pact tests only; never imported by app code (round 10, ADR 0034)
 │   ├── api/ApiError.ts       # ApiError (status + stable code + the ProblemDetail's other members as `properties`, round 9), ApiContractError (2xx body fails its schema)
 │   ├── query/queryClient.ts  # createQueryClient (retry rule, back-off, STALE_TIME per kind of data), useRetryRule
 │   ├── query/usePollUntilSettled.ts # the one polling rule (refetchInterval + stop condition + timeout), DEFAULT_POLL
 │   ├── testing/              # renderWithClient / renderHookWithClient (fresh QueryClient per test), vitest setup
+│   ├── testing/pact/webPact.ts # Pact consumer `web` helpers: webPact(provider), fixed player uuid, bearer matcher, provider-state names, problem bodies, useMockServer (round 10, ADR 0034)
 │   ├── auth/session.ts       # token in sessionStorage
 │   ├── routing/paths.ts      # every client-side path
 │   ├── lib/                  # format (grouped and compact numbers), initials, useClock (useNow, useWakeAt), useDebouncedValue (round 8)
@@ -596,6 +608,11 @@ All server state lives in one TanStack React Query cache (`QueryClientProvider` 
   `renderHookWithClient`): a fresh QueryClient per test, retries off. Every response schema has a
   valid and an invalid sample test; hooks are tested for invalidation after mutations and for the
   polling stop condition with fake timers.
+- **Pact tests** (round 10, [ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md)): each api module has a
+  `<module>.pact.test.ts` (`// @vitest-environment node`) that calls the real api function against the Pact
+  mock server and writes `contracts/pacts/web-<service>.json`. `npm run test:pact` (`scripts/clean-web-pacts.mjs`
+  deletes the `web-*.json` files first, then `vitest.pact.config.ts` runs only `*.pact.test.ts`); `npm test`
+  excludes them. Node 24 (pact-js 17 needs Node >= 22).
 
 ---
 
@@ -1058,6 +1075,14 @@ starts with a failing test. Do not mock domain objects.
     `<Self>MessagePactProviderTest` (tag `pact-provider`) as section 10 says, run
     `./gradlew :services:<ctx>-service:pactConsumerTests` and commit the files in `contracts/pacts`
     ([ADR 0033](docs/adr/0033-pact-contract-testing.md), `contracts/README.md`).
+11. From round 10 on, its HTTP API is also a `web` contract when the frontend calls it: the frontend's
+    `features/<f>/api/<module>.pact.test.ts` (real api function, real zod schema) writes
+    `contracts/pacts/web-<ctx>-service.json` through `npm run test:pact`, and the service gets a
+    `contract/pact/WebHttpPactProviderTest` (tag `pact-provider`, `@PactFilter` on `Synchronous/HTTP`,
+    `@WebMvcTest` with `MockMvcTestTarget`, a mocked `JwtDecoder`, one `@State` per provider state);
+    its `<Self>MessagePactProviderTest` filters `Asynchronous/Messages`, because both name the same
+    provider ([ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md); `staff-service` in round 10 is
+    the example).
 
 ---
 
@@ -1109,7 +1134,13 @@ When you work in this repository:
   `@State` in that service's `WebHttpPactProviderTest`. Run `cd frontend/web && npm run test:pact`, commit the
   regenerated `contracts/pacts/web-*.json`, and run `./gradlew :services:<svc>:test --rerun`. When the
   provider fails, fix whichever side is wrong (the schema or the controller); never loosen a matcher to
-  make it pass.
+  make it pass. A pact test never carries its own request helper or schema: when the api function is
+  being built on another branch, merge that branch (or wait for its READY file) rather than writing a
+  stand-in (round 10: the integrator had to replace two). When a screen starts reading a field, add it
+  to that endpoint's interaction in the same change.
+- Pact files are generated. The only exception is an integrator who may not run builds: they may
+  edit a file by hand to exactly the bytes the generator writes (pact-js: sorted keys, two-space
+  indent, LF, no computed key), say so in the commit, and leave the `contracts` CI job to confirm.
 - Run `./gradlew build` (unit + ArchUnit tests) before declaring work done. If you add an
   adapter integration test, it must use Testcontainers, not a locally running database.
 - Keep pull requests to one bounded context where possible, with a description listing
@@ -1136,5 +1167,6 @@ When you work in this repository:
 | 7c | Wallet cash flow: history of the player's money movements (keyset pages, categories) and a period summary, read-only over `wallet_request` ([ADR 0025](docs/adr/0025-wallet-cash-flow.md)); game-day grouping, forecast and frontend page deferred | done (wallet fast checks green; `CashFlowIntegrationTest` pending in CI) |
 | 8 | Research and loans (round 8): `research-service` (R&D tree, daily R$ budget, the Lab; [ADR 0026](docs/adr/0026-research-context.md)), `banking-service` (five banks, daily rates, express loans, weekly installments; [ADR 0027](docs/adr/0027-banking-context.md)), aircraft unlocks in fleet and study discounts in operations, wallet categories `loans` and `research` ([ADR 0028](docs/adr/0028-research-upstream-unlocks-and-discounts.md)); `/research` and `/bank` pages ([ADR 0029](docs/adr/0029-frontend-research-and-bank.md)); [brief](docs/next/round-8-research-loans-brief.md) | done (merged; builders' fast checks green; Testcontainers suites and the extended `e2e` pending in CI) |
 | 9 | Pact contracts between the services: `libs/contract-testing`, 37 committed V4 pact files in `contracts/pacts`, CI job `contracts` ([ADR 0033](docs/adr/0033-pact-contract-testing.md)); `progression-service` (stars from the seven-day average structural profit, tiers, daily ranking, research characteristic points; [ADR 0030](docs/adr/0030-progression-context.md)); loan charges and the structural profit, spending level and passenger characteristics in operations, `banking.LoanTermsChanged`, Home standing and seven-day strip ([ADR 0031](docs/adr/0031-operations-banking-home-progression-upstream.md)); `/standing` page and the operations characteristics panel ([ADR 0032](docs/adr/0032-frontend-progression.md)); [brief](docs/next/round-9-brief.md) | done (merged; builders' fast checks green; the `contracts` job, Testcontainers suites and the extended `e2e` pending in CI) |
-| 10 | Frontend pacts (pact-js, consumer `web`, no broker) and the first replacements of hand-written contract tests; `staff-service` (8092: agency and permanent workers, hiring, daily payroll) and the payroll in the structural profit; loan term extension; [brief](docs/next/round-10-brief.md) | next (brief) |
+| 10 | Frontend pacts (pact-js 17.1.4, consumer `web`, 172 interactions in 12 `web-*.json` files, no broker) and the first replacements of hand-written contract tests ([ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md)); `staff-service` (8092: jobs per asset, agency and permanent workers, hiring, daily payroll; [ADR 0035](docs/adr/0035-staff-context.md)) and the payroll in the structural profit, loan term extension, wallet `staff` category ([ADR 0036](docs/adr/0036-payroll-and-loan-extension.md)); `/staff`, extend control, payroll column ([ADR 0037](docs/adr/0037-frontend-staff-and-loan-extension.md)); Node 24; [brief](docs/next/round-10-brief.md) | done (merged; builders' fast checks green; the `contracts` job with npm, Testcontainers suites and the extended `e2e` pending in CI) |
+| 11 | Services and the Services page (operations settings, a services research track, characteristic points and a cost per passenger); multiple-aircraft orders with a purchase discount whose cap research raises; a crisis card on Home; no new service; [brief](docs/next/round-11-brief.md) | next (brief) |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

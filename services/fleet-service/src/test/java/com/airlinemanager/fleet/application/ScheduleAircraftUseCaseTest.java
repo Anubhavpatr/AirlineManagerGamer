@@ -71,7 +71,8 @@ class ScheduleAircraftUseCaseTest {
     final OrderAircraftService order = new OrderAircraftService(new InMemoryModelCatalogue(LONG, SMALL), aircraft,
             new InMemoryFakes.InMemoryModelUnlocks(), events, new Random(1), clock);
     /** Zero delivery time; the delivery job (DeliveryService) moves the paid aircraft into service (ADR 0020). */
-    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock,
+    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft,
+            new InMemoryFakes.InMemoryAircraftOrderRepository(), inbox, events, clock,
             INSTANT_DELIVERY);
     final DeliveryService delivery = new DeliveryService(aircraft, events, clock);
     final ReplicateRoutesService replicate = new ReplicateRoutesService(replica, inbox);

@@ -6,6 +6,7 @@ import com.airlinemanager.fleet.application.port.in.OverdueBatch;
 import com.airlinemanager.fleet.application.port.in.UnassignWornOutAircraftUseCase;
 import com.airlinemanager.fleet.domain.model.AircraftId;
 import com.airlinemanager.joblease.JobLeases;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
@@ -33,6 +34,37 @@ class JobsTest {
     final UnassignWornOutAircraftUseCase unassign = mock(UnassignWornOutAircraftUseCase.class);
     final PaymentTimeoutJob timeoutJob = new PaymentTimeoutJob(expire, leases, Duration.ofSeconds(30));
     final WornOutAircraftJob wornOutJob = new WornOutAircraftJob(assigned, unassign, leases, Duration.ofMinutes(1));
+
+    @BeforeEach
+    void noOverdueOrdersByDefault() {
+        when(expire.expireOverdueOrderBatch(anyInt())).thenReturn(new OverdueBatch(0, 0));
+    }
+
+    @Test
+    void theTimeoutJobThenTimesOutOverdueOrdersAsASecondClaim() {
+        when(leases.tryAcquire(PaymentTimeoutJob.LEASE, Duration.ofMinutes(1))).thenReturn(true);
+        when(expire.expireOverdueBatch(25)).thenReturn(new OverdueBatch(2, 2));
+        when(expire.expireOverdueOrderBatch(25)).thenReturn(new OverdueBatch(25, 25), new OverdueBatch(1, 1));
+
+        timeoutJob.run();
+
+        InOrder order = inOrder(leases, expire);
+        order.verify(expire).expireOverdueBatch(25);
+        order.verify(expire, times(2)).expireOverdueOrderBatch(25);
+        order.verify(leases).release(PaymentTimeoutJob.LEASE);
+    }
+
+    @Test
+    void theOrderClaimStopsAtTheRunLimitAndRunsEvenWhenTheAircraftClaimFailed() {
+        when(leases.tryAcquire(anyString(), any())).thenReturn(true);
+        when(expire.expireOverdueBatch(anyInt())).thenThrow(new IllegalStateException("db down"));
+        when(expire.expireOverdueOrderBatch(anyInt())).thenReturn(new OverdueBatch(25, 0));
+
+        timeoutJob.run();
+
+        verify(expire, times(PaymentTimeoutJob.MAX_BATCHES)).expireOverdueOrderBatch(25);
+        verify(leases).release(PaymentTimeoutJob.LEASE);
+    }
 
     @Test
     void withoutTheLeaseNeitherJobDoesAnything() {

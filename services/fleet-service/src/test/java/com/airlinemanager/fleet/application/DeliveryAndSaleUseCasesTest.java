@@ -76,7 +76,8 @@ class DeliveryAndSaleUseCasesTest {
     final MutableClock clock = new MutableClock(T0);
 
     final OrderAircraftService order = new OrderAircraftService(catalogue, aircraft, new InMemoryFakes.InMemoryModelUnlocks(), events, new Random(1), clock);
-    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft, inbox, events, clock,
+    final HandleWalletAnswerService wallet = new HandleWalletAnswerService(aircraft,
+            new InMemoryFakes.InMemoryAircraftOrderRepository(), inbox, events, clock,
             DeliveryTimes.DEFAULT);
     final DeliveryService delivery = new DeliveryService(aircraft, events, clock);
     final GetFleetService fleet = new GetFleetService(aircraft, clocks, clock);

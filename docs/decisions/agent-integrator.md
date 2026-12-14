@@ -534,3 +534,133 @@ a reading of the merged text, and every fix was read twice.
 - The integrator's frontend fix (`8007151`) was never compiled or run (`npm test`).
 - The extended e2e (`b8bfec1`) was never run: timing of the R$ budget (about five game days at
   `WORLD_SPEED=2880`), the loan disbursement and the AL-140 unlock through Kafka.
+
+---
+
+## Round 9 (integration of Pact foundation, progression, progression UI; round 10 brief)
+
+Integrator run on 2026-12-14. Nothing was built, tested or run locally (no Gradle, npm, Docker,
+Testcontainers or Pact tasks): every verdict below comes from reading the merged code twice. Nothing was
+pushed.
+
+### Merges
+
+All three `DONE-*.md` files already existed at the first check (no waiting needed).
+
+| Order | Branch | Merge commit | Conflicts |
+|---|---|---|---|
+| 1 | `feature/pact-foundation` | `81cd256` | none |
+| 2 | `feature/progression` (had merged the Pact branch at `c969036`; only `c80c1fc`, a docs commit, was new) | `d3eeebe` | none |
+| 3 | `feature/progression-ui` | `1358bdf` | none |
+
+No conflict markers anywhere after the merges; no file deleted; no applied migration changed (the only
+migration changes are four new files: progression `V1`, operations `V3`/`V4`, home-view `V9`).
+
+### Contract check (pact files)
+
+37 files in `contracts/pacts`, all `pactSpecification.version` 4.0, participant names = Gradle project
+names. Every message description has the form `"<eventType> v<n>[: <variant>]"` (HTTP ones are
+"a request for …"). A script matched every message description of every pact to a
+`@PactVerifyProvider` in the provider's `*MessagePactProviderTest`: nothing missing, nothing extra (auth
+1, banking 8, fleet 12, network 12, operations 8, player 4, progression 5, research 13, wallet 4, world
+1). The three world HTTP pacts (network, fleet, operations) have states `airport DXB exists`, `airport
+ZZZ does not exist`, `the world data is busy`, all present as `@State` in `WorldHttpPactProviderTest`
+(HTTP-filtered), messages in `WorldMessagePactProviderTest` (message-filtered). 39 consumer test
+classes tagged `pact-consumer`, 11 provider classes tagged `pact-provider`.
+
+Exact (non-matcher) payload values are pinned only for `reason` and `currency` of the wallet commands,
+which wallet reads. Null variants pin `avatarUrl` (Home reads it), `hubId` (operations reads it) and
+`previousStars` / `previousPosition` (Home does **not** read them, see c-note below).
+
+### Checklist
+
+| # | Item | Verdict |
+|---|---|---|
+| a | Pact foundation: `libs/contract-testing` (EnvelopePact, WireEnvelopes, KafkaRecords, PactDirs, …); `EventEnvelopes.toJson` called by `OutboxRelay.toRecord`, `OutboxRelayTest` unchanged (only `EventEnvelopesTest` added); root build: consumer tests excluded from `test`, provider tests in `test`, `pactConsumerTests` per service (gateway excluded) deleting `<service>-*.json` first, `pact.rootDir`, `pact.writer.overwrite=false`, `pact_do_not_track=true`, Kotlin 2.3.21 on test classpaths; CI job `contracts` (needs backend; `git status --porcelain` and `git diff --exit-code` on `contracts/pacts`); ADR 0033; ARCHITECTURE sections 10 and 13; no contract test deleted | PASS |
+| b | Round 9 contracts: progression ← operations (4), world, player (2), research (2); operations ← banking (4 incl. `LoanTermsChanged`), progression (`CharacteristicPointsAllocated`); home-view ← progression (4), home-view ← operations gains `Settled v1: loan charges` and `Unpaid v1: day figures`; all provider-verified | PASS |
+| c | Migrations exactly progression `V1__create_progression.sql`, operations `V3__spending_level_and_round_trips.sql` and `V4__loan_charges_and_characteristic_points.sql`, home-view `V9__home_standing_and_result_days.sql`; progression wired in settings, root build list, compose (8089), gateway (`GatewayProperties`, `WebClientConfig`, `ProxyController`, `ProxyControllerTest`, three ymls), CI image matrix, `scripts/local/start-all.ps1` and `status.ps1`, `.env.example`, README; `application.yml` identical to banking's apart from port and the progression keys (DB timeouts present); `ArchitectureTest`, `CoordinationSourceRulesTest`, `NoRemoteCallInTransactionRulesTest` present | PASS |
+| d | Payload records: `StarsChangedPayloadV1`, `RankRecordedPayloadV1`, `CharacteristicPointsAllocatedPayloadV1`, `LoanTermsChangedPayloadV1`, `DailyResultSettledPayloadV1` (+ `loanCharges`, `structuralProfit`), `DailyResultUnpaidPayloadV1` (+ `profit`, `revenue`, `costs`, `loanCharges`, `structuralProfit`) match the brief; consumer records (operations `LoanEventV1`, `CharacteristicPointsAllocatedV1`; progression `DailyResultV1`; home-view `DailyResultSettledV1`, `DailyResultUnpaidV1`, `StandingV1`) all boxed/nullable and `ignoreUnknown`; keys are `playerId` (relay keys by `aggregateId`, which every progression mapping sets to the player); section 7 topic and catalogue rows present. **Section 7 consumer table had no round 9 rows** | FAIL, then fixed (`docs: ARCHITECTURE sections …`: seven consumer rows added, home-view operations row updated) |
+| e | Stars thresholds and `floorDiv` average with missing days 0 (`SevenDays`), tiers 0/1–3/4–6/7–10, ranking order (average desc, stars desc, earlier first day, playerId) with consecutive positions, candidates with a day in `D−13..D`, `RankingCursor` catches up at most one day, 14-day window (`TOO_OLD` at `newest − 14`), replace only when the new event is structural and the stored one is not; points pool (grant once by `characteristic_grant` PK, steps of 10, cap 300, no take-back, `SAFETY` not allocatable); `CharacteristicsRule` formulas and clamps, bonuses linear and half-up, extras rounded down; spending cooldown P1D game time, from the next game day; multiplier `(10,000 + L)/10,000` applied to the exact cost sum before the half-down rounding; `LoanCharge.dailyCharges` = `floorDiv(Σ ACTIVE+DEFAULTED, 7)`, read at settlement and stored; `structuralProfit = profit − loanCharges`; wallet net amount unchanged (`profit − carriedLoss`); `DemandModelTest.revenuePeaksAtTheReferenceFare` still present plus a bonus variant | PASS |
+| f | HTTP: progression `standing`, `ranking` (`players` is the filtered count, as the UI assumes), `characteristic-points` GET/POST, codes and statuses as the brief; operations `characteristics`, `PUT spending` (409 carries `changeableAt`), results `loanCharges`/`structuralProfit`; Home `standing` and `lastSevenDays` (both oldest first); zod schemas match the Java records field by field (names, nullability; `displayName` never null: "Unknown airline" fallback) | PASS |
+| g | R1–R4 grep over the 206 changed main files: no `synchronized`, `java.util.concurrent.locks`, `@Version` (only in "No @Version" comments), session advisory locks, `RestClient`, bare `@Scheduled`; `KafkaTemplate` only in `KafkaConsumerConfig` (the DLT recoverer, as every service); jobs use `JobLeases`, `SKIP LOCKED`, release in `finally`, `jitteredInitialDelay`; ADR 0019 has the two job rows and every new lock site (progression 6, operations 3, home-view 2) | PASS |
+| h | `progressionKeys`, zod on every new call, optional/nullable Home blocks, allocate confirm dialog, spending bounds, `paths.standing`, route in `App.tsx`, dock link, link from the characteristics panel | PASS |
+| i | ADR 0030, 0031, 0032, 0033 once each; no duplicate ADR number. ADR 0031's file is `0031-operations-banking-home-progression-upstream.md`, not the frozen `0031-progression-upstream.md`; every link uses the real name | PASS with note (not renamed: renaming would delete a file the integrator did not create) |
+
+**Note on c/d (accepted deviation, cleanup scheduled):** `home-view-service-progression-service.json`
+holds `previousStars` / `previousPosition` and their null variants although Home does not read them
+(progression agent D32). It does not break anything (the provider sends both), but it is against "only
+fields the consumer reads". Not fixed here because pact files must not be hand-edited (the interaction
+`key` is a hash pact-jvm computes, and the `contracts` job compares bytes); scheduled as round 10 brief
+P10-c clean-up.
+
+### Fixes and housekeeping commits
+
+1. `test(e2e): round 9 smoke …` (`a0b8c4b`): the second (round 8) player opens a hub and DXB-AUH
+   without flying it (operations only creates a settlement cursor on the first `RouteOpened`, so a
+   player without a route never gets results), waits for a settled day with `loanCharges > 0` and
+   `structuralProfit = −loanCharges`; standing gets a `gameDay` (7 days, 0 stars, next 1 / 5,000);
+   ranking lists `me`, invalid tier 400; empty points pool, allocation 409; characteristics (six
+   values, five research totals); spending 600 → 400, −100 → 200, −50 → 409 with `changeableAt`; Home
+   `standing` and a negative structural profit in `lastSevenDays`. Compose passes
+   `APP_PROGRESSION_RANKINGINTERVAL` (`PROGRESSION_RANKING_INTERVAL`, default PT30S); the e2e job sets
+   PT5S. Checked with `bash -n` and a YAML parse only.
+2. `docs: ARCHITECTURE sections 3, 6, 7, 12 and 14 …`: pacts in the context map, the window-focus
+   override of ADR 0032 in the data-layer paragraph (flagged by the frontend agent), the seven round 9
+   consumer rows (d), the Pact step in the section 12 checklist, round 9 done and round 10 next.
+3. `docs: README for round 9 …`: ADR 0032 and 0033 rows, `libs/contract-testing` and `contracts/` in
+   the layout, Pact commands and rules, `contracts` CI job, e2e scope, frontend pages.
+4. `docs: round 10 brief …`: `docs/next/round-10-brief.md`; feature inventory phases for rows 15, 29,
+   35–41, 45, roadmap items 6–8, and the mojibake dashes (`â€“`) of that file replaced by `–`.
+
+### Decisions (round 9, all taken without asking)
+
+1. Merge order and `--no-ff` as instructed; no conflicts to resolve.
+2. The D32 extra fields in the Home ← progression pact are accepted for now and removed in round 10
+   (reason above).
+3. ADR 0031 keeps its longer file name (reason above).
+4. The e2e round 9 steps use the second player and a route without aircraft, because that player has
+   the loan and the brief allows "if it has no flights, `structuralProfit = −loanCharges`". The first
+   player's results are not re-checked (its token is gone by then).
+5. **Round 10 scope:** (1) pact-js consumer `web` + `WebHttpPactProviderTest` per service + first P-f
+   replacements; (2) loan term **extension offered, shortening kept** (the two readings of page `886`
+   disagree on the direction, agree on one-week steps and an unchanged rate; the page failed with HTTP
+   500 on this run); (3) of the remaining features only **staff and payroll** (new `staff-service`,
+   8092), because a new service plus the frontend pacts fill three builders; services, training,
+   multiple purchase and a crisis card go to round 11; market loans, forecast and cargo to round 12;
+   the Lab bonus currency is not planned (no bonus currency).
+6. **No Pact Broker** in round 10 (one repo, one commit per release, git versions the files, the
+   broker would add a stateful service and credentials; revisit with separate release pipelines).
+7. **Payroll inside `structuralProfit` stays v1** (additive): the field was defined as the day's
+   structural profit, consumers treat it as one amount and no consumer code or pact changes; recorded
+   for ADR 0036 and section 7.
+8. Our wage and job numbers (120 / 60 / 300 CASH; 25, 6 + km/1,500, 3 + units/30) deliberately differ
+   from the Help Center's example figures.
+9. Node 24 for CI and the frontend image is part of round 10 (pact-js 17.1.4 requires Node >= 22; the
+   round 9 brief wrongly said CI was already on 24, it is on 20).
+
+### Help Center pages read for round 10 (2026-12-14)
+
+Loaded: `iata-how-to-manage-my-staff`, `iata-how-to-hire-staff`, `iata-how-to-train-my-staff`,
+`iata-what-is-the-workers-distribution`, `iata-what-is-the-current-agency-workers-penalty`, the
+"Managing my staff" category, `how-does-my-accounting-work`, `how-does-the-cash-flow-forecast-work`,
+`cash-flow`, `crisis-management`, `841`, `903`, `947`, `rd-how-to-develop-the-cargo-option`,
+`rd-how-to-save-money-with-aircraft-multiple-purchase`, `what-is-the-lab-used-for`,
+`rd-what-is-the-general-research-used-for`. **Failed (HTTP 500):** `886` (banks), `827` (financial
+markets). Also read: npm registry (`@pact-foundation/pact` 17.1.4, `engines.node >= 22`), docs.pact.io
+JavaScript consumer and matching pages, the JVM junit5spring provider page, Pact Broker and
+can-i-deploy pages.
+
+### Not verified locally (CI must prove)
+
+- `./gradlew build`: every module, including all Pact provider verifications (progression 5,
+  operations 12, banking 8, research 13, player 8, world 6 per the progression agent; the other
+  providers per `DONE-pact.md`) and the three rule classes of progression-service.
+- The `contracts` job: `pactConsumerTests` must leave `contracts/pacts` byte-identical on Linux (the
+  builders ran it on Windows only, with CRLF normalised by git).
+- `./gradlew integrationTest`: `ProgressionIntegrationTest`, `ProgressionUpstreamMigrationTest`,
+  `HomeViewOperationsIntegrationTest` (standing and `lastSevenDays`), and every existing suite (the
+  relay now calls `EventEnvelopes.toJson`).
+- Frontend `npm test` and `npm run build` on the merged tree (the UI agent ran them on its branch).
+- The extended e2e: progression-service starting in compose, the gateway route, the timings (a
+  settled day for the second player within 240 s of opening its route, the ranking within 240 s with
+  `PROGRESSION_RANKING_INTERVAL=PT5S`), and that a day with no flights is `SETTLED` with revenue 0.

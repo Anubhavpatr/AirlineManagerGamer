@@ -27,8 +27,10 @@ import java.util.Map;
  * Round 11 (brief S-b, ADR 0038): every value becomes {@code formula + A[c] + S[c]}, {@code S[c]} the points of the
  * day's service settings ({@link ServiceSettings#points()}); {@code SAFETY = 500 + S[SAFETY]} ({@code A[SAFETY]} is
  * always 0: SAFETY is not allocatable).
- * Values are rounded half up and clamped to 0..1000; with no flight that day every value is {@code 500 + A + S}
- * ({@code SAFETY} {@code 500 + S}).
+ * Round 12 (brief T-f, ADR 0041): every value becomes {@code formula + A[c] + S[c] + T[c]}, {@code T[c]} the staff
+ * training points in force that day (never negative); {@code SAFETY = 500 + S[SAFETY] + T[SAFETY]}.
+ * Values are rounded half up and clamped to 0..1000; with no flight that day every value is {@code 500 + A + S + T}
+ * ({@code SAFETY} {@code 500 + S + T}).
  *
  * <p>Bonuses: linear, 0 at 500, {@code +max} at 1000, {@code −max} at 0 ({@link #effects}).
  */
@@ -62,6 +64,20 @@ public final class CharacteristicsRule {
      */
     public CharacteristicValues compute(List<FlightSample> flights, SpendingLevel level,
                                         Map<Characteristic, Integer> allocated, Map<Characteristic, Integer> services) {
+        return compute(flights, level, allocated, services, Map.of());
+    }
+
+    /**
+     * Round 12 (brief T-f): with the staff training points.
+     *
+     * @param allocated research points per characteristic (missing = 0; {@code SAFETY} ignored)
+     * @param services  {@code S[c]}, signed points of the day's service settings (missing = 0)
+     * @param training  {@code T[c]}, the staff training points in force that day (missing or negative = 0)
+     */
+    public CharacteristicValues compute(List<FlightSample> flights, SpendingLevel level,
+                                        Map<Characteristic, Integer> allocated, Map<Characteristic, Integer> services,
+                                        Map<Characteristic, Integer> training) {
+        Preconditions.requireNonNull(training, CharacteristicValues.INVALID, "training is required");
         Preconditions.requireNonNull(flights, CharacteristicValues.INVALID, "flights are required");
         Preconditions.requireNonNull(level, CharacteristicValues.INVALID, "level is required");
         Preconditions.requireNonNull(allocated, CharacteristicValues.INVALID, "allocated is required");
@@ -76,7 +92,8 @@ public final class CharacteristicsRule {
         EnumMap<Characteristic, Integer> values = new EnumMap<>(Characteristic.class);
         if (seats == 0) {
             for (Characteristic c : Characteristic.values()) {
-                values.put(c, clamp(BigDecimal.valueOf(BASE + points(allocated, c) + s(services, c))));
+                values.put(c, clamp(BigDecimal.valueOf(
+                        (long) BASE + points(allocated, c) + s(services, c) + t(training, c))));
             }
             return new CharacteristicValues(values);
         }
@@ -117,7 +134,8 @@ public final class CharacteristicsRule {
         formula.put(Characteristic.EXTRAS, e.multiply(BigDecimal.valueOf(1000)).subtract(BigDecimal.valueOf(BASE)).subtract(l));
         formula.put(Characteristic.SAFETY, BigDecimal.valueOf(BASE));
         for (Characteristic c : Characteristic.values()) {
-            values.put(c, clamp(formula.get(c).add(BigDecimal.valueOf(points(allocated, c) + s(services, c)))));
+            values.put(c, clamp(formula.get(c).add(BigDecimal.valueOf(
+                    (long) points(allocated, c) + s(services, c) + t(training, c)))));
         }
         return new CharacteristicValues(values);
     }
@@ -179,6 +197,12 @@ public final class CharacteristicsRule {
     private static int s(Map<Characteristic, Integer> services, Characteristic c) {
         Integer v = services.get(c);
         return v == null ? 0 : v;
+    }
+
+    /** {@code T[c]}: staff training points, never negative. */
+    private static int t(Map<Characteristic, Integer> training, Characteristic c) {
+        Integer v = training.get(c);
+        return v == null ? 0 : Math.max(0, v);
     }
 
     private static int clamp(BigDecimal value) {

@@ -72,10 +72,11 @@ final class OperationsHarness {
     final InMemoryFakes.Allocations allocations = new InMemoryFakes.Allocations();
     final InMemoryFakes.ServiceSettingsFake serviceSettings = new InMemoryFakes.ServiceSettingsFake();
     final InMemoryFakes.ServiceUnlocksFake serviceUnlocks = new InMemoryFakes.ServiceUnlocksFake();
+    final InMemoryFakes.TrainingPointsFake trainingPoints = new InMemoryFakes.TrainingPointsFake();
     final DaySettlement daySettlement = new DaySettlement(CALCULATOR);
     final com.airlinemanager.operations.application.service.DayCharacteristics dayCharacteristics =
             new com.airlinemanager.operations.application.service.DayCharacteristics(replica, markets, spending,
-                    allocations, serviceSettings, daySettlement, new com.airlinemanager.operations.domain.model.CharacteristicsRule(
+                    allocations, serviceSettings, trainingPoints, daySettlement, new com.airlinemanager.operations.domain.model.CharacteristicsRule(
                     com.airlinemanager.operations.domain.model.CharacteristicBonusRules.defaults()));
 
     final ReplicateRoutesService replicateRoutes = new ReplicateRoutesService(markets, cursors, clocks, inbox, DEMAND);
@@ -116,6 +117,9 @@ final class OperationsHarness {
                     clocks, Duration.ofDays(1), clock);
     final com.airlinemanager.operations.application.service.ReplicateServiceUnlocksService replicateUnlocks =
             new com.airlinemanager.operations.application.service.ReplicateServiceUnlocksService(serviceUnlocks, inbox);
+    final com.airlinemanager.operations.application.service.ReplicateTrainingPointsService replicateTraining =
+            new com.airlinemanager.operations.application.service.ReplicateTrainingPointsService(trainingPoints, clocks,
+                    inbox);
     final HandleWalletAnswerService walletAnswers = new HandleWalletAnswerService(results, cursors, studies, replica,
             inbox, events, ESTIMATOR, clocks, clock);
 

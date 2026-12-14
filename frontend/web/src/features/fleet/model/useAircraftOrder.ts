@@ -9,63 +9,33 @@ import { fleetKeys, fleetMutations, orderKeys } from "./queryKeys";
 
 export type PlaceOrderResult = { ok: true; order: AircraftOrder } | { ok: false; error: ApiError };
 
-/** The followed order: the 202, then each read. */
-export interface FollowedOrder {
-  order: AircraftOrder;
-  /** The model's name, for the status line. */
+/** The order the page follows: the 202 answer and the model's name for the status line. */
+export interface PlacedOrder {
+  accepted: AircraftOrder;
   modelName: string;
-  /** The poll gave up before the order settled ("still processing"). */
-  slow: boolean;
 }
 
-export interface UseAircraftOrder {
-  followed: FollowedOrder | null;
+export interface UsePlaceOrder {
+  /** The last order placed on this page, until dismissed. */
+  placed: PlacedOrder | null;
   place: (request: PlaceOrderRequest, modelName: string) => Promise<PlaceOrderResult>;
-  /** Polls a "still processing" order again. */
-  recheck: () => void;
   /** Hides a settled order's status line. */
   dismiss: () => void;
 }
 
 /**
  * Multiple-aircraft orders (round 11, brief Part 3): `POST /fleet/orders` answers 202
- * PAYMENT_PENDING; the order is then polled with `usePollUntilSettled` on `GET /fleet/orders/{id}`
- * until COMPLETED, REJECTED or TIMED_OUT (PAID keeps polling while the aircraft are created). Each
- * read that created aircraft, and the settled one, invalidates the fleet list and Home.
+ * PAYMENT_PENDING; the page then mounts the order's status line, which follows it with
+ * `useFollowOrder`. Home is invalidated at once (the wallet is debited soon).
  */
-export function useAircraftOrder(poll: PollTuning = DEFAULT_POLL): UseAircraftOrder {
+export function usePlaceOrder(): UsePlaceOrder {
   const queryClient = useQueryClient();
-  const [followedId, setFollowedId] = useState<string | null>(null);
-  const seeds = useRef(new Map<string, { order: AircraftOrder; modelName: string }>());
-  const lastCreated = useRef(new Map<string, number>());
-
-  const refreshFleet = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: fleetKeys.aircraft.list() });
-    void queryClient.invalidateQueries({ queryKey: homeKeys.all });
-  }, [queryClient]);
-
-  const polling = usePollUntilSettled<AircraftOrder>({
-    ids: followedId ? [followedId] : [],
-    queryKey: orderKeys.poll,
-    read: getOrder,
-    isSettled: (o) => isOrderSettled(o.status),
-    seed: (id) => seeds.current.get(id)?.order ?? null,
-    onRead: (order) => {
-      const before = lastCreated.current.get(order.orderId) ?? 0;
-      lastCreated.current.set(order.orderId, order.created);
-      if (order.created !== before || isOrderSettled(order.status)) refreshFleet();
-    },
-    poll
-  });
-
+  const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const { mutateAsync } = useMutation({
     mutationKey: fleetMutations.placeOrder,
     mutationFn: ({ request }: { request: PlaceOrderRequest; modelName: string }) => placeOrder(request),
-    onSuccess: (order, { modelName }) => {
-      seeds.current.set(order.orderId, { order, modelName });
-      lastCreated.current.set(order.orderId, order.created);
-      setFollowedId(order.orderId);
-      // The wallet is debited soon: Home's cash and fleet counts follow.
+    onSuccess: (accepted, { modelName }) => {
+      setPlaced({ accepted, modelName });
       void queryClient.invalidateQueries({ queryKey: homeKeys.all });
     }
   });
@@ -80,19 +50,46 @@ export function useAircraftOrder(poll: PollTuning = DEFAULT_POLL): UseAircraftOr
     },
     [mutateAsync]
   );
+  const dismiss = useCallback(() => setPlaced(null), []);
+  return { placed, place, dismiss };
+}
 
+export interface FollowedOrder {
+  /** The latest read, or the 202 answer before the first read. */
+  order: AircraftOrder;
+  /** The poll gave up before the order settled ("still processing"). */
+  slow: boolean;
+  /** Polls a "still processing" order again. */
+  recheck: () => void;
+}
+
+/**
+ * Follows one order with `usePollUntilSettled` on `GET /fleet/orders/{id}` until COMPLETED,
+ * REJECTED or TIMED_OUT (PAYMENT_PENDING and PAID keep polling). Each read that created aircraft,
+ * and the settled one, invalidates the fleet list and Home. Called by the order's status line, which
+ * the page mounts only while an order is followed, so an idle Fleet page runs no extra poll.
+ */
+export function useFollowOrder(accepted: AircraftOrder, poll: PollTuning = DEFAULT_POLL): FollowedOrder {
+  const queryClient = useQueryClient();
+  const lastCreated = useRef(new Map<string, number>([[accepted.orderId, accepted.created]]));
+  const polling = usePollUntilSettled<AircraftOrder>({
+    ids: [accepted.orderId],
+    queryKey: orderKeys.poll,
+    read: getOrder,
+    isSettled: (o) => isOrderSettled(o.status),
+    seed: (id) => (id === accepted.orderId ? accepted : null),
+    onRead: (order) => {
+      const before = lastCreated.current.get(order.orderId) ?? 0;
+      lastCreated.current.set(order.orderId, order.created);
+      if (order.created !== before || isOrderSettled(order.status)) {
+        void queryClient.invalidateQueries({ queryKey: fleetKeys.aircraft.list() });
+        void queryClient.invalidateQueries({ queryKey: homeKeys.all });
+      }
+    },
+    poll
+  });
+  const order = polling.values.get(accepted.orderId) ?? accepted;
   const { recheck: recheckId } = polling;
-  const recheck = useCallback(() => {
-    if (followedId) recheckId(followedId);
-  }, [followedId, recheckId]);
-  const dismiss = useCallback(() => setFollowedId(null), []);
-
-  let followed: FollowedOrder | null = null;
-  if (followedId) {
-    const seed = seeds.current.get(followedId);
-    const order = polling.values.get(followedId) ?? seed?.order ?? null;
-    if (order) followed = { order, modelName: seed?.modelName ?? order.modelId, slow: polling.slow.has(followedId) && !isOrderSettled(order.status) };
-  }
-
-  return { followed, place, recheck, dismiss };
+  const recheck = useCallback(() => recheckId(accepted.orderId), [recheckId, accepted.orderId]);
+  return { order, slow: polling.slow.has(accepted.orderId) && !isOrderSettled(order.status), recheck };
 }

@@ -117,3 +117,11 @@ Part 1 S-a and S-d, S-e web row, Part 2 F-c and F-d web row, Part 3). ADR:
     provider answers for an accepted order), KS-40 with 30/6/0 seats, 3 aircraft: 300 bp, 1,164,000
     each, 3,492,000 in all, cap 600 (F-a with the base cap). An unknown order id `…9e99` answers
     `fleet.order_not_found` in "sees the catalogue".
+18. **The order poll lives in the order's status line, mounted only while an order is followed.**
+    A first version called `usePollUntilSettled` for orders in a page-level hook with no ids while idle;
+    with that third poll instance on the Fleet page, the existing test "gives up polling a pending order
+    after the timeout with 'still processing'" failed in two of three runs (the aircraft payment poll
+    stopped without the "Still processing" render inside the test's 2 s), and passed every run without
+    it. The split: `usePlaceOrder` (the POST and the followed order, page level) and `useFollowOrder`
+    (the poll, inside `ui/OrderStatus.tsx`, keyed by the order id). Both versions of the test then
+    passed five runs out of five. The rule is unchanged: polling only through `usePollUntilSettled`.

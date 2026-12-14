@@ -50,8 +50,10 @@ fleet were changed; every call is mocked in the unit tests and pinned in the `we
    as discount (bp as a percentage with one decimal), price per aircraft, total and the player's cap;
    the button reads "Order 3 for 3,492,000 cash".
 7. **Orders are followed with `usePollUntilSettled`** on `GET /api/fleet/orders/{id}` (`orderKeys.poll`)
-   until COMPLETED, REJECTED or TIMED_OUT; PAYMENT_PENDING and PAID keep polling. The dialog closes on
-   202 and a status line on the Fleet page shows the progress ("paid, 2 of 3 aircraft created"), the
+   until COMPLETED, REJECTED or TIMED_OUT; PAYMENT_PENDING and PAID keep polling. `usePlaceOrder` posts
+   the order; the poll (`useFollowOrder`) runs inside `ui/OrderStatus.tsx`, which the page mounts only
+   while an order is followed (an idle Fleet page runs no extra poll). The dialog closes on
+   202 and the status line on the Fleet page shows the progress ("paid, 2 of 3 aircraft created"), the
    end state in words, or "Still processing" with Check again. Each read that created aircraft, and
    the settled one, invalidates the fleet list and Home.
 8. **`orderKeys` is its own object under the fleet root** (`["fleet", "orders", …]`).

@@ -471,7 +471,7 @@ src/
     │   ├── model/useSaleQuote.ts  # GET sale-quote while the sell dialog is open, re-quote
     │   ├── model/orders.ts        # round 11: pure quantity bounds 1..10, discount bp as "4.5 %", order stop condition (COMPLETED / REJECTED / TIMED_OUT), progress and status words
     │   ├── model/useOrderQuote.ts # round 11: debounced quote for quantity > 1
-    │   ├── model/useAircraftOrder.ts # round 11: POST /orders (202), polled until settled (PAID keeps polling); fleet list and Home invalidated as aircraft are created
+    │   ├── model/useAircraftOrder.ts # round 11: usePlaceOrder (POST /orders, 202), useFollowOrder (polled until settled, PAID keeps polling; fleet list and Home invalidated as aircraft are created)
     │   ├── model/useAircraftSchedule.ts # GET aircraft for the calendar (departures, roundTripMinutes)
     │   ├── model/useCatalogue.ts  # models, optionally for one route (fits, maxWeeklyRotations)
     │   ├── model/useActiveRoutes.ts    # ACTIVE routes: the network route list (networkKeys) with select
@@ -479,6 +479,7 @@ src/
     │   ├── ui/FleetPage.tsx       # owns the hooks; fleet list, catalogue, dialogs
     │   ├── ui/Catalogue.tsx       # route picker, fit filter, model cards; locked models: lock, research by name, link, Buy disabled (ADR 0029)
     │   ├── ui/BuyForm.tsx, CabinForm.tsx, CabinSliders.tsx   # seats per class, space left; BuyForm: number of aircraft 1..10 and the quote (round 11)
+    │   ├── ui/OrderStatus.tsx     # round 11: an order's status line (progress, end state, still processing); mounted only while an order is followed
     │   ├── ui/AssignForm.tsx      # route picker + weekly rotations stepper (capped)
     │   ├── ui/FleetList.tsx, WearBar.tsx   # status, wear (bar + text), age band, utilisation, actions (disabled with a reason while IN_DELIVERY)
     │   ├── ui/DeliveryCountdown.tsx, UtilisationMeter.tsx   # "Arrives in 9:58"; share of the week with the 90 % marker

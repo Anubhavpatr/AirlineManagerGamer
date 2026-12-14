@@ -9,8 +9,8 @@ import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { useActiveRoutes } from "../model/useActiveRoutes";
 import { useCatalogue } from "../model/useCatalogue";
 import { useFleet } from "../model/useFleet";
-import { useAircraftOrder } from "../model/useAircraftOrder";
-import { orderStatusText, orderTone } from "../model/orders";
+import { usePlaceOrder } from "../model/useAircraftOrder";
+import { OrderStatus } from "./OrderStatus";
 import { useAircraftSchedule } from "../model/useAircraftSchedule";
 import { useSaleQuote } from "../model/useSaleQuote";
 import { AssignForm, RouteFit } from "./AssignForm";
@@ -41,8 +41,7 @@ type OpenDialog =
 /** Buy, configure, assign and maintain aircraft. The page owns every hook; the widgets only get props. */
 export function FleetPage({ pollOptions, quoteDebounceMs }: Props) {
   const fleet = useFleet(pollOptions, pollOptions);
-  const orders = useAircraftOrder(pollOptions);
-  const followedOrder = orders.followed;
+  const orders = usePlaceOrder();
   const activeRoutes = useActiveRoutes();
   const [routeId, setRouteId] = useState<string | null>(null);
   const [fitsOnly, setFitsOnly] = useState(false);
@@ -151,31 +150,8 @@ export function FleetPage({ pollOptions, quoteDebounceMs }: Props) {
         </p>
       )}
 
-      {followedOrder && (
-        <div className="fleet-order" data-testid="order-status">
-          {followedOrder.slow ? (
-            <div className="route-card__note">
-              <p>Still processing. The order of {followedOrder.order.quantity} {followedOrder.modelName} is taking longer than usual.</p>
-              <button type="button" className="button button--secondary button--small" onClick={orders.recheck}>
-                Check again
-              </button>
-            </div>
-          ) : (
-            <p
-              className={`route-card__note${orderTone(followedOrder.order.status) === "bad" ? " route-card__note--bad" : ""}`}
-              role={orderTone(followedOrder.order.status) === "bad" ? "alert" : "status"}
-              data-status={followedOrder.order.status}
-            >
-              {orderTone(followedOrder.order.status) === "busy" && <span className="spinner" aria-hidden="true" />}
-              {orderStatusText(followedOrder.order, followedOrder.modelName)}
-              {orderTone(followedOrder.order.status) !== "busy" && (
-                <button type="button" className="button button--secondary button--small" onClick={orders.dismiss}>
-                  Dismiss
-                </button>
-              )}
-            </p>
-          )}
-        </div>
+      {orders.placed && (
+        <OrderStatus key={orders.placed.accepted.orderId} accepted={orders.placed.accepted} modelName={orders.placed.modelName} poll={pollOptions} onDismiss={orders.dismiss} />
       )}
 
       <section className="network__card" aria-labelledby="aircraft-title">
@@ -244,7 +220,6 @@ export function FleetPage({ pollOptions, quoteDebounceMs }: Props) {
           researchNames={researchNames}
           onChoose={(model) => {
             setPageNotice(null);
-            if (followedOrder && orderTone(followedOrder.order.status) !== "busy") orders.dismiss();
             setDialog({ kind: "buy", model });
           }}
         />

@@ -43,8 +43,10 @@ in [`docs/adr/`](docs/adr/):
 | [0031](docs/adr/0031-operations-banking-home-progression-upstream.md) | Loan charges, spending level, characteristics, standing on Home |
 | [0032](docs/adr/0032-frontend-progression.md) | Frontend progression: standing page, characteristics panel, Home standing |
 | [0033](docs/adr/0033-pact-contract-testing.md) | Pact consumer-driven contracts between the services |
+| [0034](docs/adr/0034-frontend-pacts-and-broker.md) | Frontend pacts (consumer `web`), first replacements of hand-written contract tests, no Pact Broker yet |
 | [0035](docs/adr/0035-staff-context.md) | Staff context: jobs per asset, agency and permanent staff, hiring, daily payroll |
 | [0036](docs/adr/0036-payroll-and-loan-extension.md) | Payroll in the structural profit, loan term extension, wallet `staff` category |
+| [0037](docs/adr/0037-frontend-staff-and-loan-extension.md) | Frontend staff page, loan extension, payroll column |
 
 ## Layout
 
@@ -70,7 +72,7 @@ services/
   progression-service/  Progression: stars, daily ranking, characteristic points          :8089
   banking-service/      Banking: banks, daily rates, loans and weekly installments         :8091
   staff-service/        Staff: jobs per asset, agency/permanent staff, hiring, payroll     :8092
-frontend/web/           Vite + React + TypeScript (Home, Network, Fleet, Operations, Research, Bank, Standing) :3000
+frontend/web/           Vite + React + TypeScript (Home, Network, Fleet, Operations, Research, Bank, Standing, Staff) :3000
 docker-compose.yml      postgres + kafka + all services + frontend
 docker-compose-small.yml  postgres + kafka only, for services run on the host
 scripts/e2e-smoke.sh    end-to-end smoke test through the gateway (curl + jq; used by CI)
@@ -160,7 +162,7 @@ docker compose up -d postgres kafka
 ./gradlew :services:gateway-service:bootRun --args="--spring.profiles.active=local"
 ```
 
-Frontend:
+Frontend (Node 24; `@pact-foundation/pact` 17 needs Node 22 or newer):
 
 ```bash
 cd frontend/web
@@ -237,7 +239,8 @@ Run one service alone, for example to debug it:
 ./gradlew integrationTest    # Testcontainers tests (Postgres, Kafka); needs Docker
 ./gradlew pactConsumerTests  # regenerate every consumer pact in contracts/pacts (commit the result)
 ./gradlew :services:operations-service:pactConsumerTests   # one consumer's pacts only
-cd frontend/web && npm test  # Vitest
+cd frontend/web && npm test  # Vitest (excludes the *.pact.test.ts files)
+cd frontend/web && npm run test:pact   # regenerate the frontend's pacts contracts/pacts/web-*.json (commit the result)
 ```
 
 **Pact contracts** ([ADR 0033](docs/adr/0033-pact-contract-testing.md),
@@ -247,7 +250,15 @@ API used by network, fleet and operations, is a consumer-driven contract. Consum
 and run only through `pactConsumerTests`, which first deletes that consumer's files. Provider tests
 (tag `pact-provider`) read the folder and run in `./gradlew build`. When you change what a consumer
 reads, run its `pactConsumerTests` and commit the changed pact files with the code: CI regenerates
-them and fails if `contracts/pacts` differs. No Pact Broker is used yet.
+them and fails if `contracts/pacts` differs. No Pact Broker is used yet
+([ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md): one repository, one commit per release).
+
+The frontend is consumer `web` ([ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md)): each api
+module has a `<module>.pact.test.ts` that calls the real api function against the Pact mock server, so
+the request is the one the app sends and the answer goes through the real zod schema. `npm run
+test:pact` deletes `contracts/pacts/web-*.json` and writes them again; each service verifies its
+`web-<service>.json` in `WebHttpPactProviderTest` during `./gradlew build`. When a screen reads a new
+field or calls a new endpoint, add the interaction and the provider `@State`, run both, and commit.
 
 ## CI/CD
 
@@ -256,17 +267,18 @@ them and fails if `contracts/pacts` differs. No Pact Broker is used yet.
 
 1. **Backend:** `./gradlew build` (unit, web-slice, ArchUnit, Pact provider verifications).
 2. **Integration:** `./gradlew integrationTest` (Testcontainers on the runner's Docker).
-3. **Contracts (`contracts`):** after the backend, `./gradlew pactConsumerTests`, then
-   `git status --porcelain` and `git diff --exit-code` on `contracts/pacts`: a consumer change
-   committed without its regenerated pact fails the job.
-4. **Frontend:** `npm ci`, `npm test`, `npm run build`.
+3. **Contracts (`contracts`):** after the backend, `./gradlew pactConsumerTests`, then (Node 24) `npm ci`
+   and `npm run test:pact` in `frontend/web`, then `git status --porcelain` and `git diff --exit-code`
+   on `contracts/pacts`: a consumer change committed without its regenerated pact fails the job.
+4. **Frontend:** Node 24, `npm ci`, `npm test`, `npm run build`.
 5. **End-to-end (`e2e`):** after backend and frontend pass, `docker compose up -d --build` on the
    runner, wait for the gateway, then [`scripts/e2e-smoke.sh`](scripts/e2e-smoke.sh): register,
    Home ready, world browser, free first hub, route quote and paid audit, discounted routes,
    the 100 km rule, buy an aircraft, close a route, a settled day (round 7), a loan, a locked
    model and its research (round 8), loan charges in the structural profit, the standing, the
-   ranking, the spending level and Home's standing (round 9). Logs of every service are printed on
-   failure. It does not gate the image job yet.
+   ranking, the spending level and Home's standing (round 9), staff jobs, hiring, payroll in the
+   structural profit, retirement errors and the loan extension (round 10). Logs of every service are
+   printed on failure. It does not gate the image job yet.
 6. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
    they are pushed to `ghcr.io/<owner>/airline-manager-<service>`, tagged `sha-<commit>` and
    `latest`. Pull requests build the images but do not push them.

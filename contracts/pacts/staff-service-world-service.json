@@ -1,0 +1,132 @@
+{
+  "consumer": {
+    "name": "staff-service"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "testname": "com.airlinemanager.staff.contract.pact.WorldEventsPactTest.theGameClockIsCached(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "main",
+          "aggregateType": "GameWorld",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "world.GameWorldStarted",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "gameEpoch": "2026-01-01T00:00:00Z",
+            "speed": 60,
+            "startedAt": "2026-12-14T09:00:00Z"
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "world.GameWorldStarted v1",
+      "key": "",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.gameEpoch": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.speed": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          },
+          "$.payload.startedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "main",
+        "topic": "world.world.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.7.7"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "world-service"
+  }
+}

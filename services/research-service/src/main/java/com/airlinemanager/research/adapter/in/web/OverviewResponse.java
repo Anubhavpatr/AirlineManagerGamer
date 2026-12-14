@@ -5,7 +5,10 @@ import com.airlinemanager.research.domain.model.ResearchTotals;
 
 import java.util.List;
 
-/** {@code GET /api/research} (frozen contract; {@code totals.characteristicPoints} is additive). */
+/**
+ * {@code GET /api/research} (frozen contract; {@code totals.characteristicPoints} (round 9) and
+ * {@code totals.purchaseDiscountCapBp} (round 11, 0 = none done) are additive).
+ */
 record OverviewResponse(int labLevel, long dailyBudget, ActiveDto active, TotalsDto totals, List<ItemResponse> items) {
 
     /** The research waiting for its payment or running; {@code completesAt} null while payment is pending. */
@@ -13,10 +16,10 @@ record OverviewResponse(int labLevel, long dailyBudget, ActiveDto active, Totals
     }
 
     record TotalsDto(int auditDiscountPercent, int simulationDiscountPercent, boolean cargoUnlocked,
-                     long characteristicPoints) {
+                     long characteristicPoints, int purchaseDiscountCapBp) {
         static TotalsDto from(ResearchTotals t) {
             return new TotalsDto(t.auditDiscountPercent(), t.simulationDiscountPercent(), t.cargoUnlocked(),
-                    t.characteristicPoints());
+                    t.characteristicPoints(), t.purchaseDiscountCapBp());
         }
     }
 

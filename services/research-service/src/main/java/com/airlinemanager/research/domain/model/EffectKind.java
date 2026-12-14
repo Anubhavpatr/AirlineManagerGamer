@@ -18,7 +18,14 @@ public enum EffectKind {
     /** No ref, no value. */
     CARGO_UNLOCKED(false, false),
     /** {@code value} = points granted by this research. */
-    CHARACTERISTIC_POINTS(false, true);
+    CHARACTERISTIC_POINTS(false, true),
+    /** {@code ref} = {@code <SERVICE_ID>:PREMIUM} or {@code <SERVICE_ID>:BUDGET}, no value (round 11, ADR 0038). */
+    SERVICE_UNLOCK(true, false),
+    /**
+     * {@code value} = the player's new total multiple-purchase discount cap, basis points (round 11, ADR 0038;
+     * fleet's base cap applies without any).
+     */
+    PURCHASE_DISCOUNT_CAP_BP(false, true);
 
     private final boolean hasRef;
     private final boolean hasValue;
@@ -38,6 +45,7 @@ public enum EffectKind {
 
     /** Effects whose value is the player's running total (the largest value among DONE items). */
     public boolean isTotal() {
-        return this == AUDIT_DISCOUNT_PERCENT || this == SIMULATION_DISCOUNT_PERCENT || this == LAB_LEVEL;
+        return this == AUDIT_DISCOUNT_PERCENT || this == SIMULATION_DISCOUNT_PERCENT || this == LAB_LEVEL
+                || this == PURCHASE_DISCOUNT_CAP_BP;
     }
 }

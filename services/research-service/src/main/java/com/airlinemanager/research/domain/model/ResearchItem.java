@@ -28,6 +28,10 @@ public record ResearchItem(ResearchId id, Track track, int level, ResearchKind k
         Preconditions.require(level >= 1 && level <= MAX_LEVEL, INVALID, "level must be 1 to " + MAX_LEVEL);
         Preconditions.require((track == Track.AIRCRAFT) == (kind == ResearchKind.AIRCRAFT), INVALID,
                 "Exactly the aircraft track has aircraft items");
+        Preconditions.require((track == Track.SERVICES) == (kind == ResearchKind.SERVICE), INVALID,
+                "Exactly the services track has service items");
+        Preconditions.require(kind != ResearchKind.FLEET || track == Track.GENERAL, INVALID,
+                "Fleet purchasing items are general research");
         Preconditions.requireNonBlank(name, INVALID, "name is required");
         Preconditions.require(cost >= 0, INVALID, "cost is not negative");
         Preconditions.requireNonNull(duration, INVALID, "duration is required");
@@ -45,9 +49,9 @@ public record ResearchItem(ResearchId id, Track track, int level, ResearchKind k
         return kind.isBonus();
     }
 
-    /** Counts toward the "n non-bonus items of a level" rule. */
+    /** Counts toward the "n items of a general level" rule (not bonus, not fleet purchasing; round 11). */
     public boolean countsForLevel(int generalLevel) {
-        return track == Track.GENERAL && !isBonus() && level == generalLevel;
+        return track == Track.GENERAL && kind.countsForLevel() && level == generalLevel;
     }
 
     public Optional<GeneralRequirement> generalRequirement() {

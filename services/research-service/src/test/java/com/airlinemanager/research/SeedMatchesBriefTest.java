@@ -34,17 +34,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SeedMatchesBriefTest {
 
     static final Path V1 = Path.of("src", "main", "resources", "db", "migration", "V1__create_research.sql");
-    static final Pattern ITEM = Pattern.compile("^\\('([A-Z0-9-]+)',\\s*'(\\w+)',\\s*(\\d+),\\s*'(\\w+)',\\s*'([^']+)',"
+    static final Path V2 = Path.of("src", "main", "resources", "db", "migration",
+            "V2__services_track_and_fleet_purchasing.sql");
+    static final Pattern ITEM = Pattern.compile("^\\('([A-Z0-9_-]+)',\\s*'(\\w+)',\\s*(\\d+),\\s*'(\\w+)',\\s*'([^']+)',"
             + "\\s*(\\d+),\\s*(\\d+),\\s*(NULL|\\d+),\\s*(NULL|\\d+),\\s*'(\\w+)',\\s*(NULL|'[^']*'),\\s*(NULL|\\d+),"
             + "\\s*(\\d+)\\)[,;]$");
-    static final Pattern PAIR = Pattern.compile("\\('([A-Z0-9-]+)',\\s*'([A-Z0-9-]+)'\\)");
+    static final Pattern PAIR = Pattern.compile("\\('([A-Z0-9_-]+)',\\s*'([A-Z0-9_-]+)'\\)");
 
     @Test
     void theSeedIsTheBriefsTree() throws IOException {
         ResearchTree seeded = parse();
-        List<ResearchItem> expected = sorted(Fixtures.briefItems());
+        List<ResearchItem> expected = sorted(Fixtures.allItems());
         List<ResearchItem> actual = sorted(seeded.items());
-        assertThat(actual).hasSize(30);
+        assertThat(actual).hasSize(30 + 24 + 3);
         assertThat(actual).containsExactlyElementsOf(expected);
     }
 
@@ -56,6 +58,19 @@ class SeedMatchesBriefTest {
         assertThat(seeded.require(ResearchId.of("GEN-BANK-4")).cost()).isEqualTo(10_000_000);
         assertThat(seeded.require(ResearchId.of("GEN-CARGO-1")).duration()).isEqualTo(Duration.ofMinutes(10));
         assertThat(seeded.items().stream().filter(i -> i.track() == Track.AIRCRAFT)).hasSize(9);
+        assertThat(seeded.items().stream().filter(i -> i.track() == Track.SERVICES)).hasSize(24);
+        assertThat(seeded.require(ResearchId.of("SRV-LOUNGES-PREMIUM")).effect())
+                .isEqualTo(Effect.of(EffectKind.SERVICE_UNLOCK, "LOUNGES:PREMIUM", null));
+        assertThat(seeded.require(ResearchId.of("SRV-CLUB-BUDGET")).cost()).isEqualTo(1_200_000);
+        assertThat(seeded.require(ResearchId.of("GEN-FLEET-3")).effect().value()).isEqualTo(1_200L);
+        assertThat(seeded.require(ResearchId.of("GEN-FLEET-2")).prerequisites()).containsExactly(ResearchId.of("GEN-FLEET-1"));
+    }
+
+    @Test
+    void v2OnlyAddsItemsAndWidensChecks() throws IOException {
+        String v2 = Files.readString(V2, StandardCharsets.UTF_8);
+        assertThat(v2).doesNotContainIgnoringCase("DELETE").doesNotContainIgnoringCase("UPDATE ")
+                .doesNotContain("player_research").doesNotContain("research_progress");
     }
 
     private static List<ResearchItem> sorted(List<ResearchItem> items) {
@@ -71,7 +86,8 @@ class SeedMatchesBriefTest {
     }
 
     static ResearchTree parse() throws IOException {
-        List<String> lines = Files.readAllLines(V1, StandardCharsets.UTF_8);
+        List<String> lines = new ArrayList<>(Files.readAllLines(V1, StandardCharsets.UTF_8));
+        lines.addAll(Files.readAllLines(V2, StandardCharsets.UTF_8));
         Map<String, List<ResearchId>> prerequisites = new LinkedHashMap<>();
         boolean inPrerequisites = false;
         List<Matcher> rows = new ArrayList<>();
@@ -81,7 +97,7 @@ class SeedMatchesBriefTest {
                 inPrerequisites = true;
                 continue;
             }
-            if (line.startsWith("INSERT INTO research_item") || line.startsWith("CREATE")) {
+            if (line.startsWith("INSERT INTO research_item") || line.startsWith("CREATE") || line.startsWith("ALTER")) {
                 inPrerequisites = false;
             }
             if (inPrerequisites) {

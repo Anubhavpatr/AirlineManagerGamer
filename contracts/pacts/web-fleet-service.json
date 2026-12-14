@@ -1745,6 +1745,1085 @@
       "type": "Synchronous/HTTP"
     },
     {
+      "description": "GET /api/fleet/orders/quote",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and sees the catalogue"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/quote",
+        "query": {
+          "modelId": [
+            "KS-40"
+          ],
+          "quantity": [
+            "3"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "capBp": 600,
+            "discountBp": 300,
+            "listPrice": 1200000,
+            "modelId": "KS-40",
+            "quantity": 3,
+            "total": 3492000,
+            "unitPrice": 1164000
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.capBp": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.discountBp": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.listPrice": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.modelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.total": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.unitPrice": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/fleet/orders/quote: fleet.invalid_quantity",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and cannot order some aircraft"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/quote",
+        "query": {
+          "modelId": [
+            "KS-40"
+          ],
+          "quantity": [
+            "11"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "fleet.invalid_quantity"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/fleet/orders/quote: fleet.model_locked",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and sees a model locked by research"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/quote",
+        "query": {
+          "modelId": [
+            "NS-260"
+          ],
+          "quantity": [
+            "3"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "fleet.model_locked"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 409
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/fleet/orders/{orderId}: COMPLETED",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a completed order"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "aircraftIds": [
+              "0193b2a4-7c1e-5d55-9f0e-2a0d6c3b9e01"
+            ],
+            "created": 3,
+            "discountBp": 300,
+            "modelId": "KS-40",
+            "orderId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66",
+            "quantity": 3,
+            "status": "COMPLETED",
+            "total": 3492000,
+            "unitPrice": 1164000
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.aircraftIds": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.aircraftIds[*]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.created": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.discountBp": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.modelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.orderId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
+                }
+              ]
+            },
+            "$.total": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.unitPrice": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/fleet/orders/{orderId}: PAID",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has an order being paid"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "aircraftIds": [],
+            "created": 0,
+            "discountBp": 300,
+            "modelId": "KS-40",
+            "orderId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66",
+            "quantity": 3,
+            "status": "PAID",
+            "total": 3492000,
+            "unitPrice": 1164000
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.created": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.discountBp": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.modelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.orderId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
+                }
+              ]
+            },
+            "$.total": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.unitPrice": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/fleet/orders/{orderId}: PAYMENT_PENDING",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has an order being paid"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "aircraftIds": [],
+            "created": 0,
+            "discountBp": 300,
+            "modelId": "KS-40",
+            "orderId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66",
+            "quantity": 3,
+            "status": "PAYMENT_PENDING",
+            "total": 3492000,
+            "unitPrice": 1164000
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.created": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.discountBp": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.modelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.orderId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
+                }
+              ]
+            },
+            "$.total": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.unitPrice": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/fleet/orders/{orderId}: REJECTED",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has an order being paid"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "aircraftIds": [],
+            "created": 0,
+            "discountBp": 300,
+            "modelId": "KS-40",
+            "orderId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66",
+            "quantity": 3,
+            "status": "REJECTED",
+            "total": 3492000,
+            "unitPrice": 1164000
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.created": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.discountBp": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.modelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.orderId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
+                }
+              ]
+            },
+            "$.total": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.unitPrice": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/fleet/orders/{orderId}: TIMED_OUT",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has an order being paid"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "aircraftIds": [],
+            "created": 0,
+            "discountBp": 300,
+            "modelId": "KS-40",
+            "orderId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66",
+            "quantity": 3,
+            "status": "TIMED_OUT",
+            "total": 3492000,
+            "unitPrice": 1164000
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.created": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.discountBp": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.modelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.orderId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
+                }
+              ]
+            },
+            "$.total": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.unitPrice": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/fleet/orders/{orderId}: fleet.order_not_found",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and sees the catalogue"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/fleet/orders/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e99"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "fleet.order_not_found"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
       "description": "POST /api/fleet/aircraft",
       "pending": false,
       "providerStates": [
@@ -2556,6 +3635,419 @@
           }
         },
         "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/fleet/orders",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and sees the catalogue"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "business": 6,
+            "economy": 30,
+            "first": 0,
+            "modelId": "KS-40",
+            "quantity": 3
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/fleet/orders"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "aircraftIds": [],
+            "created": 0,
+            "discountBp": 300,
+            "modelId": "KS-40",
+            "orderId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66",
+            "quantity": 3,
+            "status": "PAYMENT_PENDING",
+            "total": 3492000,
+            "unitPrice": 1164000
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.created": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.discountBp": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.modelId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.orderId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.quantity": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
+                }
+              ]
+            },
+            "$.total": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.unitPrice": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 202
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/fleet/orders: fleet.invalid_cabin",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and cannot order some aircraft"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "business": 6,
+            "economy": 300,
+            "first": 0,
+            "modelId": "KS-40",
+            "quantity": 3
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/fleet/orders"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "fleet.invalid_cabin"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/fleet/orders: fleet.invalid_quantity",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and cannot order some aircraft"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "business": 6,
+            "economy": 30,
+            "first": 0,
+            "modelId": "KS-40",
+            "quantity": 11
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/fleet/orders"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "fleet.invalid_quantity"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/fleet/orders: fleet.model_locked",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and sees a model locked by research"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "business": 6,
+            "economy": 30,
+            "first": 0,
+            "modelId": "NS-260",
+            "quantity": 3
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/fleet/orders"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "fleet.model_locked"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 409
       },
       "type": "Synchronous/HTTP"
     },

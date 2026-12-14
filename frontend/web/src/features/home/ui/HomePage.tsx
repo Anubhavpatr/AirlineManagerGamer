@@ -2,6 +2,7 @@ import { RecentProfile, withRecentProfile } from "../model/recentProfile";
 import { RouteExpectation } from "../model/routeExpectation";
 import { useHomeDashboard } from "../model/useHomeDashboard";
 import { ActionDock } from "./ActionDock";
+import { CrisisCard } from "./CrisisCard";
 import { CurrencyBar } from "./CurrencyBar";
 import { DailyProfitChip } from "./DailyProfitChip";
 import { FirstHubCallToAction } from "./FirstHubCallToAction";
@@ -57,6 +58,7 @@ export function HomePage({ onLogout, recentProfile = null, routeExpectation = nu
         </div>
       </header>
       <StandingWidget standing={dashboard.standing} lastSevenDays={dashboard.operations?.lastSevenDays} />
+      <CrisisCard standing={dashboard.standing} />
       <div className="home__stage">
         <RouteGlobe routes={dashboard.routes} />
         <FirstHubCallToAction hubs={dashboard.hubs} />

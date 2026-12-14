@@ -9,6 +9,8 @@ import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { useActiveRoutes } from "../model/useActiveRoutes";
 import { useCatalogue } from "../model/useCatalogue";
 import { useFleet } from "../model/useFleet";
+import { usePlaceOrder } from "../model/useAircraftOrder";
+import { OrderStatus } from "./OrderStatus";
 import { useAircraftSchedule } from "../model/useAircraftSchedule";
 import { useSaleQuote } from "../model/useSaleQuote";
 import { AssignForm, RouteFit } from "./AssignForm";
@@ -24,6 +26,8 @@ import { SellForm } from "./SellForm";
 interface Props {
   /** Polling tuning (payments and deliveries); tests shorten it. */
   pollOptions?: PollTuning;
+  /** Debounce of the order quote; tests shorten it. */
+  quoteDebounceMs?: number;
 }
 
 type OpenDialog =
@@ -35,8 +39,9 @@ type OpenDialog =
   | null;
 
 /** Buy, configure, assign and maintain aircraft. The page owns every hook; the widgets only get props. */
-export function FleetPage({ pollOptions }: Props) {
+export function FleetPage({ pollOptions, quoteDebounceMs }: Props) {
   const fleet = useFleet(pollOptions, pollOptions);
+  const orders = usePlaceOrder();
   const activeRoutes = useActiveRoutes();
   const [routeId, setRouteId] = useState<string | null>(null);
   const [fitsOnly, setFitsOnly] = useState(false);
@@ -145,6 +150,10 @@ export function FleetPage({ pollOptions }: Props) {
         </p>
       )}
 
+      {orders.placed && (
+        <OrderStatus key={orders.placed.accepted.orderId} accepted={orders.placed.accepted} modelName={orders.placed.modelName} poll={pollOptions} onDismiss={orders.dismiss} />
+      )}
+
       <section className="network__card" aria-labelledby="aircraft-title">
         <h2 id="aircraft-title" className="network__section-title">
           Your aircraft{fleet.list.status === "ready" ? ` (${fleet.aircraft.length})` : ""}
@@ -221,8 +230,14 @@ export function FleetPage({ pollOptions }: Props) {
           <BuyForm
             model={dialog.model}
             lockedResearchName={researchNameOf(dialog.model)}
+            quoteDebounceMs={quoteDebounceMs}
             onCancel={() => setDialog(null)}
-            onSubmit={async (cabin) => {
+            onSubmit={async (cabin, quantity) => {
+              if (quantity > 1) {
+                const placed = await orders.place({ modelId: dialog.model.modelId, ...cabin, quantity }, dialog.model.name);
+                if (placed.ok) setDialog(null);
+                return placed;
+              }
               const result = await fleet.buy({ modelId: dialog.model.modelId, ...cabin }, dialog.model);
               if (result.ok) {
                 setDialog(null);

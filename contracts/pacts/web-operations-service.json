@@ -55,6 +55,14 @@
               "RELIABILITY": 0,
               "VALUE_FOR_MONEY": 0
             },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
+            },
             "spendingChangeableAt": "2026-12-15T10:00:00Z",
             "spendingLevel": -100,
             "values": {
@@ -166,6 +174,54 @@
               ]
             },
             "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
               "combine": "AND",
               "matchers": [
                 {
@@ -307,6 +363,14 @@
               "RELIABILITY": 0,
               "VALUE_FOR_MONEY": 0
             },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
+            },
             "spendingChangeableAt": null,
             "spendingLevel": -100,
             "values": {
@@ -409,6 +473,54 @@
               ]
             },
             "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
               "combine": "AND",
               "matchers": [
                 {
@@ -541,6 +653,14 @@
               "RELIABILITY": 0,
               "VALUE_FOR_MONEY": 0
             },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
+            },
             "spendingChangeableAt": null,
             "spendingLevel": -100,
             "values": {
@@ -652,6 +772,54 @@
               ]
             },
             "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
               "combine": "AND",
               "matchers": [
                 {
@@ -1806,6 +1974,1670 @@
               "matchers": [
                 {
                   "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/operations/services",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has default services"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/services"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "costPerPassenger": 0,
+            "gameDay": "2026-12-14",
+            "points": {
+              "COMFORT": 0,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": 0
+            },
+            "services": [
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              },
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": false,
+                "serviceId": "DESKS",
+                "setting": 0
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.costPerPassenger": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.points.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 12
+                }
+              ]
+            },
+            "$.services[*].budgetUnlocked": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.services[*].group": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                }
+              ]
+            },
+            "$.services[*].premiumUnlocked": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.services[*].serviceId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.services[*].setting": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/operations/services/catalogue",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has default services"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/services/catalogue"
+      },
+      "response": {
+        "body": {
+          "content": [
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            },
+            {
+              "costPerStep": 2,
+              "counterCharacteristic": "VALUE_FOR_MONEY",
+              "counterPerStep": 7,
+              "group": "GROUND",
+              "mainCharacteristic": "COMFORT",
+              "mainPerStep": 14,
+              "serviceId": "LOUNGES"
+            }
+          ],
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 12
+                }
+              ]
+            },
+            "$[*].costPerStep": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$[*].counterCharacteristic": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                }
+              ]
+            },
+            "$[*].counterPerStep": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$[*].group": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                },
+                {
+                  "match": "regex",
+                  "regex": "GROUND|CABIN|PARTNERS"
+                }
+              ]
+            },
+            "$[*].mainCharacteristic": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                },
+                {
+                  "match": "regex",
+                  "regex": "VALUE_FOR_MONEY|COMFORT|RELIABILITY|ONBOARD_EXPERIENCE|EXTRAS|SAFETY"
+                }
+              ]
+            },
+            "$[*].mainPerStep": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                },
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$[*].serviceId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                },
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/operations/services: LOUNGES changed today",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and changed LOUNGES today"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/services"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "costPerPassenger": 0,
+            "gameDay": "2026-12-14",
+            "points": {
+              "COMFORT": 0,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": 0
+            },
+            "services": [
+              {
+                "budgetUnlocked": false,
+                "changeableAt": "2026-12-15T00:00:00Z",
+                "effectiveFrom": "2026-12-15",
+                "group": "GROUND",
+                "nextSetting": 1,
+                "premiumUnlocked": false,
+                "serviceId": "LOUNGES",
+                "setting": 0
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.costPerPassenger": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.points.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$.budgetUnlocked": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.changeableAt": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z"
+                            }
+                          ]
+                        },
+                        "$.effectiveFrom": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z)?"
+                            }
+                          ]
+                        },
+                        "$.group": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "GROUND|CABIN|PARTNERS"
+                            }
+                          ]
+                        },
+                        "$.nextSetting": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.premiumUnlocked": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.serviceId": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        },
+                        "$.setting": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/operations/services: LOUNGES premium unlocked",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has the LOUNGES premium setting unlocked"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/services"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "costPerPassenger": 0,
+            "gameDay": "2026-12-14",
+            "points": {
+              "COMFORT": 0,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": 0
+            },
+            "services": [
+              {
+                "budgetUnlocked": false,
+                "changeableAt": null,
+                "effectiveFrom": null,
+                "group": "GROUND",
+                "nextSetting": null,
+                "premiumUnlocked": true,
+                "serviceId": "LOUNGES",
+                "setting": 0
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.costPerPassenger": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.points.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$.budgetUnlocked": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.group": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "GROUND|CABIN|PARTNERS"
+                            }
+                          ]
+                        },
+                        "$.premiumUnlocked": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        },
+                        "$.serviceId": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        },
+                        "$.setting": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/operations/services: a pending change",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has services with a pending change"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/services"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "costPerPassenger": 0,
+            "gameDay": "2026-12-14",
+            "points": {
+              "COMFORT": 0,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": 0
+            },
+            "services": [
+              {
+                "budgetUnlocked": false,
+                "changeableAt": "2026-12-15T00:00:00Z",
+                "effectiveFrom": "2026-12-15",
+                "group": "GROUND",
+                "nextSetting": 1,
+                "premiumUnlocked": false,
+                "serviceId": "LOUNGES",
+                "setting": 0
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.costPerPassenger": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.points.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$.budgetUnlocked": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.changeableAt": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z"
+                            }
+                          ]
+                        },
+                        "$.effectiveFrom": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z)?"
+                            }
+                          ]
+                        },
+                        "$.group": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "GROUND|CABIN|PARTNERS"
+                            }
+                          ]
+                        },
+                        "$.nextSetting": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.premiumUnlocked": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.serviceId": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.setting": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               ]
             }
@@ -3386,6 +5218,591 @@
       "type": "Synchronous/HTTP"
     },
     {
+      "description": "PUT /api/operations/services/{serviceId}",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has default services"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "setting": 1
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/api/operations/services/LOUNGES"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "costPerPassenger": 0,
+            "gameDay": "2026-12-14",
+            "points": {
+              "COMFORT": 0,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": 0
+            },
+            "services": [
+              {
+                "budgetUnlocked": false,
+                "changeableAt": "2026-12-15T00:00:00Z",
+                "effectiveFrom": "2026-12-15",
+                "group": "GROUND",
+                "nextSetting": 1,
+                "premiumUnlocked": false,
+                "serviceId": "LOUNGES",
+                "setting": 0
+              }
+            ]
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.costPerPassenger": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.points.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.points.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$.budgetUnlocked": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.changeableAt": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z"
+                            }
+                          ]
+                        },
+                        "$.effectiveFrom": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z)?"
+                            }
+                          ]
+                        },
+                        "$.group": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "GROUND|CABIN|PARTNERS"
+                            }
+                          ]
+                        },
+                        "$.nextSetting": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.premiumUnlocked": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.serviceId": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        },
+                        "$.setting": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "PUT /api/operations/services/{serviceId}: operations.invalid_setting",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has default services"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "setting": 3
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/api/operations/services/LOUNGES"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "operations.invalid_setting"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "PUT /api/operations/services/{serviceId}: operations.service_change_cooldown",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and changed LOUNGES today"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "setting": -1
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/api/operations/services/LOUNGES"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "changeableAt": "2026-12-15T00:00:00Z",
+            "code": "operations.service_change_cooldown"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.changeableAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z"
+                }
+              ]
+            },
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 409
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "PUT /api/operations/services/{serviceId}: operations.setting_locked",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has default services"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "setting": 2
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/api/operations/services/LOUNGES"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "operations.setting_locked"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 409
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "PUT /api/operations/services/{serviceId}: operations.unknown_service",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has default services"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "setting": 1
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/api/operations/services/NO_SUCH_SERVICE"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "operations.unknown_service"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
       "description": "PUT /api/operations/spending",
       "pending": false,
       "providerStates": [
@@ -3446,6 +5863,14 @@
               "ONBOARD_EXPERIENCE": 0,
               "RELIABILITY": 0,
               "VALUE_FOR_MONEY": 0
+            },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
             },
             "spendingChangeableAt": "2026-12-15T10:00:00Z",
             "spendingLevel": -100,
@@ -3558,6 +5983,54 @@
               ]
             },
             "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
               "combine": "AND",
               "matchers": [
                 {

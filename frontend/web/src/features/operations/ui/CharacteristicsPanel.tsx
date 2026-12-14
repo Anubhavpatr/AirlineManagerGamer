@@ -8,6 +8,7 @@ import {
   CHARACTERISTIC_LABELS,
   costEffectText,
   researchShare,
+  servicesPartText,
   signedLevel,
   SPENDING_MAX,
   SPENDING_MIN,
@@ -60,6 +61,7 @@ export function CharacteristicsPanel({ characteristics, gameClock, saving, spend
           const value = characteristics.values[c];
           const tone = valueTone(value);
           const share = c === "SAFETY" ? null : researchShare(value, characteristics.researchPoints[c]);
+          const servicesPart = servicesPartText(characteristics.services?.[c]);
           return (
             <li key={c} className={`characteristic characteristic--${tone}`} data-testid={`characteristic-${c}`} data-tone={tone}>
               <div className="characteristic__head">
@@ -75,12 +77,18 @@ export function CharacteristicsPanel({ characteristics, gameClock, saving, spend
               </span>
               <p className="characteristic__bonus">{bonusText(c, characteristics.bonuses)}</p>
               {share && <p className="characteristic__share">{share.text}</p>}
+              {servicesPart && (
+                <p className="characteristic__services" data-testid={`characteristic-${c}-services`}>
+                  {servicesPart}
+                </p>
+              )}
             </li>
           );
         })}
       </ul>
       <p className="field__hint">
-        Research points come from completed bonus research; allocate them on <Link to={paths.standing}>Standing</Link>.
+        Research points come from completed bonus research; allocate them on <Link to={paths.standing}>Standing</Link>. Points from services are set on{" "}
+        <Link to={paths.services}>Services</Link>.
       </p>
 
       <form className="spending" onSubmit={submit} noValidate>

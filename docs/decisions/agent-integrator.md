@@ -664,3 +664,114 @@ can-i-deploy pages.
 - The extended e2e: progression-service starting in compose, the gateway route, the timings (a
   settled day for the second player within 240 s of opening its route, the ranking within 240 s with
   `PROGRESSION_RANKING_INTERVAL=PT5S`), and that a day with no flights is `SETTLED` with revenue 0.
+
+## Round 10 (integration of frontend pacts, staff and payroll, staff UI; round 11 brief)
+
+Integrator run on 2026-12-14. Nothing was built, tested or run locally (no Gradle, npm, Docker,
+Testcontainers or Pact tasks): every verdict below comes from reading the merged code twice, plus small
+Python scripts that read the pact JSON and the provider test sources. Nothing was pushed.
+
+### Waiting and merges
+
+`DONE-staff.md` and `DONE-staffui.md` existed at the first check; `DONE-pactweb.md` appeared about 75
+minutes later (polled every 240 s; the Help Center research ran meanwhile).
+
+| Order | Branch | Merge commit | Conflicts |
+|---|---|---|---|
+| 1 | `feature/pact-web` (had merged `feature/staff` twice, last at its tip `70d8b24`) | `b4b75e4` | none |
+| 2 | `feature/staff` | none: "Already up to date" (fully contained in 1) | – |
+| 3 | `feature/staff-ui` | `365fa19` | none (`ARCHITECTURE.md` auto-merged) |
+
+No conflict markers; no file deleted (`git diff --diff-filter=D` empty); the only migration changes are two
+new files, operations `V5__payroll.sql` and staff `V1__create_staff.sql`. `frontend/web/package-lock.json`
+is the Pact agent's (staff-ui did not touch it).
+
+**Reconciliation (instructed):** `staffApi.pact.test.ts` and the extension part of
+`bankingApi.pact.test.ts` used local request helpers and schemas because `features/staff/api` and
+`extendLoan` came from `feature/staff-ui`. Commit `2e4d0ae` points them at the real `getStaff`,
+`hireStaff`, `getHiring`, `retireStaff` (`staffApi.ts`) and `extendLoan` (`bankingApi.ts`). Paths, bodies
+and headers are identical (the real `getHiring` URL-encodes a UUID, which changes nothing), so
+`web-staff-service.json` and `web-banking-service.json` keep their bytes; the answers now go through the
+page's zod schemas (`wages`, `byAsset` optional there; the assertions still hold).
+
+### Checklist
+
+| # | Item | Verdict |
+|---|---|---|
+| a | 12 `web-<service>.json` (auth, banking, fleet, home-view, network, operations, player, progression, research, staff, wallet, world), all spec 4.0, 172 interactions; one `*.pact.test.ts` per api module, each starting with `// @vitest-environment node`, none importing `httpClient` after the reconciliation; a script resolved every `@State` (constants concatenated) in each service's `WebHttpPactProviderTest` (world: `WorldHttpPactProviderTest`) and found every provider state of every `web` file (the one "missing" hit was the script splitting `hub, route and aircraft` on its comma); seam `overrideApiBaseUrl`/`setApiBaseUrlForTests` with the default `VITE_API_BASE_URL ?? "/api"`; `scripts/clean-web-pacts.mjs`; `test:pact`; `vite.config.ts` excludes `**/*.pact.test.ts`; Node 24 in the `frontend`, `contracts` and `e2e` jobs and `node:24-alpine`; the `contracts` job runs `npm ci` and `npm run test:pact` before the porcelain/diff check; all 11 `<Self>MessagePactProviderTest` filter `Asynchronous/Messages`; `previousStars`/`previousPosition` gone from the Home ← progression pact (one comment remains); ADR 0034 lists every P10-c removal (frontend cases only, each per test case) and the no-broker decision with the revisit trigger | PASS |
+| b | B4: `staff-service-{network,fleet,world,wallet}-service.json`, `wallet-service-staff-service.json` (hiring, payroll, refund), `operations-service-staff-service.json` (`dailyPayroll`, `changedAt`); a script matched every message description of every pact file to a `@PactVerifyProvider` of its provider: nothing missing; web pacts for `/api/staff/**` (11) and the extension (extend + 4 errors) | PASS |
+| c | staff `V1`, operations `V5` exactly; staff in `settings.gradle.kts`, the root build list, compose (8092, `APP_STAFF_PAYROLLINTERVAL`), the three gateway ymls, `GatewayProperties`, `WebClientConfig`, `ProxyController`, `ProxyControllerTest`, CI image matrix, `start-all.ps1`, `status.ps1`, `.env.example`, README; Hikari `connection-init-sql` timeouts; `ArchitectureTest`, `CoordinationSourceRulesTest`, `NoRemoteCallInTransactionRulesTest` | PASS |
+| d | `WorkforceChangedPayloadV1` = the frozen seven fields; `DailyResultSettledPayloadV1`/`UnpaidPayloadV1` gain `payroll`; consumers (home-view, progression) ignore unknown fields as in round 9; `LoanTermsChangeReason.EXTEND`; operations' loan listener does not read `reason`; `CashFlowCategory.STAFF` for `staff.hiring`/`staff.payroll`, `staff.refund` → `REFUNDS`; section 7 topic, catalogue (`payroll`, `EXTEND`), versioning note and consumer rows present | PASS |
+| e | `JobRules` (25; `6 + km/1500` with 1,499 → 6, 1,500 → 7; `3 + ceil(units/30)` with 30 → 4, 31 → 5, tested); agency/idle derivation; wages 120/60, hiring 300 (`application.yml`); hiring 1..agency, one pending (domain + partial unique index), cap via `min(workers, agency)` with the excess refunded; timeout 2 min and a late debit refunded once; retirement 1..idle; `PayrollCursor`: one mini transaction per player-day (`SKIP LOCKED` claim, re-lock, `payroll_day` PK backstop), `carried_unpaid`, at most one older day caught up; `structuralProfit = profit − loanCharges − payroll`, `netAmount = profit − carriedLoss` unchanged; extension `ceil(remaining × bp × weeks / 520,000)` into charges, total and remaining, bound `weeksLeft + weeks <= longest`, pending and not-active errors; shortening unchanged; the loan entity writes the new charges and total | PASS |
+| f | Staff endpoints, bodies, statuses and the five `staff.*` codes; extend endpoint and its four codes; `StaffSchema`/`HiringSchema` vs `StaffResponse`/`HiringResponse` field by field; `payroll` on `ResultResponse` and `DailyResultSchema` (`.nullable().optional()`); wallet category codes vs `cashFlow.ts`. **But the web → operations results interaction did not state `payroll`, which the results table now reads** | FAIL, then fixed (`a340084`) |
+| g | R1–R4 grep over the 131 changed main Java files: no `synchronized`, `java.util.concurrent.locks`, `@Version` (only "No @Version" comments), session advisory locks, `RestClient`; `WebClient` only in the gateway proxy, `KafkaTemplate` only in `KafkaConsumerConfig` (DLT recoverer); staff jobs with leases, `SKIP LOCKED`, `finally`, `jitteredInitialDelay`; advisory xact locks through `AdvisoryLocks.lockForTransaction`; ADR 0019 rows for both staff jobs and every new lock site (staff 7, operations `payroll_rate`, banking `ExtendLoanService`) | PASS |
+| h | `staffKeys`/`staffMutations`; zod on every new call; hiring polled with `usePollUntilSettled` (also a `pendingHiring` found on reload); extend control with bounds; payroll column; `staff` label | PASS |
+| i | ADR 0034, 0035, 0036, 0037 once each; no duplicate number | PASS |
+
+### Fixes and housekeeping commits
+
+1. `2e4d0ae` fix(web): the staff and extension pact tests call the real api functions (above).
+2. `a340084` fix(contracts): the results interaction states `payroll` (1200; `structuralProfit` 13785 =
+   26000 − 9200 − 1815 − 1200) in the consumer test, and the provider state settles its day with that payroll.
+   **`web-operations-service.json` was edited by hand** to the bytes pact-js writes (sorted keys, two-space
+   indent, LF, no computed interaction key in pact-js files; the `$[*].payroll` integer matcher placed between
+   `loanCharges` and `profit`). The `contracts` job regenerates it and fails on any difference.
+3. `c219bee` docs: ARCHITECTURE sections 3 (web consumer in the map; Workforce, Agency worker, Permanent
+   worker, Payroll, Extension; structural profit with payroll), 6 (seam, helpers, pact tests paragraph), 12
+   (step 11), 13 (no local request helpers; the hand-edit exception), 14 (round 10 done, round 11 next).
+   Sections 7 and 10 were already complete.
+4. `bab786b` test(e2e): round 10 smoke, and **payroll-aware cash checks** (see decision 3).
+5. `9adc466` docs: README (ADR 0034/0037, Node 24, `npm run test:pact`, contracts job, e2e scope) and the
+   feature inventory.
+6. `38daee3` docs: round 11 brief.
+
+### Decisions (round 10, all taken without asking)
+
+1. Merge order and `--no-ff` as instructed; `feature/staff` needed no merge commit (contained).
+2. The missing `payroll` in the results pact is fixed now rather than reported: the brief requires a
+   consumer test to state what it reads, and the fix is three lines in two tests plus the pact text.
+3. **The e2e cash checks change, not only grow.** From round 10 on, the first hub starts a daily payroll,
+   so the first player's four exact cash checks (free hub, audit, first route, aircraft) and round 9's
+   `structuralProfit = −loanCharges` would fail in CI as soon as a payroll day passed (30 s game days).
+   `cash_matches_with_flights` now adds the net of the wallet's `staff` category (cumulative over the 7
+   real days the summary covers by default) and replaces the exact checks; round 9's checks include
+   `payroll`. The extension step takes a fresh 100,000 MINIBANK loan instead of extending the round 8
+   loan, which may already be closed on a slow run (4 game weeks = 14 min); it retries while an installment
+   is pending, and the invalid-term call uses `weeks = longest term`, which no installment can race.
+4. Hiring bounds and retirement `workers: 0` were added to the e2e beyond the brief's list (cheap, they
+   pin the 400 codes through the gateway).
+5. **Round 11 scope:** services (operations, research track), the multiple-purchase discount (fleet
+   orders, one debit per order, a fulfilment job creating one aircraft per mini transaction to keep one
+   aggregate per transaction) and the Home crisis card (frontend only, from the existing
+   `standing.sevenDayAverage`). **Training and managers move to round 12** (they need staff levels, a
+   training saga and a new staff → operations event, a fourth builder, and would collide with services in
+   `CharacteristicsRule`); cargo moves to round 13. Services names, groups and all numbers are ours.
+6. Round 11 web pacts are written by the frontend agent (not a separate Pact agent), with provider states
+   frozen in the brief and implemented by the backend agents; READY files order the merges.
+7. Page `886` (re-read) still says "move due dates in one-week steps without a lower rate" without a
+   direction: round 10's choice (shorten and extend) stands.
+
+### Help Center pages read for round 11 (2026-12-14)
+
+Loaded on the first attempt: `886`, `827` (both failed with HTTP 500 in round 10), `841`, `903`,
+`iata-how-to-train-my-staff`, `iata-what-is-the-current-agency-workers-penalty`. Failed once with a
+connection reset, loaded on the retry: `rd-how-to-save-money-with-aircraft-multiple-purchase`,
+`crisis-management`, `how-does-my-accounting-work`, `iata-how-to-manage-my-staff`. Also read:
+`rd-how-does-research-work`, `iata-what-is-the-workers-distribution`, `iata-how-to-hire-staff`. Nothing was
+copied; every rule in the round 11 brief is marked source or ours.
+
+### Not verified locally (CI must prove)
+
+- `./gradlew build`: every module, including all 12 `web` provider verifications (172 interactions, now
+  with `payroll` in the results interaction), the 11 message provider classes and staff-service's rule
+  classes.
+- The `contracts` job: `pactConsumerTests` **and** `npm ci` + `npm run test:pact` on Linux (Node 24,
+  pact-core's glibc binary from the lock file) must leave `contracts/pacts` byte-identical, in particular
+  the hand-edited `web-operations-service.json` and the two reconciled pact tests.
+- `./gradlew integrationTest`: `StaffIntegrationTest` (Kafka, concurrent payroll), `PayrollMigrationTest`,
+  `CashFlowIntegrationTest` (10 categories) and every existing suite.
+- Frontend `npm test` and `npm run build` on the merged tree (the builders ran them on their branches; the
+  Pact agent saw one load-dependent `FleetPage.round6` timing failure that passes alone).
+- The frontend image on `node:24-alpine` and the staff-service image.
+- The extended e2e (checked with `bash -n` only): staff-service in compose behind the gateway, the payroll
+  timings with `STAFF_PAYROLL_INTERVAL=PT5S`, the staff-aware cash checks, and the extension of a fresh loan.

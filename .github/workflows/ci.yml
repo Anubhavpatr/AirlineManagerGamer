@@ -148,6 +148,8 @@ jobs:
             echo "PROGRESSION_RANKING_INTERVAL=PT5S"
             # Round 10 (ADR 0035): pay each complete game day within 5 s (a game day is 30 s).
             echo "STAFF_PAYROLL_INTERVAL=PT5S"
+            # Round 11 (ADR 0039): create the aircraft of a paid order within 5 s.
+            echo "FLEET_ORDER_FULFILMENT_INTERVAL=PT5S"
           } >> .env
           # Round 7: a fresh world runs at 2,880 game seconds per real second, so a game day passes in
           # 30 s and the smoke sees a daily result settled (only read when the world is first started).

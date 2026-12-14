@@ -35,6 +35,12 @@
 # gets a settled day with payroll > 0, and is refused a retirement without idle staff. The second
 # player's round 9 days carry the payroll too (structuralProfit = -(loanCharges + payroll)); it then
 # extends its MINIBANK loan by one week and is refused an extension past the bank's longest term.
+#
+# Round 11 (docs/next/round-11-brief.md): the first player lists its twelve services at 0, changes LOUNGES to
+# +1 (from the next game day), is refused a second change within the game day and +2 without research.
+# A third, fresh player (the second cannot afford three aircraft) quotes 3 KS-40 at 300 bp off, orders them
+# (CI sets FLEET_ORDER_FULFILMENT_INTERVAL=PT5S), sees the order COMPLETED with three aircraft and one debit
+# for the total, and is refused 11 aircraft in one order.
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -126,10 +132,13 @@ home_matches() { # home_matches JQ_FILTER
   [[ "$STATUS" == 200 ]] && jq -e "$1" <<<"$BODY" >/dev/null 2>&1
 }
 
-status_is() { # status_is PATH STATUS: also stops early on CANCELLED
+status_is() { # status_is PATH STATUS: also stops early on CANCELLED, REJECTED and TIMED_OUT (round 11 orders)
   api GET "$1"
   if [[ "$STATUS" == 200 ]] && [[ "$(field .status)" == CANCELLED && "$2" != CANCELLED ]]; then
     fail "${1} was CANCELLED ($(field .cancelReason))"
+  fi
+  if [[ "$STATUS" == 200 ]] && [[ "$(field .status)" =~ ^(REJECTED|TIMED_OUT)$ && "$2" != "$(field .status)" ]]; then
+    fail "${1} ended $(field .status)"
   fi
   [[ "$STATUS" == 200 ]] && [[ "$(field .status)" == "$2" ]]
 }
@@ -536,6 +545,40 @@ api POST /api/staff/retirement '{"workers":0}'
 expect_status 400
 check '.code == "staff.invalid_workers"' "retiring 0 workers is refused"
 
+# --------------------------------------------- round 11: services (first player, after its flights)
+
+step "Round 11: twelve passenger services, all at 0"
+api GET /api/operations/services
+expect_status 200
+check '(.services | length) == 12 and all(.services[]; .setting == 0 and .nextSetting == null
+       and .budgetUnlocked == false and .premiumUnlocked == false)
+       and .costPerPassenger == 0 and all(.points[]; . == 0)' "twelve services at 0, no points, no cost"
+check '[.services[].group] | unique == ["CABIN", "GROUND", "PARTNERS"]' "three groups"
+api GET /api/operations/services/catalogue
+expect_status 200
+check 'length == 12 and any(.[]; .serviceId == "LOUNGES" and .mainCharacteristic == "COMFORT"
+       and .mainPerStep == 14 and .counterCharacteristic == "VALUE_FOR_MONEY" and .counterPerStep == 7
+       and .costPerStep == 2)' "the static catalogue, LOUNGES as frozen"
+
+step "Round 11: LOUNGES +1 from the next game day, then the cooldown and the lock"
+api PUT /api/operations/services/LOUNGES '{"setting":1}'
+expect_status 200
+check 'any(.services[]; .serviceId == "LOUNGES" and .setting == 0 and .nextSetting == 1
+       and .effectiveFrom != null and .changeableAt != null)' "LOUNGES changes to +1 from the next game day"
+api PUT /api/operations/services/LOUNGES '{"setting":-1}'
+expect_status 409
+check '.code == "operations.service_change_cooldown" and .changeableAt != null' \
+  "a second change of LOUNGES within a game day is refused"
+api PUT /api/operations/services/LOUNGES '{"setting":2}'
+expect_status 409
+check '.code == "operations.setting_locked"' "+2 needs SRV-LOUNGES-PREMIUM"
+api PUT /api/operations/services/NO_SUCH_SERVICE '{"setting":1}'
+expect_status 404
+check '.code == "operations.unknown_service"' "an unknown service is refused"
+api GET /api/operations/characteristics
+expect_status 200
+check '(.services | length) == 6' "the characteristics carry the services part (round 11, additive)"
+
 FIRST_USER="$USERNAME"
 
 # ------------------------------------------------- round 8: research and loans
@@ -734,5 +777,61 @@ api POST "/api/banking/loans/${EXT_LOAN_ID}/extend" "$(jq -nc --argjson w "$LONG
 expect_status 400
 check '.code == "banking.invalid_term"' "an extension past the longest term (${LONGEST_WEEKS} weeks) is refused"
 
+SECOND_USER="$USERNAME"
+
+# ------------------------------------- round 11: multiple-aircraft orders (a third, fresh player)
+# The second player cannot afford three aircraft (MINIBANK lends at most 2,000,000 and the AL-140 took
+# 3,600,000), so the orders run with a fresh player: 5,000,000 CASH, no loan, no hub, no flights. Its new
+# aircraft bring staff jobs, so the cash check adds the staff category as cash_matches_with_flights does.
+
+step "Round 11: a third, fresh player"
+register_and_login e2e_r11
+wait_until "wallet opened" wallet_matches '.cash > 0'
+R11_CASH_START="$(field .cash)"
+echo "cash at start: ${R11_CASH_START}"
+api GET /api/fleet/models
+expect_status 200
+KS40_UNITS="$(field '[.[] | select(.modelId == "KS-40")][0].cabinUnits')"
+[[ "$KS40_UNITS" =~ ^[0-9]+$ ]] || fail "KS-40 is not in the catalogue"
+
+step "Round 11: a quote for 3 KS-40 carries 300 bp off each"
+api GET '/api/fleet/orders/quote?modelId=KS-40&quantity=3'
+expect_status 200
+check '.modelId == "KS-40" and .quantity == 3 and .discountBp == 300 and .capBp == 600
+       and .unitPrice == .listPrice - ((.listPrice * 300 / 10000) | floor)
+       and .total == 3 * .unitPrice' "150 bp per extra aircraft, cap 600, unit price floored"
+QUOTED_TOTAL="$(field .total)"
+(( QUOTED_TOTAL <= R11_CASH_START )) || fail "the quote (${QUOTED_TOTAL}) is more than the starting cash"
+
+step "Round 11: order 3 KS-40, one debit, three aircraft"
+R11_ORDER="$(jq -nc --argjson e "$KS40_UNITS" '{modelId: "KS-40", economy: $e, business: 0, first: 0, quantity: 3}')"
+api POST /api/fleet/orders "$R11_ORDER"
+expect_status 202
+check ".status == \"PAYMENT_PENDING\" and .quantity == 3 and .discountBp == 300 and .total == ${QUOTED_TOTAL}
+       and .created == 0 and (.aircraftIds | length) == 0" "order accepted, waiting for its payment"
+ORDER_ID="$(field .orderId)"
+wait_until "order COMPLETED (one aircraft per fulfilment step)" status_is "/api/fleet/orders/${ORDER_ID}" COMPLETED
+check '.created == 3 and (.aircraftIds | length) == 3 and (.aircraftIds | unique | length) == 3' \
+  "three distinct aircraft created"
+for aircraft_id in $(field '.aircraftIds[]'); do
+  api GET "/api/fleet/aircraft/${aircraft_id}"
+  expect_status 200
+  check ".aircraftId == \"${aircraft_id}\" and .modelId == \"KS-40\"" "aircraft ${aircraft_id} is a KS-40"
+done
+wait_until "cash down by the order total (plus the staff category)" \
+  cash_matches_with_flights "$((R11_CASH_START - QUOTED_TOTAL))"
+api GET '/api/wallets/me/summary'
+expect_status 200
+check "any(.byCategory[]; .category == \"aircraft\" and .net == -${QUOTED_TOTAL} and .count == 1)" \
+  "one aircraft.purchase debit for the whole order"
+
+step "Round 11: 11 aircraft in one order are refused"
+api POST /api/fleet/orders "$(jq -c '.quantity = 11' <<<"$R11_ORDER")"
+expect_status 400
+check '.code == "fleet.invalid_quantity"' "an order is for 1 to 10 aircraft"
+api GET '/api/fleet/orders/quote?modelId=KS-40&quantity=11'
+expect_status 400
+check '.code == "fleet.invalid_quantity"' "the quote refuses 11 too"
+
 echo
-echo "E2E SMOKE PASSED (users ${FIRST_USER} and ${USERNAME})"
+echo "E2E SMOKE PASSED (users ${FIRST_USER}, ${SECOND_USER} and ${USERNAME})"

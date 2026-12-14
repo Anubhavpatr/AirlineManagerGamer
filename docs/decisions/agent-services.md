@@ -122,5 +122,13 @@ recommended one and written here.
 14. **Cooldown property** `app.operations.service-change-cooldown` (default `P1D`, game time), separate from the
     spending one; set in `application.yml`.
 15. **Before the clock starts** `GET /api/operations/services` uses the epoch game instant (as the spending level
-    does): `gameDay` null, settings in force on the epoch day; a change then applies from the epoch day + 1, i.e.
-    from the first game day.
+    does): `gameDay` null, settings in force on the epoch day; a change then applies from the day after the epoch
+    day.
+16. **Tests run locally** domain `ServicesTest` (25), application `ServicesUseCasesTest` (6) with the fakes,
+    `ServicesControllerTest` (8), the characteristics `services` map in `OperationsControllerTest`. Written for CI
+    only (Testcontainers): `ServiceSettingsMigrationTest` (V5 → V6 on existing rows, constraints, the `DISTINCT ON`
+    query) and `ServicesIntegrationTest` (the brief's e2e sequence over HTTP, the real `SERVICE_UNLOCK` payload over
+    Kafka replicated once, two concurrent first changes → one row).
+17. **Docs** ADR 0038; ARCHITECTURE.md section 3 (Operations, Research rows) and section 7 (`ResearchCompleted`
+    catalogue row, operations consumer row); ADR 0019 rows for the service settings lock and the unlock replica;
+    feature inventory rows 16, 35 and 44. Section 7 now says consumers must accept unknown `track` values.

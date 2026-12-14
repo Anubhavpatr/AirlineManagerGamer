@@ -55,7 +55,16 @@ public final class InMemoryFakes {
     /** Stores restored copies, like the real adapter, so a test never shares an instance with the service. */
     public static class InMemoryAircraftRepository implements AircraftRepository {
         private final Map<AircraftId, Aircraft> aircraft = new LinkedHashMap<>();
-        public final List<String> locks = new ArrayList<>();
+        public final List<String> locks;
+
+        public InMemoryAircraftRepository() {
+            this(new ArrayList<>());
+        }
+
+        /** With a lock log shared with other fakes, to check a lock order across repositories. */
+        public InMemoryAircraftRepository(List<String> locks) {
+            this.locks = locks;
+        }
 
         @Override
         public void lockRegistrations(PlayerId playerId) {
@@ -296,7 +305,16 @@ public final class InMemoryFakes {
     /** {@code aircraft_order} in memory; stores restored copies like the real adapter. */
     public static class InMemoryAircraftOrderRepository implements AircraftOrderRepository {
         public final Map<AircraftOrderId, AircraftOrder> orders = new LinkedHashMap<>();
-        public final List<String> locks = new ArrayList<>();
+        public final List<String> locks;
+
+        public InMemoryAircraftOrderRepository() {
+            this(new ArrayList<>());
+        }
+
+        /** With a lock log shared with other fakes, to check a lock order across repositories. */
+        public InMemoryAircraftOrderRepository(List<String> locks) {
+            this.locks = locks;
+        }
         /** Ids in here count as held by another transaction: SKIP LOCKED leaves them out. */
         public final Set<AircraftOrderId> heldElsewhere = new HashSet<>();
 

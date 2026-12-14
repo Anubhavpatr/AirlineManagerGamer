@@ -71,4 +71,10 @@ public interface AircraftRepository {
      *         pending requests rejects a second pending request (backstop to the row lock)
      */
     Aircraft save(Aircraft aircraft);
+
+    /**
+     * Inserts a new aircraft; never updates. An existing id fails on the primary key (a
+     * {@code DataIntegrityViolationException}), the backstop of the order fulfilment's v5 ids (ADR 0039).
+     */
+    Aircraft insert(Aircraft aircraft);
 }

@@ -14,7 +14,8 @@ import java.time.Duration;
 /**
  * Expires aircraft money requests that got no answer within {@code app.fleet.payment-timeout}, every
  * {@code app.fleet.payment-timeout-check-interval}: an unpaid purchase is cancelled, an unpaid check
- * dropped (ADR 0011).
+ * dropped (ADR 0011). Then, as a second claim, multiple-aircraft orders whose debit got no answer in the same
+ * time are timed out (ADR 0039): the same rules, at most {@value #MAX_BATCHES} batches of {@value #BATCH}.
  *
  * <p>Several replicas (ADR 0019): the job first takes the lease {@value #LEASE} (2 × interval, at most
  * 5 min), then expires in mini transactions of at most {@value #BATCH} aircraft each, claimed with
@@ -54,25 +55,35 @@ public class PaymentTimeoutJob implements Runnable {
             return;
         }
         try {
-            int expired = 0;
-            for (int i = 0; i < MAX_BATCHES; i++) {
-                OverdueBatch batch;
-                try {
-                    batch = expireOverduePayment.expireOverdueBatch(BATCH);
-                } catch (RuntimeException e) {
-                    log.error("Could not expire overdue money requests; next run retries", e);
-                    break;
-                }
-                expired += batch.expired();
-                if (batch.claimed() < BATCH) {
-                    break;
-                }
-            }
+            int expired = drain(() -> expireOverduePayment.expireOverdueBatch(BATCH), "money requests");
             if (expired > 0) {
                 log.info("Payment timeout: {} request(s) expired (fleet.payment_timeout)", expired);
+            }
+            int timedOut = drain(() -> expireOverduePayment.expireOverdueOrderBatch(BATCH), "aircraft orders");
+            if (timedOut > 0) {
+                log.info("Payment timeout: {} aircraft order(s) timed out (fleet.payment_timeout)", timedOut);
             }
         } finally {
             Leases.releaseQuietly(leases, LEASE, log);
         }
+    }
+
+    /** Up to {@value #MAX_BATCHES} batches, until one comes back short; a failed batch ends this claim's run. */
+    private static int drain(java.util.function.Supplier<OverdueBatch> batches, String what) {
+        int expired = 0;
+        for (int i = 0; i < MAX_BATCHES; i++) {
+            OverdueBatch batch;
+            try {
+                batch = batches.get();
+            } catch (RuntimeException e) {
+                log.error("Could not expire overdue {}; next run retries", what, e);
+                break;
+            }
+            expired += batch.expired();
+            if (batch.claimed() < BATCH) {
+                break;
+            }
+        }
+        return expired;
     }
 }

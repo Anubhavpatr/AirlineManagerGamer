@@ -9,9 +9,11 @@ import com.airlinemanager.fleet.domain.exception.AircraftWornOutException;
 import com.airlinemanager.fleet.domain.exception.AirportsUnavailableException;
 import com.airlinemanager.fleet.domain.exception.CheckNotNeededException;
 import com.airlinemanager.fleet.domain.exception.InvalidCabinException;
+import com.airlinemanager.fleet.domain.exception.InvalidQuantityException;
 import com.airlinemanager.fleet.domain.exception.InvalidScheduleException;
 import com.airlinemanager.fleet.domain.exception.ModelLockedException;
 import com.airlinemanager.fleet.domain.exception.ModelNotFoundException;
+import com.airlinemanager.fleet.domain.exception.OrderNotFoundException;
 import com.airlinemanager.fleet.domain.exception.OutOfRangeException;
 import com.airlinemanager.fleet.domain.exception.PaymentPendingException;
 import com.airlinemanager.fleet.domain.exception.RouteNotActiveException;
@@ -45,6 +47,8 @@ class ApiExceptionHandler {
     private static final Map<Class<? extends DomainException>, HttpStatus> STATUS = Map.ofEntries(
             Map.entry(InvariantViolationException.class, HttpStatus.BAD_REQUEST),
             Map.entry(InvalidCabinException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(InvalidQuantityException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(OrderNotFoundException.class, HttpStatus.NOT_FOUND),
             Map.entry(InvalidScheduleException.class, HttpStatus.BAD_REQUEST),
             Map.entry(ScheduleOverlapException.class, HttpStatus.CONFLICT),
             Map.entry(ModelNotFoundException.class, HttpStatus.NOT_FOUND),

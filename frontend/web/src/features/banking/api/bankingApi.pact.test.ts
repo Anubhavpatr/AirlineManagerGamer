@@ -308,8 +308,10 @@ describe("web -> banking-service: market loans and the rating (round 12)", () =>
   const DAY = (example: string) => regex("\\d{4}-\\d{2}-\\d{2}", example);
   const MARKET_LOAN_ID = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e77";
 
+  const RATING = regex("C|B|BB|BBB|A|AA|AAA", "BB");
+  // The rating is matched by shape: "has a judged market loan without a result" serves B (READY-finance-api.md).
   const rating = (pending: unknown, judgements: unknown) => ({
-    rating: "BB",
+    rating: RATING,
     score: integer(25),
     ratingFloor: integer(20),
     nextRatingAt: integer(30),
@@ -324,7 +326,7 @@ describe("web -> banking-service: market loans and the rating (round 12)", () =>
     forecast: integer(12000),
     actual,
     scoreChange: integer(scoreChange),
-    ratingAfter: regex("C|B|BB|BBB|A|AA|AAA", "BB")
+    ratingAfter: RATING
   });
 
   it("GET rating: pending null, no judgement", () =>
@@ -376,7 +378,7 @@ describe("web -> banking-service: market loans and the rating (round 12)", () =>
           charges: integer(846),
           total: integer(100846),
           weeklyPayment: integer(25212),
-          rating: regex("C|B|BB|BBB|A|AA|AAA", "BB"),
+          rating: RATING,
           forecastGameDay: DAY("2026-12-23")
         })
       )
@@ -424,12 +426,14 @@ describe("web -> banking-service: market loans and the rating (round 12)", () =>
       }));
 
   const marketErrors = [
-    { state: BB, code: BANKING_ERRORS.invalidForecast, status: 400, body: { ...request, forecast: 1000000000000 } },
+    // READY-finance-api.md: a missing, null or fractional forecast is banking.invalid_forecast.
+    { state: BB, code: BANKING_ERRORS.invalidForecast, status: 400, body: { ...request, forecast: 12000.5 } },
     { state: BB, code: BANKING_ERRORS.invalidTerm, status: 400, body: { ...request, termWeeks: 5 } },
     { state: WAITING, code: BANKING_ERRORS.forecastPending, status: 409, body: request },
     { state: "has no results yet", code: BANKING_ERRORS.noResultsYet, status: 409, body: request },
     { state: "is refused a loan", code: BANKING_ERRORS.bankLocked, status: 409, body: { ...request, bankId: "HARBOUR" } },
-    { state: "is refused a loan", code: BANKING_ERRORS.defaulted, status: 409, body: { ...request, termWeeks: 9 } }
+    // The existing state, extended: any bank but MINIBANK is locked, MINIBANK answers defaulted.
+    { state: "is refused a loan", code: BANKING_ERRORS.defaulted, status: 409, body: request }
   ];
   for (const e of marketErrors) {
     it(`POST market-loans: ${e.code}`, () =>

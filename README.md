@@ -41,6 +41,8 @@ in [`docs/adr/`](docs/adr/):
 | [0029](docs/adr/0029-frontend-research-and-bank.md) | Frontend research and bank |
 | [0030](docs/adr/0030-progression-context.md) | Progression context: stars, daily ranking, characteristic points |
 | [0031](docs/adr/0031-operations-banking-home-progression-upstream.md) | Loan charges, spending level, characteristics, standing on Home |
+| [0032](docs/adr/0032-frontend-progression.md) | Frontend progression: standing page, characteristics panel, Home standing |
+| [0033](docs/adr/0033-pact-contract-testing.md) | Pact consumer-driven contracts between the services |
 
 ## Layout
 
@@ -48,6 +50,10 @@ in [`docs/adr/`](docs/adr/):
 libs/
   domain-core/          AggregateRoot, DomainEvent, DomainException (pure Java)
   outbox/               Transactional outbox, relay, inbox (processed_event), advisory locks
+  contract-testing/     Test-only Pact helpers: our envelope as a pact, wire envelopes, Kafka records
+contracts/
+  pacts/                <consumer>-<provider>.json: committed V4 pact files (regenerated, never hand-edited)
+  README.md             the pact layout, naming rules and commands
 services/
   gateway-service/      WebFlux gateway: JWT validation, routes /api/** to the services   :8080
   auth-service/         Identity: register/login, issues JWTs, publishes UserRegistered    :8081
@@ -61,7 +67,7 @@ services/
   research-service/     Research: R&D tree, daily R$ budget, the Lab (R$ to cash)           :8090
   progression-service/  Progression: stars, daily ranking, characteristic points          :8089
   banking-service/      Banking: banks, daily rates, loans and weekly installments         :8091
-frontend/web/           Vite + React + TypeScript (Home, Profile, Network, Hubs, Fleet)    :3000
+frontend/web/           Vite + React + TypeScript (Home, Network, Fleet, Operations, Research, Bank, Standing) :3000
 docker-compose.yml      postgres + kafka + all services + frontend
 docker-compose-small.yml  postgres + kafka only, for services run on the host
 scripts/e2e-smoke.sh    end-to-end smoke test through the gateway (curl + jq; used by CI)
@@ -222,25 +228,41 @@ Run one service alone, for example to debug it:
 ## Build and test
 
 ```bash
-./gradlew build              # compile, unit, web-slice and ArchUnit tests
+./gradlew build              # compile, unit, web-slice, ArchUnit and Pact provider tests
 ./gradlew integrationTest    # Testcontainers tests (Postgres, Kafka); needs Docker
+./gradlew pactConsumerTests  # regenerate every consumer pact in contracts/pacts (commit the result)
+./gradlew :services:operations-service:pactConsumerTests   # one consumer's pacts only
 cd frontend/web && npm test  # Vitest
 ```
+
+**Pact contracts** ([ADR 0033](docs/adr/0033-pact-contract-testing.md),
+[contracts/README.md](contracts/README.md)). Every event a service consumes, and World's airport
+API used by network, fleet and operations, is a consumer-driven contract. Consumer tests (tag
+`pact-consumer`, in `src/test/.../contract/pact`) write `contracts/pacts/<consumer>-<provider>.json`
+and run only through `pactConsumerTests`, which first deletes that consumer's files. Provider tests
+(tag `pact-provider`) read the folder and run in `./gradlew build`. When you change what a consumer
+reads, run its `pactConsumerTests` and commit the changed pact files with the code: CI regenerates
+them and fails if `contracts/pacts` differs. No Pact Broker is used yet.
 
 ## CI/CD
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to
 `main`:
 
-1. **Backend:** `./gradlew build` (unit, web-slice, ArchUnit).
+1. **Backend:** `./gradlew build` (unit, web-slice, ArchUnit, Pact provider verifications).
 2. **Integration:** `./gradlew integrationTest` (Testcontainers on the runner's Docker).
-3. **Frontend:** `npm ci`, `npm test`, `npm run build`.
-4. **End-to-end (`e2e`):** after backend and frontend pass, `docker compose up -d --build` on the
+3. **Contracts (`contracts`):** after the backend, `./gradlew pactConsumerTests`, then
+   `git status --porcelain` and `git diff --exit-code` on `contracts/pacts`: a consumer change
+   committed without its regenerated pact fails the job.
+4. **Frontend:** `npm ci`, `npm test`, `npm run build`.
+5. **End-to-end (`e2e`):** after backend and frontend pass, `docker compose up -d --build` on the
    runner, wait for the gateway, then [`scripts/e2e-smoke.sh`](scripts/e2e-smoke.sh): register,
    Home ready, world browser, free first hub, route quote and paid audit, discounted routes,
-   the 100 km rule, buy an aircraft, close a route. Logs of every service are printed on failure.
-   It does not gate the image job yet.
-5. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
+   the 100 km rule, buy an aircraft, close a route, a settled day (round 7), a loan, a locked
+   model and its research (round 8), loan charges in the structural profit, the standing, the
+   ranking, the spending level and Home's standing (round 9). Logs of every service are printed on
+   failure. It does not gate the image job yet.
+6. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
    they are pushed to `ghcr.io/<owner>/airline-manager-<service>`, tagged `sha-<commit>` and
    `latest`. Pull requests build the images but do not push them.
 

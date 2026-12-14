@@ -68,9 +68,10 @@ identity      player             wallet            network         home-view
 | World | `world-service` | Supporting | `GameWorld` (clock), `Airport` and `Country` (read-only reference data: about 250 airports in 148 countries on six continents, with yearly passengers; traffic stars and tax per flight derived by configurable rules) ([ADR 0005](docs/adr/0005-world-context.md), [ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)) | `GameWorldStarted` | – |
 | Network | `network-service` | Core | `Route` ([ADR 0008](docs/adr/0008-network-context.md)), `Hub`, `RouteAudit` ([ADR 0015](docs/adr/0015-network-hubs-audits-and-pricing.md)) | `RouteOpeningRequested`, `RouteOpened`, `RouteOpeningCancelled`, `RouteClosed`, `HubOpened`, `HubPurchaseCancelled` (audits publish nothing); sends commands `DebitRequested` (route, hub, audit) and `CreditRequested` (refund of a late payment) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga) |
 | Fleet | `fleet-service` | Core | `Aircraft` (with its money requests); `AircraftModel` (read-only reference data) ([ADR 0011](docs/adr/0011-fleet-context.md)) | `AircraftOrdered`, `AircraftDeliveryScheduled`, `AircraftDelivered`, `AircraftOrderCancelled`, `AircraftAssigned`, `AircraftUnassigned`, `MaintenanceCheckCompleted`, `AircraftSold` ([ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)); sends commands `DebitRequested` (purchase, checks) and `CreditRequested` (refund of a late payment, sale of an aircraft) to Wallet | `WalletDebited`, `WalletDebitRejected` (saga); `RouteOpened`, `RouteClosed` (route replica); `GameWorldStarted` (game clock); `ResearchCompleted` (`AIRCRAFT_UNLOCK` effects into the `player_unlocked_model` replica; a gated model is ordered only once unlocked, [ADR 0028](docs/adr/0028-research-upstream-unlocks-and-discounts.md)); runway categories from World over HTTP |
-| Operations | `operations-service` | Core | `RouteMarket` (fares and their history), `DailyResult`, `MarketStudy`; replicas `flown_aircraft` (assignment segments) and `game_clock` ([ADR 0017](docs/adr/0017-operations-context.md)) | `FaresChanged`, `DailyResultSettled`, `DailyResultUnpaid`; sends commands `CreditRequested` (`flight.revenue`, `study.refund`) and `DebitRequested` (`flight.loss`, `route.study`) to Wallet | `RouteOpened`, `RouteClosed` (route markets); `AircraftAssigned`, `AircraftUnassigned` (flown-aircraft replica); `GameWorldStarted` (game clock); `WalletCredited`, `WalletDebited`, `WalletDebitRejected` (answers to its own requests); `ResearchCompleted` (audit and simulation discount totals into `player_study_discount`, [ADR 0028](docs/adr/0028-research-upstream-unlocks-and-discounts.md)); airports from World over HTTP (audits only) |
-| Banking | `banking-service` | Supporting | `Loan` (with its installments and repayments); `Bank` (read-only reference data, five banks seeded); replicas `unlocked_bank` and `game_clock` ([ADR 0027](docs/adr/0027-banking-context.md)) | `LoanDisbursed`, `LoanInstallmentPaid`, `LoanInstallmentMissed`, `LoanRepaid`, `LoanDefaulted`; sends commands `CreditRequested` (`loan.disbursement`, `loan.refund`) and `DebitRequested` (`loan.installment`, `loan.repayment`) to Wallet | `ResearchCompleted` (`BANK_UNLOCK` effects → unlocked banks); `GameWorldStarted` (game clock: installments run on game weeks); `WalletCredited`, `WalletDebited`, `WalletDebitRejected` (answers to its own requests) |
+| Operations | `operations-service` | Core | `RouteMarket` (fares and their history), `DailyResult`, `MarketStudy`; `spending_level_history` (spending level, round 9); replicas `flown_aircraft` (assignment segments), `game_clock`, `loan_charge` and `characteristic_allocation` ([ADR 0017](docs/adr/0017-operations-context.md), [ADR 0031](docs/adr/0031-operations-banking-home-progression-upstream.md)); passenger characteristics derived per game day | `FaresChanged`, `DailyResultSettled`, `DailyResultUnpaid` (round 9: additive `loanCharges`, `structuralProfit`; unpaid also `profit`, `revenue`, `costs`); sends commands `CreditRequested` (`flight.revenue`, `study.refund`) and `DebitRequested` (`flight.loss`, `route.study`) to Wallet | `RouteOpened`, `RouteClosed` (route markets); `AircraftAssigned`, `AircraftUnassigned` (flown-aircraft replica); `GameWorldStarted` (game clock); `WalletCredited`, `WalletDebited`, `WalletDebitRejected` (answers to its own requests); `ResearchCompleted` (audit and simulation discount totals into `player_study_discount`, [ADR 0028](docs/adr/0028-research-upstream-unlocks-and-discounts.md)); airports from World over HTTP (audits only); `LoanDisbursed`, `LoanTermsChanged`, `LoanRepaid`, `LoanDefaulted` (loan-charge replica); `CharacteristicPointsAllocated` (allocated research points) |
+| Banking | `banking-service` | Supporting | `Loan` (with its installments and repayments); `Bank` (read-only reference data, five banks seeded); replicas `unlocked_bank` and `game_clock` ([ADR 0027](docs/adr/0027-banking-context.md)) | `LoanDisbursed`, `LoanInstallmentPaid`, `LoanInstallmentMissed`, `LoanRepaid`, `LoanDefaulted`, `LoanTermsChanged` (round 9); sends commands `CreditRequested` (`loan.disbursement`, `loan.refund`) and `DebitRequested` (`loan.installment`, `loan.repayment`) to Wallet | `ResearchCompleted` (`BANK_UNLOCK` effects → unlocked banks); `GameWorldStarted` (game clock: installments run on game weeks); `WalletCredited`, `WalletDebited`, `WalletDebitRejected` (answers to its own requests) |
 | Research | `research-service` | Supporting | `PlayerResearch` (progress per item, its R$ payments), `LabConversion`; `ResearchItem` (read-only reference data, the tree seeded in V1); work rows `research_cursor` (daily budget) and `game_clock` ([ADR 0026](docs/adr/0026-research-context.md)) | `ResearchStarted`, `ResearchCompleted` (effects: `BANK_UNLOCK`, `AIRCRAFT_UNLOCK`, `AUDIT_DISCOUNT_PERCENT`, `SIMULATION_DISCOUNT_PERCENT`, `LAB_LEVEL`, `CARGO_UNLOCKED`, `CHARACTERISTIC_POINTS`); sends commands `CreditRequested` (`research.budget`, `research.refund`, `lab.convert` in CASH) and `DebitRequested` (`research.purchase`, `lab.convert` in R$) to Wallet | `PlayerCreated` (profile and budget cursor); `GameWorldStarted` (game clock); `WalletCredited`, `WalletDebited`, `WalletDebitRejected` (answers to its own requests) |
+| Progression | `progression-service` | Supporting | `Standing` (≤ 14 game days of structural profit, stars), `CharacteristicPoints` (pool and five allocated totals), `RankingSnapshot` (one per game day, with its entries); replicas `player_name` and `game_clock` ([ADR 0030](docs/adr/0030-progression-context.md)) | `StarsChanged`, `RankRecorded`, `CharacteristicPointsAllocated` | `DailyResultSettled`, `DailyResultUnpaid` (structural profit); `GameWorldStarted` (game clock: the ranking day); `PlayerCreated`, `PlayerProfileUpdated` (display names); `ResearchCompleted` (`CHARACTERISTIC_POINTS` effects) |
 | Home view | `home-view-service` | Query/BFF | none (projection) | – | all of the above |
 
 Relationships:
@@ -83,6 +84,14 @@ Relationships:
   cash. Implemented as a **choreographed saga**: `RouteOpeningRequested` → wallet debits →
   `WalletDebited` / `WalletDebitRejected` → route becomes `ACTIVE` or `CANCELLED`; hubs and
   audits follow the same pattern ([ADR 0015](docs/adr/0015-network-hubs-audits-and-pricing.md)).
+- **Operations → Progression:** Published Language. Progression records each day's structural
+  profit from `operations.result.events.v1` and derives stars and the daily ranking; Operations knows
+  nothing about stars ([ADR 0030](docs/adr/0030-progression-context.md)).
+- **Banking → Operations, Progression → Operations:** Operations replicates loan payments
+  (`banking.loan.events.v1`) to charge one seventh of each weekly payment against the day's structural
+  profit, and the allocated research points (`CharacteristicPointsAllocated`) into its passenger
+  characteristics. Operations owns the characteristics and the structural profit; Progression owns the
+  stars, the ranking and the points pool ([ADR 0031](docs/adr/0031-operations-banking-home-progression-upstream.md)).
 - **Everyone → Home view:** Published Language (versioned JSON events). Home view is a
   conformist downstream consumer.
 
@@ -127,6 +136,15 @@ Relationships:
 | **Daily rate** | A bank's annual rate on one game day, between its minimum and maximum: deterministic from the bank and the day; the loan rate adds a term surcharge (20 bp per week beyond 4, capped at the maximum + 400 bp). |
 | **Installment** | One weekly debit of a loan, a game week after the disbursement and then every game week; the last one pays the exact remainder. A refused one is **missed**: 5 % penalty, retried the next game day; three in a row **default** the loan. |
 | **Repayment** | A player's early payment of part or all of a loan's remainder; the weekly installment is recalculated over the weeks left. |
+| **Structural profit** | A game day's `revenue − costs − loanCharges` (Operations, round 9). Accounting only: the wallet still settles `profit`. |
+| **Loan charges** | `floorDiv(Σ weeklyPayment of the player's active and defaulted loans, 7)`, stored on the day's daily result when it is settled. |
+| **Seven-day average** | `floorDiv(Σ structural profit of the 7 game days ending at a day, 7)`; a missing day counts 0. Derived, never stored. |
+| **Stars** | 0–10, the highest level whose threshold (5,000 … 3,000,000 CASH a day) is at most the current seven-day average; lost when it falls. Not World's traffic stars. |
+| **Tier** | `NONE` (0 stars), `REGIONAL` (1–3), `CONTINENTAL` (4–6), `GLOBAL` (7–10): the ranking filter. |
+| **Ranking** | One snapshot per game day: every player with a recorded day in the 14 days before, by seven-day average; dense positions. |
+| **Characteristic points** | Points from research (`CHARACTERISTIC_POINTS` effects) a player allocates, in steps of 10 and at most 300, to a passenger characteristic. Final. |
+| **Passenger characteristics** | `VALUE_FOR_MONEY`, `COMFORT`, `RELIABILITY`, `ONBOARD_EXPERIENCE`, `EXTRAS`, `SAFETY`: 0–1000 per game day, derived by Operations; they move demand and extra revenue. |
+| **Spending level** | −500..+500, a player's per-flight cost scale (× `(10,000 + level) / 10,000`), from the next game day, once per game day. |
 | **Tax per flight** | Whole CASH an airport charges per flight, derived by World: `500 + yearlyPassengers / 20,000` by default ([ADR 0014](docs/adr/0014-airport-markets-and-home-hubs.md)). |
 
 ---
@@ -314,7 +332,10 @@ logged-in player. Same response shape for everyone; values differ.
   "fleet":    { "aircraft": 3, "unassigned": 1, "onOrder": 0 },
   "hubs":     [ { "hubId": "…", "iata": "DXB", "latitude": 25.2528, "longitude": 55.3644 } ],
   "badges":   { "tasks": 1, "research": 1, "lottery": 1, "stock": 1 },
-  "operations": { "gameDay": "2066-09-11", "revenue": 120500, "costs": 98250, "profit": 22250, "unpaid": false }
+  "operations": { "gameDay": "2066-09-11", "revenue": 120500, "costs": 98250, "profit": 22250, "unpaid": false,
+                  "lastSevenDays": [ { "gameDay": "2066-09-11", "profit": 22250, "structuralProfit": 20435 } ] },
+  "standing": { "stars": 2, "tier": "REGIONAL", "sevenDayAverage": 20435, "gameDay": "2066-09-11",
+                "position": 3, "players": 12, "positions": [ { "gameDay": "2066-09-10", "position": 3 } ] }
 }
 ```
 
@@ -335,6 +356,14 @@ result, then the latest settled or unpaid game day of the Operations context: `g
 (`operations.DailyResultUnpaid`, the wallet could not take the loss) `unpaid` is `true`, `profit` is
 minus the amount owed and `revenue` and `costs` are `null` (the event does not carry them); a later
 settled day clears the flag.
+Round 9 ([ADR 0031](docs/adr/0031-operations-banking-home-progression-upstream.md), additive, still v1):
+`operations.lastSevenDays` lists the stored days of the seven game days ending at `gameDay`, oldest first
+(missing days are absent): `gameDay`, `profit` (an unpaid day: the event's `profit`, else minus the
+amount) and `structuralProfit` (`null` for events of round 7/8). An unpaid day whose event carries
+`profit`, `revenue` and `costs` shows them instead of `null`. `standing` is `null` until the player's
+first progression event; then `stars`, `tier`, `sevenDayAverage` and `gameDay` of the newest
+`progression.StarsChanged`; `position` and `players` of the newest `progression.RankRecorded` (`null`
+before the first one); `positions` = the last seven ranked game days, oldest first.
 
 ### Consistency trade-off
 The dashboard is eventually consistent (typically < 1 s). Screens that must be authoritative
@@ -677,9 +706,9 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   Banking-service sends `wallet.CreditRequested` (reasons `loan.disbursement`, `loan.refund`) and
   `wallet.DebitRequested` (reasons `loan.installment`, `loan.repayment`) through its own outbox; each
   `requestId` is a UUID v5 of `loan:<loanId>:disburse`, `…:installment:<n>`, `…:repay:<n>` or
-  `…:refund:<requestId>` ([ADR 0027](docs/adr/0027-banking-context.md)). No service consumes it
-  yet; the progression service (round 9) will read `LoanDisbursed.weeklyPayment` and the closing
-  events to charge one seventh of the weekly payment per game day against the structural profit.
+  `…:refund:<requestId>` ([ADR 0027](docs/adr/0027-banking-context.md)). Since round 9 operations
+  consumes `LoanDisbursed`, `LoanTermsChanged`, `LoanRepaid` and `LoanDefaulted` to charge one seventh
+  of the weekly payment per game day against the structural profit ([ADR 0031](docs/adr/0031-operations-banking-home-progression-upstream.md)).
 - `research.research.events.v1` (key `playerId`): all of one player's research events in order
   (`ResearchStarted`, `ResearchCompleted`). Research-service sends `wallet.CreditRequested` (reasons
   `research.budget` and `research.refund` in `RESEARCH_POINTS`, `lab.convert` in `CASH`) and
@@ -687,9 +716,14 @@ Headers duplicate `eventId`, `eventType`, `eventVersion` for routing without par
   its own outbox; request ids are UUID v5 of `research:<playerId>:<gameDay>` (budget),
   `research:<playerId>:<researchId>[:<attempt>]` (purchase, `…:refund`) and
   `lab:<conversionId>:debit|credit|refund` ([ADR 0026](docs/adr/0026-research-context.md)).
-  Consumed by banking (banks), fleet (aircraft models) and operations (study discounts)
+  Consumed by banking (banks), fleet (aircraft models), operations (study discounts) and, since round 9,
+  progression (`CHARACTERISTIC_POINTS`, [ADR 0030](docs/adr/0030-progression-context.md))
   ([ADR 0027](docs/adr/0027-banking-context.md),
   [ADR 0028](docs/adr/0028-research-upstream-unlocks-and-discounts.md)).
+- `progression.standing.events.v1` (key `playerId`): one player's `StarsChanged`, `RankRecorded` and
+  `CharacteristicPointsAllocated` in order. `RankRecorded` rows are written by the `progression.rank-publish`
+  job from unpublished ranking entries. Consumed by home-view (stars and rank) and operations
+  (allocations) ([ADR 0030](docs/adr/0030-progression-context.md)).
 - Dead letters: `<topic>.<consumer-group>.dlt`.
 - Dev: 3 partitions, RF 1. Prod: ≥ 6 partitions, RF 3, `min.insync.replicas=2`.
 - Topics are declared in code (`NewTopic` beans) for dev, and by IaC in prod
@@ -727,15 +761,19 @@ each new event or version.
 | `fleet.MaintenanceCheckCompleted` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.MaintenanceCheckCompletedPayloadV1` | `aircraftId`, `playerId`, `check` (`A`, `D`) |
 | `fleet.AircraftSold` | 1 | `fleet.aircraft.events.v1` | `playerId` | `fleet-service` `adapter.out.messaging.AircraftSoldPayloadV1` | `aircraftId`, `playerId`, `modelId`, `registration`, `value` (whole CASH units), `requestId` (of the `wallet.CreditRequested`, reason `aircraft.sale`, sent with it) ([ADR 0020](docs/adr/0020-delivery-delay-and-selling-aircraft.md)) |
 | `operations.FaresChanged` | 1 | `operations.market.events.v1` | `playerId` | `operations-service` `adapter.out.messaging.FaresChangedPayloadV1` | `routeId`, `playerId`, `economy`, `business`, `first` (whole CASH per seat and leg), `effectiveFromGameDay` (ISO date of the game calendar, the day after the change) ([ADR 0017](docs/adr/0017-operations-context.md)) |
-| `operations.DailyResultSettled` | 1 | `operations.result.events.v1` | `playerId` | `operations-service` `adapter.out.messaging.DailyResultSettledPayloadV1` | `playerId`, `gameDay` (ISO date), `revenue`, `costs`, `profit` (whole CASH; `profit = revenue − costs`, before any carried loss), `passengers` (both legs), `routes` (route lines of the day); the wallet has credited or debited the day's net amount, or it was zero |
-| `operations.DailyResultUnpaid` | 1 | `operations.result.events.v1` | `playerId` | `operations-service` `adapter.out.messaging.DailyResultUnpaidPayloadV1` | `playerId`, `gameDay`, `amount` (the refused loss, carried into the next settled day), `reason` (`wallet.insufficient_funds`) |
+| `operations.DailyResultSettled` | 1 | `operations.result.events.v1` | `playerId` | `operations-service` `adapter.out.messaging.DailyResultSettledPayloadV1` | `playerId`, `gameDay` (ISO date), `revenue`, `costs`, `profit` (whole CASH; `profit = revenue − costs`, before any carried loss), `passengers` (both legs), `routes` (route lines of the day); the wallet has credited or debited the day's net amount, or it was zero; round 9 (additive): `loanCharges`, `structuralProfit` (`profit − loanCharges`) |
+| `operations.DailyResultUnpaid` | 1 | `operations.result.events.v1` | `playerId` | `operations-service` `adapter.out.messaging.DailyResultUnpaidPayloadV1` | `playerId`, `gameDay`, `amount` (the refused loss, carried into the next settled day), `reason` (`wallet.insufficient_funds`); round 9 (additive): `profit`, `revenue`, `costs`, `loanCharges`, `structuralProfit` of the day |
 | `banking.LoanDisbursed` | 1 | `banking.loan.events.v1` | `playerId` | `banking-service` `adapter.out.messaging.LoanPayloads.LoanDisbursedPayloadV1` | `loanId`, `playerId`, `bankId`, `principal`, `annualRateBp`, `charges`, `total`, `weeklyPayment` (whole CASH), `termWeeks`; the wallet has credited the principal ([ADR 0027](docs/adr/0027-banking-context.md)) |
 | `banking.LoanInstallmentPaid` | 1 | `banking.loan.events.v1` | `playerId` | `banking-service` `adapter.out.messaging.LoanPayloads.LoanInstallmentPaidPayloadV1` | `loanId`, `playerId`, `installment` (attempt number, from 1), `amount`, `remaining` (after it) |
 | `banking.LoanInstallmentMissed` | 1 | `banking.loan.events.v1` | `playerId` | `banking-service` `adapter.out.messaging.LoanPayloads.LoanInstallmentMissedPayloadV1` | `loanId`, `playerId`, `installment`, `amount` (refused), `penalty` (5 %, added to the remainder), `consecutiveMisses` |
 | `banking.LoanRepaid` | 1 | `banking.loan.events.v1` | `playerId` | `banking-service` `adapter.out.messaging.LoanPayloads.LoanRepaidPayloadV1` | `loanId`, `playerId`; nothing remains (last installment or full repayment) |
 | `banking.LoanDefaulted` | 1 | `banking.loan.events.v1` | `playerId` | `banking-service` `adapter.out.messaging.LoanPayloads.LoanDefaultedPayloadV1` | `loanId`, `playerId`, `remaining`; three consecutive misses; no new loans until it is repaid |
+| `banking.LoanTermsChanged` | 1 | `banking.loan.events.v1` | `playerId` | `banking-service` `adapter.out.messaging.LoanPayloads.LoanTermsChangedPayloadV1` | `loanId`, `playerId`, `weeklyPayment` (new), `weeksLeft`, `remaining`, `reason` (`REPAYMENT` \| `SHORTEN` \| `PENALTY`), `changedAt` (ISO instant); a disbursed loan's weekly payment changed (round 9, [ADR 0031](docs/adr/0031-operations-banking-home-progression-upstream.md)) |
 | `research.ResearchStarted` | 1 | `research.research.events.v1` | `playerId` | `research-service` `adapter.out.messaging.ResearchStartedPayloadV1` | `playerId`, `researchId`, `startedAt`, `completesAt` (ISO-8601 UTC, real time); informational, nobody consumes it yet |
 | `research.ResearchCompleted` | 1 | `research.research.events.v1` | `playerId` | `research-service` `adapter.out.messaging.ResearchCompletedPayloadV1` | `playerId`, `researchId`, `track` (`GENERAL` \| `AIRCRAFT`), `level`, `completedAt`, `effects` (list of `{kind, ref, value}`; `kind` one of `BANK_UNLOCK` (ref = bank id), `AIRCRAFT_UNLOCK` (ref = model id), `AUDIT_DISCOUNT_PERCENT` / `SIMULATION_DISCOUNT_PERCENT` (value = the player's new total), `LAB_LEVEL`, `CARGO_UNLOCKED`, `CHARACTERISTIC_POINTS`; `ref` / `value` null when unused). Consumers ignore unknown kinds; totals: the larger wins, an older `completedAt` is ignored |
+| `progression.StarsChanged` | 1 | `progression.standing.events.v1` | `playerId` | `progression-service` `adapter.out.messaging.ProgressionPayloads.StarsChangedPayloadV1` | `playerId`, `gameDay` (newest recorded day), `stars` (0..10), `previousStars` (`null` on the first day), `tier`, `sevenDayAverage`; on the first recorded day and every level change ([ADR 0030](docs/adr/0030-progression-context.md)) |
+| `progression.RankRecorded` | 1 | `progression.standing.events.v1` | `playerId` | `progression-service` `adapter.out.messaging.ProgressionPayloads.RankRecordedPayloadV1` | `playerId`, `gameDay` (snapshot day), `position` (≥ 1, dense), `previousPosition` (`null` when unranked the day before), `players`, `sevenDayAverage`, `stars`, `tier` |
+| `progression.CharacteristicPointsAllocated` | 1 | `progression.standing.events.v1` | `playerId` | `progression-service` `adapter.out.messaging.ProgressionPayloads.CharacteristicPointsAllocatedPayloadV1` | `playerId`, `characteristic`, `points` (this allocation), `total` (allocated to it now), `unallocated`, `allocatedAt` (ISO instant) |
 
 A repeated `requestId` is not applied again; its stored answer is published again with a new
 `eventId` and the original payload and `occurredAt`. Consumers that add up amounts must

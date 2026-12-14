@@ -39,6 +39,8 @@ in [`docs/adr/`](docs/adr/):
 | [0027](docs/adr/0027-banking-context.md) | Banking context |
 | [0028](docs/adr/0028-research-upstream-unlocks-and-discounts.md) | Research upstream: aircraft unlocks and study discounts |
 | [0029](docs/adr/0029-frontend-research-and-bank.md) | Frontend research and bank |
+| [0030](docs/adr/0030-progression-context.md) | Progression context: stars, daily ranking, characteristic points |
+| [0031](docs/adr/0031-operations-banking-home-progression-upstream.md) | Loan charges, spending level, characteristics, standing on Home |
 
 ## Layout
 
@@ -57,6 +59,7 @@ services/
   fleet-service/        Fleet: aircraft catalogue, buying, cabins, route assignment, wear  :8087
   operations-service/   Operations: fares, demand, daily results, market studies           :8088
   research-service/     Research: R&D tree, daily R$ budget, the Lab (R$ to cash)           :8090
+  progression-service/  Progression: stars, daily ranking, characteristic points          :8089
   banking-service/      Banking: banks, daily rates, loans and weekly installments         :8091
 frontend/web/           Vite + React + TypeScript (Home, Profile, Network, Hubs, Fleet)    :3000
 docker-compose.yml      postgres + kafka + all services + frontend
@@ -68,7 +71,7 @@ scripts/local/          PowerShell: start/stop/status of the services on the hos
 Gateway routes: `/api/auth/**` → auth, `/api/players/**` → player, `/api/wallets/**` → wallet,
 `/api/home/**` → home-view, `/api/world/**` → world, `/api/network/**` → network,
 `/api/fleet/**` → fleet, `/api/operations/**` → operations, `/api/research/**` → research,
-`/api/banking/**` → banking. Every route
+`/api/banking/**` → banking, `/api/progression/**` → progression. Every route
 except `/api/auth/**` needs a valid JWT.
 
 Services reach each other through fixed Docker Compose names; there is no service discovery.
@@ -85,7 +88,7 @@ docker compose up --build
 - Frontend: http://localhost:3000
 - Gateway: http://localhost:8080
 - Services (direct): auth 8081, player 8082, wallet 8083, home-view 8084, world 8085,
-  network 8086, fleet 8087, operations 8088, research 8090, banking 8091
+  network 8086, fleet 8087, operations 8088, progression 8089, research 8090, banking 8091
 - Kafka: localhost:9092
 - Postgres: localhost:5433 (db/user/password from `.env`). It is mapped off the default 5432
   because a native Postgres install already listens there on the dev machine.
@@ -209,6 +212,7 @@ Run one service alone, for example to debug it:
 | network | 8086 | `:services:network-service` |
 | fleet | 8087 | `:services:fleet-service` |
 | operations | 8088 | `:services:operations-service` |
+| progression | 8089 | `:services:progression-service` |
 | research | 8090 | `:services:research-service` |
 | banking | 8091 | `:services:banking-service` |
 | frontend (Vite) | 3000 | `frontend/web` |
@@ -246,7 +250,7 @@ settings if needed. Deploying the images to a server is not automated yet.
 ## Database
 
 One Postgres database (`airline_manager`), **one schema per service**: `public` (auth),
-`player`, `wallet`, `home_view`, `world`, `network`, `fleet`, `operations`, `research`, `banking`. Each service owns its Flyway migrations under
+`player`, `wallet`, `home_view`, `world`, `network`, `fleet`, `operations`, `research`, `banking`, `progression`. Each service owns its Flyway migrations under
 `services/<service>/src/main/resources/db/migration`; never edit an applied migration.
 
 ## Adding a service

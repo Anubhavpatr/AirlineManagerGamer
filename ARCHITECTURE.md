@@ -491,9 +491,9 @@ src/
     │   ├── ui/ScheduleEditor.tsx  # 7 × 24 calendar: hour buttons (one tab stop, arrow keys), round-trip blocks, fill, save
     │   ├── ui/Dialog.tsx          # re-exports shared/ui/Dialog (modal: focus in/out, Tab trap, Esc; `wide` for the calendar)
     │   └── testing/fixtures.ts    # test data for the fleet tests only
-    ├── operations/                # ADR 0024 (round 7), round 9 ADR 0032
-    │   ├── api/operationsApi.ts   # /api/operations/routes (+ /{id}, /{id}/fares, /{id}/simulations), /audits, /studies/{id}, /results?days= (+ loanCharges, structuralProfit), /characteristics, PUT /spending
-    │   ├── model/queryKeys.ts     # operationsKeys (routes, studies, results, characteristics), operationsMutations
+    ├── operations/                # ADR 0024 (round 7), round 9 ADR 0032, round 12 ADR 0043
+    │   ├── api/operationsApi.ts   # /api/operations/routes (+ /{id}, /{id}/fares, /{id}/simulations), /audits, /studies/{id}, /results?days= (+ loanCharges, structuralProfit), /characteristics (+ services, training (round 12)), PUT /spending, /forecast (round 12)
+    │   ├── model/queryKeys.ts     # operationsKeys (routes, studies, results, characteristics), operationsMutations, forecastKeys (round 12)
     │   ├── model/offerLevel.ts    # pure: offer above demand / healthy (≤ 10 % unmet) / demand unmet, bar shares
     │   ├── model/fares.ts         # pure: bounds ref/2 .. 2×ref, draft errors, cooldown in game time, game ↔ real time
     │   ├── model/messages.ts, profit.ts   # every operations.* code, study and result statuses; signed amounts, tone
@@ -502,10 +502,13 @@ src/
     │   ├── model/useOperations.ts # markets, results (read models), set fares (writes answer, routes stale), Home's game clock
     │   ├── model/useStudies.ts    # simulation / audit (202), polled per id until COMPLETED or CANCELLED; Home invalidated
     │   ├── model/useCharacteristics.ts # characteristics read model (refetch on focus), spending change (answer cached; route markets invalidated)
+    │   ├── model/forecast.ts      # pure (round 12): the five columns, day labels relative to the game day, the market-loan estimate (the judging day, else the latest estimate)
+    │   ├── model/useForecast.ts   # round 12: the structural forecast (read-only, refetch on focus); shown on /bank
     │   ├── ui/OperationsPage.tsx  # owns the hooks; route cards, legend, results
     │   ├── ui/RouteMarketCard.tsx, OfferDemandChart.tsx   # figures, per-class demand vs seats bars with the level in words
     │   ├── ui/FaresForm.tsx, StudyPanel.tsx   # bounded inputs + Save (locked during cooldown); paid studies with confirm, result, age, struck base fee and discount
-    │   ├── ui/CharacteristicsPanel.tsx # six values with colour, bonus and research share, the services part when present (round 11); spending level −500..+500 with the cooldown in game time
+    │   ├── ui/CharacteristicsPanel.tsx # six values with colour, bonus and research share, the services part (round 11) and the training part (round 12) when present; spending level −500..+500 with the cooldown in game time
+    │   ├── ui/ForecastTable.tsx   # round 12: four days × five columns, the settled day marked Actual, empty state without a game day
     │   ├── ui/ResultsTable.tsx    # 7 game days, status, loan charges and structural profit when present, payroll when present (round 10), the structural profit note, expandable per-route lines
     │   └── testing/fixtures.ts    # test data for the operations tests only
     ├── wallet/                    # round 8, ADR 0029
@@ -527,15 +530,18 @@ src/
     │   ├── ui/ResearchPage.tsx    # owns the hooks; profile, active research, tree by track and level, Lab
     │   ├── ui/ResearchItemCard.tsx, StartResearchForm.tsx, ResearchCountdown.tsx, LabPanel.tsx
     │   └── testing/fixtures.ts
-    ├── banking/                   # round 8, ADR 0029
-    │   ├── api/bankingApi.ts      # /api/banking/banks, /quote, /loans (+ /{id}, /repayments, /repay-all, /shorten, /extend (round 10)); BANKING_ERRORS
-    │   ├── model/queryKeys.ts     # bankingKeys (banks, quotes, loans list / detail / poll), bankingMutations
+    ├── banking/                   # round 8, ADR 0029; round 12 ADR 0043
+    │   ├── api/bankingApi.ts      # /api/banking/banks, /quote, /loans (+ /{id}, /repayments, /repay-all, /shorten, /extend (round 10); + kind, forecast (round 12)), /rating, /market-quote, /market-loans (round 12); BANKING_ERRORS
+    │   ├── model/queryKeys.ts     # bankingKeys (banks, quotes, loans list / detail / poll, rating, marketQuote (round 12)), bankingMutations
     │   ├── model/rates.ts         # pure: bp as percent, gauge position and level, sparkline points, trend
     │   ├── model/loans.ts         # pure: draft checks, shorten preview ceil(remaining / weeksLeft), extension bounds and preview (round 10), repayment preview, statuses, poll stop condition
-    │   ├── model/messages.ts      # every banking.* code; extension words (round 10)
-    │   ├── model/useBanks.ts, useLoanQuote.ts (debounced query), useLoans.ts (take, repay, repay all, shorten, extend, polls), useLoanDetail.ts
-    │   ├── ui/BankPage.tsx        # owns the hooks; defaulted warning, banks, loan form, loans, shorten and extend dialogs
-    │   ├── ui/BankCard.tsx, RateGauge.tsx (meter + sparkline), LoanForm.tsx, LoanCard.tsx, ShortenForm.tsx, ExtendForm.tsx (round 10)
+    │   ├── model/rating.ts        # pure (round 12): rating and judgement words, score bar floor → next, capacity left, forecast parsing, market-loan draft check, loan kind and forecast words
+    │   ├── model/messages.ts      # every banking.* code; extension words (round 10); market-loan codes and the 409's capacity / outstanding (round 12)
+    │   ├── model/useBanks.ts, useLoanQuote.ts (debounced query), useLoans.ts (take, take market (round 12), repay, repay all, shorten, extend, polls), useLoanDetail.ts
+    │   ├── model/useRating.ts, useMarketQuote.ts   # round 12: the rating read model; the debounced market quote
+    │   ├── ui/BankPage.tsx        # owns the hooks; defaulted warning, banks, loan form, market loans (round 12), loans, shorten and extend dialogs
+    │   ├── ui/BankCard.tsx, RateGauge.tsx (meter + sparkline), LoanForm.tsx, LoanCard.tsx (+ kind and forecast, round 12), ShortenForm.tsx, ExtendForm.tsx (round 10)
+    │   ├── ui/RatingCard.tsx, MarketLoanForm.tsx   # round 12: rating, score meter, capacity, pending forecast, judgements; bank, amount, term and the forecast prefilled with the today + 8 estimate, live quote
     │   └── testing/fixtures.ts
     ├── progression/               # round 9, ADR 0032
     │   ├── api/progressionApi.ts  # /api/progression/standing, /ranking?tier=&page=, /characteristic-points (GET, POST); PROGRESSION_ERRORS
@@ -552,14 +558,17 @@ src/
     │   ├── ui/PointsPanel.tsx     # pool, five totals against the cap, allocate form + confirm dialog ("final")
     │   ├── ui/StarsBadge.tsx, ProfitStrip.tsx   # shared with Home
     │   └── testing/fixtures.ts
-    ├── staff/                     # round 10, ADR 0037
-    │   ├── api/staffApi.ts        # /api/staff (GET), /staff/hiring (POST 202), /staff/hiring/{requestId}, /staff/retirement (POST 200); STAFF_ERRORS
-    │   ├── model/queryKeys.ts     # staffKeys (overview, hiring poll), staffMutations (hire, retire)
+    ├── staff/                     # round 10, ADR 0037; round 12 ADR 0043
+    │   ├── api/staffApi.ts        # /api/staff (GET; + levels, training, managers, new wages (round 12)), /staff/hiring (POST 202), /staff/hiring/{requestId}, /staff/retirement (POST 200), /staff/training (POST 202), /staff/training/{requestId} (round 12); STAFF_ERRORS
+    │   ├── model/queryKeys.ts     # staffKeys (overview, hiring poll, training poll (round 12)), staffMutations (hire, retire, train)
     │   ├── model/workforce.ts     # pure: saved per day if all were permanent, agency share, hire / retire bounds, cost, hiring stop condition and words, empty workforce
     │   ├── model/messages.ts      # every staff.* code
     │   ├── model/useStaff.ts      # read model; hire (202) polled until HIRED / REJECTED / TIMED_OUT (also a pendingHiring on reload); retire (200); staff, Home and wallet invalidated
-    │   ├── ui/StaffPage.tsx       # owns the hook; workforce, hiring status, hire and retire sections, empty state before the first asset
-    │   ├── ui/WorkforcePanel.tsx, HireForm.tsx (number + slider, confirm dialog), RetireForm.tsx
+    │   ├── model/training.ts      # pure (round 12): area and step names, eligible workers per step, cost preview, draft check, gauge progress and words, level totals, managers coverage and warning, training stop condition and words
+    │   ├── model/useTraining.ts   # round 12: train (202) polled until TRAINED / REJECTED / TIMED_OUT (also training.pending on reload); staff, wallet and Home invalidated, characteristics when TRAINED
+    │   ├── ui/StaffPage.tsx       # owns the hooks; workforce, hiring status, hire, training and managers (round 12) and retire sections, empty state before the first asset
+    │   ├── ui/WorkforcePanel.tsx (+ levels, round 12), HireForm.tsx (number + slider, confirm dialog), RetireForm.tsx
+    │   ├── ui/TrainingAreas.tsx, TrainForm.tsx, ManagersPanel.tsx   # round 12: four areas with counts and three gauge meters, points; area / step / workers with the cost and a confirm dialog; coverage, saving, over-ratio warning
     │   └── testing/fixtures.ts
     └── services/                  # round 11, ADR 0040 (operations' services endpoints)
         ├── api/servicesApi.ts     # /api/operations/services (GET), /services/catalogue (GET), PUT /services/{serviceId}; SERVICES_ERRORS

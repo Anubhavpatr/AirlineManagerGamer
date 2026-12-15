@@ -39,7 +39,7 @@ class SpringDataRepositoriesConfigTest {
                     assertThat(context).hasNotFailed();
                     for (Class<?> repository : List.of(PayrollSpringDataRepositories.Cursors.class, PayrollSpringDataRepositories.Days.class,
                 WorkforceSpringDataRepositories.Workforces.class, WorkforceSpringDataRepositories.Hirings.class,
-                WorkforceSpringDataRepositories.Trainings.class)) {
+                WorkforceSpringDataRepositories.Trainings.class, ResearchPerkSpringDataRepository.class)) {
                         assertThat(context).hasSingleBean(repository);
                     }
                 });

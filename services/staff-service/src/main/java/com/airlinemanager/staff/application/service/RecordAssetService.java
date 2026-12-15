@@ -37,19 +37,19 @@ public class RecordAssetService implements RecordAssetUseCase {
     private final ProcessedEvents processedEvents;
     private final DomainEventPublisher eventPublisher;
     private final GameClockRepository clocks;
-    private final Wages wages;
+    private final PlayerTerms terms;
     private final Clock clock;
 
     public RecordAssetService(WorkforceRepository workforces, StaffedAssets assets, PayrollRepository payroll,
                               ProcessedEvents processedEvents, DomainEventPublisher eventPublisher,
-                              GameClockRepository clocks, Wages wages, Clock clock) {
+                              GameClockRepository clocks, PlayerTerms terms, Clock clock) {
         this.workforces = workforces;
         this.assets = assets;
         this.payroll = payroll;
         this.processedEvents = processedEvents;
         this.eventPublisher = eventPublisher;
         this.clocks = clocks;
-        this.wages = wages;
+        this.terms = terms;
         this.clock = clock;
     }
 
@@ -64,6 +64,7 @@ public class RecordAssetService implements RecordAssetUseCase {
         if (!assets.insertIfAbsent(StaffedAsset.open(f.playerId(), f.kind(), f.assetId(), f.jobs(), now))) {
             return Outcome.ALREADY_KNOWN;
         }
+        Wages wages = terms.of(f.playerId()).wages(); // read under the lock
         Workforce workforce = existing.orElseGet(() -> Workforce.start(f.playerId(), wages));
         workforce.assetAdded(f.kind(), f.jobs(), wages, now);
         if (existing.isEmpty()) {
@@ -97,7 +98,7 @@ public class RecordAssetService implements RecordAssetUseCase {
             return Outcome.APPLIED; // cannot happen: an open asset was added to a workforce
         }
         Workforce workforce = existing.get();
-        workforce.assetRemoved(f.kind(), row.get().jobs(), wages, now);
+        workforce.assetRemoved(f.kind(), row.get().jobs(), terms.of(f.playerId()).wages(), now);
         workforces.save(workforce);
         eventPublisher.publish(workforce.pullDomainEvents());
         return Outcome.APPLIED;

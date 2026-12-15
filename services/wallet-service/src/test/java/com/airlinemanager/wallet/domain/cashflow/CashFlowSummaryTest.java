@@ -42,6 +42,7 @@ class CashFlowSummaryTest {
                 new CategoryTotal(CashFlowCategory.LOANS, 0, 0, 0),
                 new CategoryTotal(CashFlowCategory.RESEARCH, 0, 0, 0),
                 new CategoryTotal(CashFlowCategory.STAFF, 0, 0, 0),
+                new CategoryTotal(CashFlowCategory.CARGO, 0, 0, 0),
                 new CategoryTotal(CashFlowCategory.OTHER, 5, 0, 1));
         assertThat(summary.byCategory().get(1).net()).isEqualTo(-1_200_000);
     }

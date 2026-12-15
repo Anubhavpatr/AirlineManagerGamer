@@ -37,8 +37,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -132,7 +132,6 @@ class FleetDeliveryAndSaleIntegrationTest {
     @Autowired TestRestTemplate http;
     @Autowired EntityManager entityManager;
     @Autowired TransactionTemplate tx;
-    @Autowired DataSource dataSource;
     @Autowired DeliveryJob deliveryJob;
     @Autowired DeliverAircraftUseCase deliverAircraft;
     @Autowired OffsetClock clock;
@@ -352,13 +351,14 @@ class FleetDeliveryAndSaleIntegrationTest {
     @Test
     void v5KeepsExistingRowsAndEnforcesTheNewStates() throws Exception {
         String schema = "fleet_v5_" + Long.toHexString(System.nanoTime());
-        Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema)
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+                POSTGRES.getPassword()).schemas(schema).defaultSchema(schema)
                 .locations("classpath:db/migration").target("4").load().migrate();
         UUID inService = UUID.randomUUID();
         UUID assigned = UUID.randomUUID();
         UUID pending = UUID.randomUUID();
         UUID cancelled = UUID.randomUUID();
-        try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
+        try (Connection c = ownConnection(); Statement s = c.createStatement()) {
             s.execute("SET search_path TO " + schema);
             s.execute(aircraftRow(inService, "AM-0001", "'IN_SERVICE'", "NULL", "NULL", "now()"));
             s.execute(aircraftRow(assigned, "AM-0002", "'IN_SERVICE'", "NULL",
@@ -371,10 +371,11 @@ class FleetDeliveryAndSaleIntegrationTest {
             s.execute(request(cancelled, "'EXPIRED'", "now()"));
         }
 
-        Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema)
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+                POSTGRES.getPassword()).schemas(schema).defaultSchema(schema)
                 .locations("classpath:db/migration").target("5").load().migrate();
 
-        try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
+        try (Connection c = ownConnection(); Statement s = c.createStatement()) {
             s.execute("SET search_path TO " + schema);
             assertThat(status(s, inService)).isEqualTo("IN_SERVICE|null|null");
             assertThat(status(s, assigned)).isEqualTo("IN_SERVICE|null|null");
@@ -401,6 +402,11 @@ class FleetDeliveryAndSaleIntegrationTest {
             }
             s.execute("DROP SCHEMA " + schema + " CASCADE");
         }
+    }
+
+    /** Not from the application's pool: the {@code SET search_path} would stay on the pooled connection. */
+    private static Connection ownConnection() throws SQLException {
+        return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }
 
     private static String aircraftRow(UUID id, String registration, String status, String cancelReason, String routeId,

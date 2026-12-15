@@ -277,7 +277,9 @@ class StaffIntegrationTest {
     void theMigrationIsTheOnlyOne() {
         Flyway flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
                 POSTGRES.getPassword()).schemas("staff").load();
-        assertThat(flyway.info().applied()).extracting(m -> m.getVersion().getVersion()).containsExactly("1", "2");
+        // The row "<< Flyway Schema Creation >>" is listed too and has no version.
+        assertThat(flyway.info().applied()).filteredOn(m -> m.getVersion() != null)
+                .extracting(m -> m.getVersion().getVersion()).containsExactly("1", "2");
         for (String table : List.of("workforce", "hiring_request", "staffed_asset", "payroll_cursor", "payroll_day",
                 "game_clock", "outbox_event", "processed_event", "job_lease", "training_request")) {
             assertThat(count("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'staff'"

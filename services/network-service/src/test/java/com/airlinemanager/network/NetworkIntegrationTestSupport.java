@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -76,6 +77,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * subclass shares them and the cached Spring context; Ryuk removes the containers at the end.
  */
 @Tag("integration")
+@Import(NetworkIntegrationTestSupport.TestBeans.class) // a nested @TestConfiguration of a superclass is not detected
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "app.jwt.secret=" + NetworkIntegrationTestSupport.SECRET,
         "app.kafka.consumer.backoff-initial=100ms",

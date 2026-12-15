@@ -295,12 +295,18 @@ field or calls a new endpoint, add the interaction and the provider `@State`, ru
    cargo locked then researched, a freighter flying a settled cargo day, the passenger demand penalty
    and the staff hiring perk (round 13).
    Logs of every service are printed on failure. It does not gate the image job yet.
-6. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
+6. **Images:** builds a Docker image for each service and the frontend. The service images use
+   [`services/ci-runtime.Dockerfile`](services/ci-runtime.Dockerfile) and the jars that the backend job
+   built, so no image build downloads dependencies from Maven Central. On a push to `main`
    they are pushed to `ghcr.io/<owner>/airline-manager-<service>`, tagged `sha-<commit>` and
    `latest`. Pull requests build the images but do not push them.
 
-Images are private by default on ghcr.io; change visibility in the repository's Packages
-settings if needed. Deploying the images to a server is not automated yet.
+Images are private by default on ghcr.io; change visibility in the package's settings if needed. If a push fails
+with `denied: permission_denied: write_package`, give this repository the role Write in that package: Package
+settings > Manage Actions access.
+
+**Demo on Railway:** [`scripts/railway`](scripts/railway/README.md) deploys these images for a short demo
+and removes everything afterwards.
 
 ## Database
 

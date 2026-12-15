@@ -50,6 +50,39 @@ describe("ResearchPage: tree", () => {
     expect(within(screen.getByTestId("research-AIR-AL-140")).getByText("Unlocks the AL-140 in the aircraft catalogue")).toBeTruthy();
   });
 
+  it("shows the CARGO track as its own group and the STAFF items in the general track (round 13)", async () => {
+    const cargoItem = { track: "CARGO", level: 1, status: "AVAILABLE" as const };
+    vi.spyOn(api, "getResearchOverview").mockResolvedValue(
+      overview({
+        items: [
+          item({ researchId: "GEN-CARGO-1", kind: "CARGO", name: "Cargo option", status: "DONE", effects: [{ kind: "CARGO_UNLOCKED" }] }),
+          item({ researchId: "GEN-STAFF-1", kind: "STAFF", name: "Staff I", effects: [{ kind: "HIRING_DISCOUNT_PERCENT", value: 20 }] }),
+          item({ ...cargoItem, researchId: "CRG-KF-20", kind: "AIRCRAFT", name: "Kestrel 20F", prerequisites: ["GEN-CARGO-1"], effects: [{ kind: "AIRCRAFT_UNLOCK", ref: "KF-20" }] }),
+          item({
+            ...cargoItem,
+            researchId: "CRG-SVC-COLD_CHAIN",
+            kind: "SERVICE",
+            name: "Cold chain",
+            prerequisites: ["GEN-CARGO-1"],
+            effects: [
+              { kind: "CARGO_SERVICE_UNLOCK", ref: "COLD_CHAIN:BUDGET" },
+              { kind: "CARGO_SERVICE_UNLOCK", ref: "COLD_CHAIN:PREMIUM" }
+            ]
+          })
+        ]
+      })
+    );
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Cargo research, level 1" });
+    const coldChain = within(list).getByTestId("research-CRG-SVC-COLD_CHAIN");
+    expect(within(coldChain).getByText("Unlocks the −2 setting of Cold chain")).toBeTruthy();
+    expect(within(coldChain).getByText("Unlocks the +2 setting of Cold chain")).toBeTruthy();
+    expect(within(coldChain).getByText("Needed Cargo option (done)")).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Start Kestrel 20F" })).toBeTruthy();
+    const general = screen.getByRole("list", { name: "General research, level 1" });
+    expect(within(general).getByText("Hiring staff 20 % cheaper in total")).toBeTruthy();
+  });
+
   it("disables Start with a reason when another research runs or the R$ do not suffice", async () => {
     vi.spyOn(walletApi, "getWallet").mockResolvedValue({ ...walletSample, researchPoints: 400_000 });
     vi.spyOn(api, "getResearchOverview").mockResolvedValue(overview());

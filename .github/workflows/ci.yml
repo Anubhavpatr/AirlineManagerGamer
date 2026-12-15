@@ -241,6 +241,7 @@ jobs:
           - { image: banking-service,   context: .,            dockerfile: services/banking-service/Dockerfile }
           - { image: progression-service, context: .,          dockerfile: services/progression-service/Dockerfile }
           - { image: staff-service,     context: .,            dockerfile: services/staff-service/Dockerfile }
+          - { image: cargo-service,     context: .,            dockerfile: services/cargo-service/Dockerfile }
           - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
     steps:
       - uses: actions/checkout@v4

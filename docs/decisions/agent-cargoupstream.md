@@ -42,3 +42,15 @@ Lock orders (ADR 0019 rows):
   committed before the lock is therefore always seen, and mini tx 2 closes the remaining window.
 - **D9** A redelivery after a crash between the two mini transactions finds the inbox row and still runs mini tx 2,
   which is idempotent: it recomputes, and publishes only when the payroll changed.
+- **D10** Staff perks merge the larger total of each kind. The brief also says an older `completedAt` is ignored; a
+  strict reading would drop a first training discount that arrives after a newer hiring discount. The larger total
+  gives the same result in every order and never lowers a perk.
+- **D11** Discounts are limited to 0..99 %, so a cost never becomes 0 (the wallet refuses it); the cover bonus to
+  0..1,000.
+- **D12** `coverPerManager` is part of `Wages`, because the daily payroll depends on it.
+- **D13** The research web state shows two items that can be started, not one: the frontend's interaction asks for
+  CRG-KF-20 `AVAILABLE` and accepts any status for the service item.
+- **D14** `feature/cargo` was merged at `813e4d3` as soon as `READY-cargo-pacts.md` was there; no conflict.
+- **D15** The web states were checked against the web pacts of `feature/cargo-ui` in a scratch copy outside the
+  repository, so no `web-*.json` was changed here.
+- **D16** `ModelUnlockMigrationTest` now looks at passenger models only; the freighters are in `FreighterMigrationTest`.

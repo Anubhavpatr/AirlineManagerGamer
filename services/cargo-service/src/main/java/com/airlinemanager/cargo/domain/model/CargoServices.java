@@ -27,6 +27,8 @@ import java.util.UUID;
 public final class CargoServices extends AggregateRoot<PlayerId> {
 
     public static final String INVALID = "cargo.invalid_services";
+    /** Game time between two changes of one service. */
+    public static final Duration CHANGE_COOLDOWN = Duration.ofDays(1);
 
     private final PlayerId playerId;
     private final List<SettingPeriod> history;

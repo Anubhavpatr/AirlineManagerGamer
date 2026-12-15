@@ -58,28 +58,10 @@ app:
   jwt:
     secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
     issuer: airline-manager-auth
-  # Cargo context (ADR 0035, round 10 brief Part 2, A).
+  # Cargo context (ADR 0044, round 13 brief Part 1).
   cargo:
-    # Wages per worker and game day and the one-off hiring cost per worker, whole CASH (ours).
-    # permanent-per-day is the recruit wage; round 12 (ADR 0041) adds the level wages.
-    wages:
-      agency-per-day: 120
-      permanent-per-day: 60
-      hiring-cost: 300
-      entry-per-day: 70
-      professional-per-day: 85
-      manager-per-day: 160
-    # Round 12 (ADR 0041): one-off training cost per worker and step, whole CASH (ours).
-    training-cost:
-      entry: 400
-      professional: 900
-      manager: 2500
-    # Payroll job: pays each player's complete game days (at most one day caught up).
-    payroll-interval: PT30S
-    # A hiring or training debit unanswered this long (real time) times out; a late debit is refunded (banking's
-    # values). Both are claims of the cargo.hiring-timeout job.
-    payment-timeout: 2m
-    payment-timeout-interval: PT15S
+    # Settlement job: settles each player's last complete game day.
+    settlement-interval: PT30S
 
 outbox:
   relay:

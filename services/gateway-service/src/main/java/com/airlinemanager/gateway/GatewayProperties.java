@@ -17,6 +17,7 @@ public class GatewayProperties {
     private String bankingServiceUrl = "http://localhost:8091";
     private String progressionServiceUrl = "http://localhost:8089";
     private String staffServiceUrl = "http://localhost:8092";
+    private String cargoServiceUrl = "http://localhost:8093";
 
     public String getAuthServiceUrl() {
         return authServiceUrl;
@@ -112,5 +113,13 @@ public class GatewayProperties {
 
     public void setStaffServiceUrl(String staffServiceUrl) {
         this.staffServiceUrl = staffServiceUrl;
+    }
+
+    public String getCargoServiceUrl() {
+        return cargoServiceUrl;
+    }
+
+    public void setCargoServiceUrl(String cargoServiceUrl) {
+        this.cargoServiceUrl = cargoServiceUrl;
     }
 }

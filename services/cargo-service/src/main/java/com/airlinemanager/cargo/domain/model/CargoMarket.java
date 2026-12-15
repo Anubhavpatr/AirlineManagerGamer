@@ -25,6 +25,8 @@ import java.util.Optional;
 public final class CargoMarket extends AggregateRoot<RouteId> {
 
     public static final String INVALID = "cargo.invalid_market";
+    /** Game time between two changes of a route's rate. */
+    public static final Duration RATE_COOLDOWN = Duration.ofDays(1);
 
     private final RouteId routeId;
     private final PlayerId playerId;

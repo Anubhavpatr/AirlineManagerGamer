@@ -62,7 +62,7 @@ class ProxyControllerTest {
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) {
         String url = "http://localhost:" + downstream.getAddress().getPort();
-        for (String service : new String[]{"auth", "player", "wallet", "home-view", "world", "network", "fleet", "operations", "research", "banking", "progression", "staff"}) {
+        for (String service : new String[]{"auth", "player", "wallet", "home-view", "world", "network", "fleet", "operations", "research", "banking", "progression", "staff", "cargo"}) {
             registry.add("app.routes." + service + "-service-url", () -> url);
         }
     }

@@ -41,3 +41,9 @@ taken; each decision logged here.
 9. **`getCashFlowSummary` is new in `walletApi.ts`.** U-g asks for a `web` pact on the wallet summary, and
    pact tests must call real api functions. There is still no cash-flow page (ADR 0025), so only the
    pact calls it today.
+10. **Merge of `feature/cargo` and `feature/cargo-upstream` (docs conflicts only).** `ARCHITECTURE.md` and
+    `docs/next/feature-inventory.md`: each side's changed rows are kept. Both branches added a **Freighter**
+    glossary row; the two are combined into one, with both definitions and both ADR links.
+11. **READY files read against the UI: no change needed.** `effectiveFrom` is a date (the pact accepts a date
+    or an instant). `changeableAt` can be set while `nextSetting` is null (24 game hours); the forms lock on
+    `changeableAt` alone, so this works. All reads work before the unlock; decision 3 stands.

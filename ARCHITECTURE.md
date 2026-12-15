@@ -1073,8 +1073,11 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 - **One provider state per variant the consumer reads.** A brief freezes a provider state for every response
   variant a screen distinguishes (each status value, each nullable block, each error code). Round 11 froze two
   order states for five status values, so `PAID`, `REJECTED` and `TIMED_OUT` share "has an order being paid"
-  through a status regex: the pact proves the shape, not that the provider can answer each status. Round 12 adds
-  the missing states (round 12 brief, P12).
+  through a status regex: the pact proves the shape, not that the provider can answer each status. Round 12 added
+  the three missing states (P12): every order status has its own state and the interactions match exact values.
+- **A state name shared by two features of one provider** (round 12: operations' "… has no game day yet" serves
+  the characteristics and the forecast): Pact JVM runs every `@State` method of that name, so each method stubs
+  only its own port and never resets another's. Prefer a new name; share one only when the brief freezes it.
 - Hand-written contract tests are removed only case by case, when every variant is an interaction (ADR 0034
   lists them with verdicts). Schema tests stay for invalid input; client behaviour (URL encoding, broken
   bodies) stays in the fetch-mocked tests.
@@ -1133,7 +1136,8 @@ starts with a failing test. Do not mock domain objects.
     its `<Self>MessagePactProviderTest` filters `Asynchronous/Messages`, because both name the same
     provider ([ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md); `staff-service` in round 10 is
     the example).
-12. Growing an existing context instead (round 11: operations' services, fleet's orders) needs none of
+12. Growing an existing context instead (round 11: operations' services, fleet's orders; round 12: staff's
+    training and managers, banking's market loans and rating, a read-only forecast query in operations) needs none of
     steps 2, 3 or 8: a new migration with the next free number, the new aggregate and its JPA entity, its
     jobs with leases and ADR 0019 rows, the new effect kinds or fields added to section 7, and the same pact
     work as steps 10 and 11. Prefer this when the new rules share the context's language and data; a new
@@ -1174,6 +1178,14 @@ When you work in this repository:
   the one aircraft it creates, ADR 0039): lock the parent first, give the child a deterministic id (v5 of the
   parent id and the step number) so a retry cannot create it twice, write both in one mini transaction, and
   document the lock order in ADR 0019.
+- **A replica that feeds the daily settlement applies from the next game day** (services, round 11; training
+  points, round 12): store rows keyed by `effective_from_game_day` (the game day of the source's timestamp + 1),
+  insert-if-absent then `PESSIMISTIC_WRITE`, the newer timestamp wins, and the settlement of day `D` reads the
+  newest row with `effective_from_game_day <= D`. A settled day is never recomputed.
+- **A listener that records a fact and then acts on it** (round 12: banking records the structural profit, then
+  judges due forecasts) runs two mini transactions, each idempotent on its own (inbox or insert-if-absent for
+  the first, a domain re-check such as `judged_at` for the second), so a redelivery after a crash between them
+  completes the second step without repeating the first.
 - **Validate in value objects**, not only with Bean Validation on DTOs (DTO validation is for
   request shape; value objects guard domain invariants).
 - Name things with the ubiquitous language in section 3. Do not invent synonyms
@@ -1228,5 +1240,6 @@ When you work in this repository:
 | 9 | Pact contracts between the services: `libs/contract-testing`, 37 committed V4 pact files in `contracts/pacts`, CI job `contracts` ([ADR 0033](docs/adr/0033-pact-contract-testing.md)); `progression-service` (stars from the seven-day average structural profit, tiers, daily ranking, research characteristic points; [ADR 0030](docs/adr/0030-progression-context.md)); loan charges and the structural profit, spending level and passenger characteristics in operations, `banking.LoanTermsChanged`, Home standing and seven-day strip ([ADR 0031](docs/adr/0031-operations-banking-home-progression-upstream.md)); `/standing` page and the operations characteristics panel ([ADR 0032](docs/adr/0032-frontend-progression.md)); [brief](docs/next/round-9-brief.md) | done (merged; builders' fast checks green; the `contracts` job, Testcontainers suites and the extended `e2e` pending in CI) |
 | 10 | Frontend pacts (pact-js 17.1.4, consumer `web`, 172 interactions in 12 `web-*.json` files, no broker) and the first replacements of hand-written contract tests ([ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md)); `staff-service` (8092: jobs per asset, agency and permanent workers, hiring, daily payroll; [ADR 0035](docs/adr/0035-staff-context.md)) and the payroll in the structural profit, loan term extension, wallet `staff` category ([ADR 0036](docs/adr/0036-payroll-and-loan-extension.md)); `/staff`, extend control, payroll column ([ADR 0037](docs/adr/0037-frontend-staff-and-loan-extension.md)); Node 24; [brief](docs/next/round-10-brief.md) | done (merged; builders' fast checks green; the `contracts` job with npm, Testcontainers suites and the extended `e2e` pending in CI) |
 | 11 | Twelve passenger services in operations (settings −2..+2 from the next game day, points into the characteristics, a cost per passenger) and the `SERVICES` research track ([ADR 0038](docs/adr/0038-services.md)); multiple-aircraft orders (1 to 10, one debit, a fulfilment job creating one aircraft per mini transaction) with a purchase discount whose cap research raises ([ADR 0039](docs/adr/0039-multiple-aircraft-orders.md)); `/services`, the order quantity and the Home crisis card ([ADR 0040](docs/adr/0040-frontend-services-orders-crisis.md)); no new service; [brief](docs/next/round-11-brief.md) | done (merged; builders' fast checks green; the `contracts` job, Testcontainers suites and the extended `e2e` pending in CI) |
-| 12 | Staff training (levels, four areas, gauges into characteristic points) and managers, `staff.TrainingPointsChanged` into operations; financial-markets loans with a C to AAA rating judged on the player's structural-profit forecast eight days ahead; the structural forecast by column; one provider state per variant (P12); no new service; [brief](docs/next/round-12-brief.md) | next (brief) |
+| 12 | Staff training (levels, four areas, gauges into characteristic points) and managers, `staff.TrainingPointsChanged` into operations ([ADR 0041](docs/adr/0041-staff-training-and-managers.md)); financial-markets loans with a C to AAA rating judged on the player's structural-profit forecast eight days ahead, and the structural forecast by column in operations ([ADR 0042](docs/adr/0042-market-loans-rating-and-forecast.md)); `/staff` training and managers, `/bank` market loans, rating and forecast ([ADR 0043](docs/adr/0043-frontend-training-market-loans-forecast.md)); one provider state per variant (P12); no new service; [brief](docs/next/round-12-brief.md) | done (merged; builders' module builds and pact runs green; the `contracts` job, Testcontainers suites and the extended `e2e` pending in CI) |
+| 13 | `cargo-service` (8093): cargo markets on the player's routes, freight aircraft from fleet, cargo rates, six cargo services and two cargo characteristics, a daily cargo result through the wallet, a passenger-demand penalty into operations; the cargo research track; staff research perks (hiring and training discounts, manager cover) as general research effects into staff; [brief](docs/next/round-13-brief.md) | next (brief) |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

@@ -50,6 +50,9 @@ in [`docs/adr/`](docs/adr/):
 | [0038](docs/adr/0038-services.md) | Passenger services in operations, the services research track, characteristic points |
 | [0039](docs/adr/0039-multiple-aircraft-orders.md) | Multiple-aircraft orders, the purchase discount and its cap |
 | [0040](docs/adr/0040-frontend-services-orders-crisis.md) | Frontend services page, order quantity, Home crisis card |
+| [0041](docs/adr/0041-staff-training-and-managers.md) | Staff levels, training areas, gauges into characteristic points, managers |
+| [0042](docs/adr/0042-market-loans-rating-and-forecast.md) | Financial-markets loans, the credit rating, the structural forecast |
+| [0043](docs/adr/0043-frontend-training-market-loans-forecast.md) | Frontend training and managers, market loans, rating and forecast |
 
 ## Layout
 
@@ -282,7 +285,9 @@ field or calls a new endpoint, add the interaction and the provider `@State`, ru
    ranking, the spending level and Home's standing (round 9), staff jobs, hiring, payroll in the
    structural profit, retirement errors and the loan extension (round 10), the twelve services, a
    setting change with its cooldown and lock, and a 3-aircraft order with its discount and one debit
-   (round 11). Logs of every service are printed on failure. It does not gate the image job yet.
+   (round 11), training to entry, professional and manager with the managers' cover and saving, the
+   credit rating, the four-day structural forecast and a market loan judged on its forecast day (round 12).
+   Logs of every service are printed on failure. It does not gate the image job yet.
 6. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
    they are pushed to `ghcr.io/<owner>/airline-manager-<service>`, tagged `sha-<commit>` and
    `latest`. Pull requests build the images but do not push them.

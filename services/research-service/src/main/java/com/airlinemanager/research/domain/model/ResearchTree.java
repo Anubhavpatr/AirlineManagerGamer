@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -90,15 +91,17 @@ public final class ResearchTree {
             if (item == null) {
                 continue; // an item removed from the catalogue counts for nothing
             }
-            Effect e = item.effect();
-            switch (e.kind()) {
-                case LAB_LEVEL -> lab = Math.max(lab, e.value().intValue());
-                case AUDIT_DISCOUNT_PERCENT -> audit = Math.max(audit, e.value().intValue());
-                case SIMULATION_DISCOUNT_PERCENT -> simulation = Math.max(simulation, e.value().intValue());
-                case CARGO_UNLOCKED -> cargo = true;
-                case CHARACTERISTIC_POINTS -> points += e.value();
-                case PURCHASE_DISCOUNT_CAP_BP -> purchaseCap = Math.max(purchaseCap, e.value().intValue());
-                case BANK_UNLOCK, AIRCRAFT_UNLOCK, SERVICE_UNLOCK -> { }
+            for (Effect e : item.effects()) {
+                switch (e.kind()) {
+                    case LAB_LEVEL -> lab = Math.max(lab, e.value().intValue());
+                    case AUDIT_DISCOUNT_PERCENT -> audit = Math.max(audit, e.value().intValue());
+                    case SIMULATION_DISCOUNT_PERCENT -> simulation = Math.max(simulation, e.value().intValue());
+                    case CARGO_UNLOCKED -> cargo = true;
+                    case CHARACTERISTIC_POINTS -> points += e.value();
+                    case PURCHASE_DISCOUNT_CAP_BP -> purchaseCap = Math.max(purchaseCap, e.value().intValue());
+                    case BANK_UNLOCK, AIRCRAFT_UNLOCK, SERVICE_UNLOCK, CARGO_SERVICE_UNLOCK, HIRING_DISCOUNT_PERCENT,
+                         TRAINING_DISCOUNT_PERCENT, MANAGER_COVER_BONUS -> { } // used by other services only
+                }
             }
         }
         return new ResearchTotals(lab, audit, simulation, cargo, points, purchaseCap);
@@ -106,22 +109,17 @@ public final class ResearchTree {
 
     /**
      * The effects published when {@code item} completes, {@code doneAfter} including it: totals carry
-     * the player's new total, the others the item's own effect.
+     * the player's new total, the others the item's own effects.
      */
     public List<Effect> effectsOnCompletion(ResearchItem item, Set<ResearchId> doneAfter) {
-        Effect effect = item.effect();
-        if (!effect.kind().isTotal()) {
-            return List.of(effect);
-        }
-        ResearchTotals totals = totals(doneAfter);
-        long total = switch (effect.kind()) {
-            case LAB_LEVEL -> totals.labLevel();
-            case AUDIT_DISCOUNT_PERCENT -> totals.auditDiscountPercent();
-            case SIMULATION_DISCOUNT_PERCENT -> totals.simulationDiscountPercent();
-            case PURCHASE_DISCOUNT_CAP_BP -> totals.purchaseDiscountCapBp();
-            default -> throw new IllegalStateException("not a total: " + effect.kind());
-        };
-        return List.of(effect.withValue(total));
+        return item.effects().stream()
+                .map(e -> e.kind().isTotal() ? e.withValue(largest(e.kind(), doneAfter)) : e).toList();
+    }
+
+    /** The largest value of {@code kind} among the DONE items: the player's total. */
+    private long largest(EffectKind kind, Set<ResearchId> done) {
+        return done.stream().map(items::get).filter(Objects::nonNull).flatMap(i -> i.effects().stream())
+                .filter(e -> e.kind() == kind).mapToLong(Effect::value).max().orElse(0);
     }
 
     private void requireAcyclic() {

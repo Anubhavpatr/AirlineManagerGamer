@@ -57,7 +57,7 @@ import static org.mockito.BDDMockito.given;
 /**
  * Provider verification of the frontend's pact {@code web-research-service.json} (ADR 0034, round 10 brief P10-b):
  * the real {@code ResearchController}, {@code ApiExceptionHandler} and security in a {@code @WebMvcTest}, the ports
- * stubbed for the state's player with items of the brief's tree ({@code Fixtures.briefItems()}).
+ * stubbed for the state's player with items of the brief's tree ({@code Fixtures.allItems()}).
  * Message interactions of research-service are verified by {@code ResearchMessagePactProviderTest}.
  */
 @Tag("pact-provider")
@@ -146,8 +146,24 @@ class WebHttpPactProviderTest {
         given(getLab.conversion(PLAYER, CONVERSION)).willReturn(conversion());
     }
 
+    // --- round 13 (brief U-g, cargo upstream agent): the cargo track -----------------------------------------
+
+    /** The cargo option is done: the first freighter and a cargo service can be started, the next freighter not yet. */
+    @State(LOGGED_IN + " and sees the cargo track")
+    void cargoTrack() {
+        given(getResearch.overview(PLAYER)).willReturn(new ResearchOverview(1, 300_000, null,
+                new ResearchTotals(1, 10, 15, true, 50), List.of(
+                notStarted("CRG-KF-20", ItemStatus.AVAILABLE), notStarted("CRG-AF-60", ItemStatus.LOCKED),
+                notStarted("CRG-SVC-COLD_CHAIN", ItemStatus.AVAILABLE))));
+    }
+
+    static ItemView notStarted(String id, ItemStatus status) {
+        ResearchItem item = item(id);
+        return new ItemView(item, status, item.duration(), null, null);
+    }
+
     static ResearchItem item(String id) {
-        return Fixtures.briefItems().stream().filter(i -> i.id().value().equals(id)).findFirst().orElseThrow();
+        return Fixtures.allItems().stream().filter(i -> i.id().value().equals(id)).findFirst().orElseThrow();
     }
 
     static ItemView locked() {

@@ -202,7 +202,7 @@ class AircraftPersistenceAdapter implements AircraftRepository {
         ModelSnapshot m = a.model();
         return AircraftJpaEntity.newRow(a.id().value(), a.playerId().value(), m.modelId().code(), m.name(),
                 m.rangeKm(), m.cruiseKmh(), (short) m.category().value(), m.cabinUnits(), m.maxBusiness(),
-                m.maxFirst(), a.registration().value(), a.price().amount(), a.orderedAt());
+                m.maxFirst(), m.cargoTonnes(), a.registration().value(), a.price().amount(), a.orderedAt());
     }
 
     private static boolean mentions(Throwable e, String text) {
@@ -217,7 +217,7 @@ class AircraftPersistenceAdapter implements AircraftRepository {
     private static Aircraft toDomain(AircraftJpaEntity e) {
         ModelSnapshot model = new ModelSnapshot(new AircraftModelId(e.getModelId()), e.getModelName(), e.getRangeKm(),
                 e.getCruiseKmh(), new RunwayCategory(e.getCategory()), e.getCabinUnits(), e.getMaxBusiness(),
-                e.getMaxFirst());
+                e.getMaxFirst(), e.getCargoTonnes());
         Assignment assignment = e.getRouteId() == null ? null
                 : new Assignment(new RouteId(e.getRouteId()), schedule(e));
         // The entity graphs fetch the requests (a list) together with the departures (a set): the join

@@ -4,8 +4,9 @@ import com.airlinemanager.fleet.domain.exception.InvalidCabinException;
 
 /**
  * Seats per class. Premium seats take more cabin space: Economy 1 unit, Business {@value #BUSINESS_UNITS},
- * First {@value #FIRST_UNITS} (our weights, ADR 0011). Counts are never negative and there is at least one seat;
- * whether the layout fits a given cabin is {@link #requireFits(ModelSnapshot)}.
+ * First {@value #FIRST_UNITS} (our weights, ADR 0011). Counts are never negative. Whether the layout fits a
+ * given model is {@link #requireFits(ModelSnapshot)}: a passenger aircraft has at least one seat, a freighter none
+ * (round 13, ADR 0045).
  */
 public record CabinLayout(int economy, int business, int first) {
 
@@ -15,9 +16,6 @@ public record CabinLayout(int economy, int business, int first) {
     public CabinLayout {
         if (economy < 0 || business < 0 || first < 0) {
             throw new InvalidCabinException("Seat counts must not be negative");
-        }
-        if ((long) economy + business + first == 0) {
-            throw new InvalidCabinException("A cabin needs at least one seat");
         }
     }
 
@@ -32,6 +30,15 @@ public record CabinLayout(int economy, int business, int first) {
 
     /** @throws InvalidCabinException if the layout does not fit the model's cabin */
     public void requireFits(ModelSnapshot model) {
+        if (model.isFreighter()) {
+            if (seats() > 0) {
+                throw new InvalidCabinException("A " + model.name() + " is a freighter: it carries no passengers");
+            }
+            return;
+        }
+        if (seats() == 0) {
+            throw new InvalidCabinException("A cabin needs at least one seat");
+        }
         if (business > model.maxBusiness()) {
             throw new InvalidCabinException("At most " + model.maxBusiness() + " Business seats fit a " + model.name());
         }

@@ -31,13 +31,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ValueObjectsTest {
 
     @Test
-    void cabinLayoutCountsUnitsAndRejectsNegativeOrEmpty() {
+    void cabinLayoutCountsUnitsAndRejectsNegative() {
         assertThat(new CabinLayout(10, 5, 2).units()).isEqualTo(10 + 10 + 6);
         assertThat(new CabinLayout(10, 5, 2).seats()).isEqualTo(17);
         assertThatThrownBy(() -> new CabinLayout(-1, 5, 0)).isInstanceOf(InvalidCabinException.class);
         assertThatThrownBy(() -> new CabinLayout(1, -1, 0)).isInstanceOf(InvalidCabinException.class);
         assertThatThrownBy(() -> new CabinLayout(1, 0, -1)).isInstanceOf(InvalidCabinException.class);
-        assertThatThrownBy(() -> new CabinLayout(0, 0, 0)).isInstanceOf(InvalidCabinException.class)
+        assertThatThrownBy(() -> new CabinLayout(0, 0, 0).requireFits(SMALL.snapshot()))
+                .as("a passenger aircraft needs a seat").isInstanceOf(InvalidCabinException.class)
                 .hasFieldOrPropertyWithValue("code", "fleet.invalid_cabin");
     }
 

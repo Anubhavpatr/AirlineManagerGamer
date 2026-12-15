@@ -47,3 +47,8 @@ Work row: `cargo_cursor`. Replicas: `cargo_route` (the market's own row), `freig
 | 9 | Characteristics and penalty in both GETs | Those in force today; a pending change shows as `nextSetting` | As operations' services totals |
 | 10 | A freighter assignment without `departures` | Not processable: dead-letter topic | Fleet has sent `departures` since round 6, freighters exist since round 13 |
 | 11 | Wallet request id | Real version 5 (SHA-1) in cargo's own namespace | As operations; the brief asks for v5 |
+| 12 | A flown route whose `RouteOpened` has not arrived when the day is settled | It earns and costs nothing; the job logs a warning | The two topics have no common order; the day is not settled again |
+| 13 | Cooldowns as settings or constants | Constants (`CargoMarket.RATE_COOLDOWN`, `CargoServices.CHANGE_COOLDOWN`) | The brief fixes P1D, and a shorter one would put two changes on one effective day |
+| 14 | `GET /results?days=` | The newest `days` rows, as operations' results | Skipped days have no row, so a window of days could look empty |
+| 15 | CI's health wait (`seq 8080 8092` in `ci.yml`) and `CARGO_SETTLEMENT_INTERVAL` for e2e | Not changed, left to the integrator | The brief allows this agent the image matrix only |
+| 16 | `CashFlowSummaryTest` failed after merging the upstream branch (it lists every category, `CARGO` is new) | Added the missing row here | One test line; `./gradlew build` could not pass without it. Both sides add the same line if the upstream agent fixes it too |

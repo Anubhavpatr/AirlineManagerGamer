@@ -4,7 +4,7 @@ import com.airlinemanager.cargo.application.port.in.CargoServicesView;
 import com.airlinemanager.cargo.application.port.in.ChangeCargoServiceUseCase;
 import com.airlinemanager.cargo.application.port.out.CargoServicesRepository;
 import com.airlinemanager.cargo.application.port.out.CargoUnlockRepository;
-import com.airlinemanager.cargo.application.port.out.DomainEventPublisher;
+import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.cargo.application.port.out.GameClockRepository;
 import com.airlinemanager.cargo.domain.exception.UnknownCargoServiceException;
 import com.airlinemanager.cargo.domain.model.CargoServiceId;

@@ -2,8 +2,11 @@ package com.airlinemanager.homeview;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -27,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("integration")
 @Testcontainers
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class HomeOperationsMigrationTest {
 
     @Container
@@ -50,6 +54,7 @@ class HomeOperationsMigrationTest {
     }
 
     @Test
+    @Order(1) // the other tests insert rows into the same database
     void existingRowsAreUntouchedAndNoPlayerHasAResultYet() throws SQLException {
         try (Connection c = connection()) {
             assertThat(count(c, "SELECT count(*) FROM home_view.home_fleet WHERE player_id = '" + PLAYER

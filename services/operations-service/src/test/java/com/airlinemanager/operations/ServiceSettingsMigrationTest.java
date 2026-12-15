@@ -2,8 +2,11 @@ package com.airlinemanager.operations;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -23,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("integration")
 @Testcontainers
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ServiceSettingsMigrationTest {
 
     @Container
@@ -41,6 +45,7 @@ class ServiceSettingsMigrationTest {
     }
 
     @Test
+    @Order(1) // the other tests insert rows into the same database
     void existingRowsAreUntouchedAndTheNewTablesStartEmpty() throws SQLException {
         try (Connection c = connection(); var s = c.createStatement()) {
             try (ResultSet r = s.executeQuery("SELECT level FROM operations.spending_level_history WHERE player_id = '"

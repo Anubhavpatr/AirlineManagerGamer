@@ -218,7 +218,8 @@ public final class Aircraft extends AggregateRoot<AircraftId> {
         replace(request.resolve(RequestState.PAID, now));
         if (request.purpose() == RequestPurpose.PURCHASE) {
             status = AircraftStatus.IN_DELIVERY;
-            deliveryDueAt = now.plus(deliveryTimes.durationFor(model.category()));
+            // Postgres keeps microseconds: the event must announce exactly the time that is stored and shown.
+            deliveryDueAt = now.plus(deliveryTimes.durationFor(model.category())).truncatedTo(ChronoUnit.MICROS);
             registerEvent(new AircraftDeliveryScheduled(UUID.randomUUID(), now, id, playerId, model.modelId(),
                     registration, deliveryDueAt));
             return PaymentOutcome.DELIVERY_SCHEDULED;

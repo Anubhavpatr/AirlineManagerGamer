@@ -1104,7 +1104,8 @@ starts with a failing test. Do not mock domain objects.
 
 1. Write a short ADR: purpose, aggregates, events published/consumed, ubiquitous language.
 2. `services/<ctx>-service/` with `build.gradle.kts` (depends on `libs:domain-core`,
-   `libs:outbox`, `spring-boot-starter-data-jpa`), `Dockerfile`, Flyway `V1__…` including
+   `libs:outbox`, `spring-boot-starter-data-jpa`), `Dockerfile` (copy `auth-service`'s: all images share
+   one Gradle cache), Flyway `V1__…` including
    `outbox_event` and `processed_event` tables (required: the outbox library maps both with JPA).
 3. Add to `settings.gradle.kts`, `docker-compose.yml`, gateway routes.
 4. Create the package skeleton from section 4. Start with the domain model and its tests.

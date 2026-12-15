@@ -12,7 +12,11 @@ interface HomeResultDaySpringDataRepository extends JpaRepository<HomeResultDayJ
 
     List<HomeResultDayJpaEntity> findByPlayerIdOrderByGameDay(UUID playerId);
 
-    @Modifying
+    /**
+     * Clears the persistence context: rows loaded earlier in the transaction would otherwise stay managed, and saving
+     * them again after this bulk delete would insert nothing.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM HomeResultDayJpaEntity d WHERE d.playerId = :playerId")
     void deleteByPlayer(@Param("playerId") UUID playerId);
 }

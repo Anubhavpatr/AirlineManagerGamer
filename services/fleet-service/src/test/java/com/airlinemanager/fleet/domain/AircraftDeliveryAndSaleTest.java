@@ -102,6 +102,21 @@ class AircraftDeliveryAndSaleTest {
         }
 
         @Test
+        void theAnnouncedDeliveryTimeIsTheStoredOneInMicroseconds() {
+            RequestId purchase = RequestId.newId();
+            Aircraft aircraft = ordered(SMALL, purchase);
+            aircraft.pullDomainEvents();
+
+            aircraft.confirmPayment(purchase, DeliveryTimes.DEFAULT, T0.plusNanos(136_507)); // Linux clocks have nanoseconds
+
+            Instant due = T0.plusNanos(136_000).plus(TEN_MINUTES);
+            assertThat(aircraft.deliveryDueAt()).contains(due);
+            assertThat(aircraft.pullDomainEvents()).singleElement().isInstanceOfSatisfying(
+                    com.airlinemanager.fleet.domain.event.AircraftDeliveryScheduled.class,
+                    e -> assertThat(e.deliveryDueAt()).isEqualTo(due));
+        }
+
+        @Test
         void deliveryHappensOnceAtOrAfterTheDueTimeAndStartsTheWearClockThere() {
             Aircraft aircraft = inDelivery(SMALL);
             Instant due = T0.plus(TEN_MINUTES);

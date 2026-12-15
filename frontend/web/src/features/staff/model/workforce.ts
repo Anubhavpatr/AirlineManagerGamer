@@ -1,5 +1,5 @@
 import { formatAmount } from "../../../shared/lib/format";
-import { Hiring, HiringStatus, Staff, StaffWages } from "../api/staffApi";
+import { Hiring, HiringStatus, Staff, StaffPerks, StaffWages } from "../api/staffApi";
 
 /** True before the first asset: every count is 0 (brief: "all zeros"). */
 export function hasNoStaff(staff: Pick<Staff, "jobs" | "agencyWorkers" | "permanentWorkers" | "idleWorkers">): boolean {
@@ -32,6 +32,16 @@ export function formatShare(share: number): string {
 export function hiringCostOf(workers: number, wages: Pick<StaffWages, "hiringCost"> | null | undefined): number | null {
   if (!wages) return null;
   return workers * wages.hiringCost;
+}
+
+/** The staff research perks in words (round 13, U-b), or null when no research gives one yet. */
+export function perksText(perks: StaffPerks): string | null {
+  const parts = [
+    perks.hiringDiscountPercent > 0 ? `hiring ${perks.hiringDiscountPercent} % cheaper` : null,
+    perks.trainingDiscountPercent > 0 ? `training ${perks.trainingDiscountPercent} % cheaper` : null,
+    perks.managerCoverBonus > 0 ? `each manager covers ${perks.managerCoverBonus} more workers` : null
+  ].filter((p) => p !== null);
+  return parts.length > 0 ? `${parts.join(", ")}.` : null;
 }
 
 /** Parses a whole number of workers typed or slid by the player, or null. */

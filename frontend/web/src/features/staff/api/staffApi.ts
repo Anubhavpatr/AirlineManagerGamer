@@ -136,6 +136,14 @@ export const ManagersSchema = z.object({
 });
 export type Managers = z.infer<typeof ManagersSchema>;
 
+/** Round 13 (U-e): what the staff researches give; all 0 before the first. The wages and cover already include them. */
+export const StaffPerksSchema = z.object({
+  hiringDiscountPercent: count,
+  trainingDiscountPercent: count,
+  managerCoverBonus: count
+});
+export type StaffPerks = z.infer<typeof StaffPerksSchema>;
+
 /** `GET /api/staff`, and the 200 of a retirement. All zeros and `pendingHiring: null` before the first asset. */
 export const StaffSchema = z.object({
   jobs: count,
@@ -149,7 +157,9 @@ export const StaffSchema = z.object({
   /** Additive (round 12, T-g): missing against an older backend, and the page then shows no training. */
   levels: StaffLevelsSchema.optional(),
   training: TrainingOverviewSchema.optional(),
-  managers: ManagersSchema.optional()
+  managers: ManagersSchema.optional(),
+  /** Additive (round 13, U-e). */
+  perks: StaffPerksSchema.optional()
 });
 export type Staff = z.infer<typeof StaffSchema>;
 

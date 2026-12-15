@@ -1,7 +1,9 @@
+import { Link } from "react-router-dom";
 import { formatAmount } from "../../../shared/lib/format";
+import { paths } from "../../../shared/routing/paths";
 import { Staff } from "../api/staffApi";
 import { levelTotals } from "../model/training";
-import { agencyShareOfPayroll, formatShare, savedPerDayIfAllPermanent } from "../model/workforce";
+import { agencyShareOfPayroll, formatShare, perksText, savedPerDayIfAllPermanent } from "../model/workforce";
 
 interface Props {
   staff: Staff;
@@ -76,6 +78,11 @@ export function WorkforcePanel({ staff }: Props) {
           <li>
             Trained staff earn more: entry level {formatAmount(wages.entryPerDay)} cash, professional {formatAmount(wages.professionalPerDay)} cash, manager{" "}
             {formatAmount(wages.managerPerDay)} cash per day.
+          </li>
+        )}
+        {staff.perks && (
+          <li data-testid="staff-perks">
+            Research perks: {perksText(staff.perks) ?? "none yet."} <Link to={paths.research}>Staff research</Link>
           </li>
         )}
         {staff.idleWorkers > 0 && <li>Idle staff have no asset to work on but are still paid. Retire them, or open a route or buy an aircraft.</li>}

@@ -374,6 +374,467 @@
       "type": "Synchronous/HTTP"
     },
     {
+      "description": "GET /api/staff/training/{requestId}: PAYMENT_PENDING",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a training being paid"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/staff/training/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "cost": 4000,
+            "requestId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1",
+            "status": "PAYMENT_PENDING",
+            "step": "ENTRY",
+            "trained": null,
+            "workers": 10
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.cost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.requestId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/staff/training/{requestId}: REJECTED",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a rejected training"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/staff/training/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "cost": 4000,
+            "requestId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1",
+            "status": "REJECTED",
+            "step": "ENTRY",
+            "trained": null,
+            "workers": 10
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.cost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.requestId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/staff/training/{requestId}: TIMED_OUT",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a timed-out training"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/staff/training/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "cost": 4000,
+            "requestId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1",
+            "status": "TIMED_OUT",
+            "step": "ENTRY",
+            "trained": null,
+            "workers": 10
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.cost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.requestId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/staff/training/{requestId}: TRAINED",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has trained staff and a manager"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/staff/training/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "cost": 4000,
+            "requestId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1",
+            "status": "TRAINED",
+            "step": "ENTRY",
+            "trained": 10,
+            "workers": 10
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.cost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.requestId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.trained": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.workers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/staff/training/{requestId}: staff.training_not_found",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has untrained staff"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/staff/training/0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed9"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "staff.training_not_found"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
       "description": "GET /api/staff: pendingHiring null",
       "pending": false,
       "providerStates": [
@@ -517,6 +978,2675 @@
               ]
             },
             "$.wages.permanentPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/staff: trained staff and a manager",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has trained staff and a manager"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/staff"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "agencyWorkers": 0,
+            "dailyPayroll": 9800,
+            "idleWorkers": 88,
+            "jobs": 37,
+            "levels": {
+              "entry": {
+                "CABIN": 0,
+                "COMMERCIAL": 0,
+                "GROUND": 40,
+                "TECHNICAL": 0
+              },
+              "managers": 1,
+              "professional": {
+                "CABIN": 0,
+                "COMMERCIAL": 0,
+                "GROUND": 80,
+                "TECHNICAL": 0
+              },
+              "recruits": 4
+            },
+            "managers": {
+              "coverPerManager": 40,
+              "covered": 40,
+              "managers": 1,
+              "overRatio": true,
+              "savingPerDay": 240,
+              "surchargePerDay": 40
+            },
+            "permanentWorkers": 125,
+            "training": {
+              "areas": [
+                {
+                  "area": "GROUND",
+                  "characteristics": [
+                    "RELIABILITY",
+                    "SAFETY",
+                    "VALUE_FOR_MONEY"
+                  ],
+                  "entry": 40,
+                  "gauges": [
+                    {
+                      "characteristic": "RELIABILITY",
+                      "points": 30,
+                      "size": 40,
+                      "units": 120
+                    },
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 20,
+                      "size": 40,
+                      "units": 80
+                    },
+                    {
+                      "characteristic": "VALUE_FOR_MONEY",
+                      "points": 10,
+                      "size": 40,
+                      "units": 40
+                    }
+                  ],
+                  "professional": 80
+                },
+                {
+                  "area": "CABIN",
+                  "characteristics": [
+                    "COMFORT",
+                    "ONBOARD_EXPERIENCE",
+                    "SAFETY"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "COMFORT",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "ONBOARD_EXPERIENCE",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                },
+                {
+                  "area": "COMMERCIAL",
+                  "characteristics": [
+                    "EXTRAS",
+                    "VALUE_FOR_MONEY",
+                    "COMFORT"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "EXTRAS",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "VALUE_FOR_MONEY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "COMFORT",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                },
+                {
+                  "area": "TECHNICAL",
+                  "characteristics": [
+                    "SAFETY",
+                    "RELIABILITY",
+                    "ONBOARD_EXPERIENCE"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "RELIABILITY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "ONBOARD_EXPERIENCE",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                }
+              ],
+              "pending": null,
+              "points": {
+                "COMFORT": 0,
+                "EXTRAS": 0,
+                "ONBOARD_EXPERIENCE": 0,
+                "RELIABILITY": 30,
+                "SAFETY": 20,
+                "VALUE_FOR_MONEY": 10
+              }
+            },
+            "wages": {
+              "agencyPerDay": 120,
+              "entryPerDay": 70,
+              "hiringCost": 300,
+              "managerPerDay": 160,
+              "permanentPerDay": 60,
+              "professionalPerDay": 85,
+              "trainingCost": {
+                "ENTRY": 400,
+                "MANAGER": 2500,
+                "PROFESSIONAL": 900
+              }
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.agencyWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.dailyPayroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.idleWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.jobs": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.CABIN": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.COMMERCIAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.GROUND": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.TECHNICAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.managers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.CABIN": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.COMMERCIAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.GROUND": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.TECHNICAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.recruits": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.coverPerManager": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.covered": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.managers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.overRatio": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.managers.savingPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.surchargePerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.permanentWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.agencyPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.entryPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.hiringCost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.managerPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.permanentPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.professionalPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.ENTRY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.MANAGER": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.PROFESSIONAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/staff: training.pending",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a training being paid"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/staff"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "agencyWorkers": 27,
+            "dailyPayroll": 3840,
+            "idleWorkers": 0,
+            "jobs": 37,
+            "levels": {
+              "entry": {
+                "CABIN": 0,
+                "COMMERCIAL": 0,
+                "GROUND": 0,
+                "TECHNICAL": 0
+              },
+              "managers": 0,
+              "professional": {
+                "CABIN": 0,
+                "COMMERCIAL": 0,
+                "GROUND": 0,
+                "TECHNICAL": 0
+              },
+              "recruits": 10
+            },
+            "managers": {
+              "coverPerManager": 40,
+              "covered": 0,
+              "managers": 0,
+              "overRatio": false,
+              "savingPerDay": 0,
+              "surchargePerDay": 0
+            },
+            "permanentWorkers": 10,
+            "training": {
+              "areas": [
+                {
+                  "area": "GROUND",
+                  "characteristics": [
+                    "RELIABILITY",
+                    "SAFETY",
+                    "VALUE_FOR_MONEY"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "RELIABILITY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "VALUE_FOR_MONEY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                },
+                {
+                  "area": "CABIN",
+                  "characteristics": [
+                    "COMFORT",
+                    "ONBOARD_EXPERIENCE",
+                    "SAFETY"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "COMFORT",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "ONBOARD_EXPERIENCE",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                },
+                {
+                  "area": "COMMERCIAL",
+                  "characteristics": [
+                    "EXTRAS",
+                    "VALUE_FOR_MONEY",
+                    "COMFORT"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "EXTRAS",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "VALUE_FOR_MONEY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "COMFORT",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                },
+                {
+                  "area": "TECHNICAL",
+                  "characteristics": [
+                    "SAFETY",
+                    "RELIABILITY",
+                    "ONBOARD_EXPERIENCE"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "RELIABILITY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "ONBOARD_EXPERIENCE",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                }
+              ],
+              "pending": {
+                "area": "GROUND",
+                "cost": 4000,
+                "requestId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1",
+                "status": "PAYMENT_PENDING",
+                "step": "ENTRY",
+                "trained": null,
+                "workers": 10
+              },
+              "points": {
+                "COMFORT": 0,
+                "EXTRAS": 0,
+                "ONBOARD_EXPERIENCE": 0,
+                "RELIABILITY": 0,
+                "SAFETY": 0,
+                "VALUE_FOR_MONEY": 0
+              }
+            },
+            "wages": {
+              "agencyPerDay": 120,
+              "entryPerDay": 70,
+              "hiringCost": 300,
+              "managerPerDay": 160,
+              "permanentPerDay": 60,
+              "professionalPerDay": 85,
+              "trainingCost": {
+                "ENTRY": 400,
+                "MANAGER": 2500,
+                "PROFESSIONAL": 900
+              }
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.agencyWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.dailyPayroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.idleWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.jobs": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.CABIN": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.COMMERCIAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.GROUND": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.TECHNICAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.managers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.CABIN": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.COMMERCIAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.GROUND": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.TECHNICAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.recruits": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.coverPerManager": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.covered": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.managers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.overRatio": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.managers.savingPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.surchargePerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.permanentWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.pending.cost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.pending.requestId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.training.pending.workers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.agencyPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.entryPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.hiringCost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.managerPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.permanentPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.professionalPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.ENTRY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.MANAGER": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.PROFESSIONAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/staff: untrained staff",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has untrained staff"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/staff"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "agencyWorkers": 27,
+            "dailyPayroll": 3840,
+            "idleWorkers": 0,
+            "jobs": 37,
+            "levels": {
+              "entry": {
+                "CABIN": 0,
+                "COMMERCIAL": 0,
+                "GROUND": 0,
+                "TECHNICAL": 0
+              },
+              "managers": 0,
+              "professional": {
+                "CABIN": 0,
+                "COMMERCIAL": 0,
+                "GROUND": 0,
+                "TECHNICAL": 0
+              },
+              "recruits": 10
+            },
+            "managers": {
+              "coverPerManager": 40,
+              "covered": 0,
+              "managers": 0,
+              "overRatio": false,
+              "savingPerDay": 0,
+              "surchargePerDay": 0
+            },
+            "permanentWorkers": 10,
+            "training": {
+              "areas": [
+                {
+                  "area": "GROUND",
+                  "characteristics": [
+                    "RELIABILITY",
+                    "SAFETY",
+                    "VALUE_FOR_MONEY"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "RELIABILITY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "VALUE_FOR_MONEY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                },
+                {
+                  "area": "CABIN",
+                  "characteristics": [
+                    "COMFORT",
+                    "ONBOARD_EXPERIENCE",
+                    "SAFETY"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "COMFORT",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "ONBOARD_EXPERIENCE",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                },
+                {
+                  "area": "COMMERCIAL",
+                  "characteristics": [
+                    "EXTRAS",
+                    "VALUE_FOR_MONEY",
+                    "COMFORT"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "EXTRAS",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "VALUE_FOR_MONEY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "COMFORT",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                },
+                {
+                  "area": "TECHNICAL",
+                  "characteristics": [
+                    "SAFETY",
+                    "RELIABILITY",
+                    "ONBOARD_EXPERIENCE"
+                  ],
+                  "entry": 0,
+                  "gauges": [
+                    {
+                      "characteristic": "SAFETY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "RELIABILITY",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    },
+                    {
+                      "characteristic": "ONBOARD_EXPERIENCE",
+                      "points": 0,
+                      "size": 40,
+                      "units": 0
+                    }
+                  ],
+                  "professional": 0
+                }
+              ],
+              "pending": null,
+              "points": {
+                "COMFORT": 0,
+                "EXTRAS": 0,
+                "ONBOARD_EXPERIENCE": 0,
+                "RELIABILITY": 0,
+                "SAFETY": 0,
+                "VALUE_FOR_MONEY": 0
+              }
+            },
+            "wages": {
+              "agencyPerDay": 120,
+              "entryPerDay": 70,
+              "hiringCost": 300,
+              "managerPerDay": 160,
+              "permanentPerDay": 60,
+              "professionalPerDay": 85,
+              "trainingCost": {
+                "ENTRY": 400,
+                "MANAGER": 2500,
+                "PROFESSIONAL": 900
+              }
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.agencyWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.dailyPayroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.idleWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.jobs": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.CABIN": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.COMMERCIAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.GROUND": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.entry.TECHNICAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.managers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.CABIN": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.COMMERCIAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.GROUND": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.professional.TECHNICAL": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.levels.recruits": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.coverPerManager": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.covered": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.managers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.overRatio": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.managers.savingPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.managers.surchargePerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.permanentWorkers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[0].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[1].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[2].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].entry": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[0].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[1].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].points": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].size": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].gauges[2].units": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.areas[3].professional": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.points.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.agencyPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.entryPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.hiringCost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.managerPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.permanentPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.professionalPerDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.ENTRY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.MANAGER": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.wages.trainingCost.PROFESSIONAL": {
               "combine": "AND",
               "matchers": [
                 {
@@ -1209,6 +4339,538 @@
         "body": {
           "content": {
             "code": "staff.not_enough_idle_workers"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 409
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/staff/training",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has untrained staff"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "step": "ENTRY",
+            "workers": 10
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/staff/training"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "cost": 4000,
+            "requestId": "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed1",
+            "status": "PAYMENT_PENDING",
+            "step": "ENTRY",
+            "trained": null,
+            "workers": 10
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.cost": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.requestId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 202
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/staff/training: staff.invalid_area",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has untrained staff"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "area": "NOWHERE",
+            "step": "ENTRY",
+            "workers": 1
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/staff/training"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "staff.invalid_area"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/staff/training: staff.invalid_training_step",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has untrained staff"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "step": "CAPTAIN",
+            "workers": 1
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/staff/training"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "staff.invalid_training_step"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/staff/training: staff.invalid_workers",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has untrained staff"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "step": "ENTRY",
+            "workers": 0
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/staff/training"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "staff.invalid_workers"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 400
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/staff/training: staff.not_enough_trainable_workers",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has untrained staff"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "step": "ENTRY",
+            "workers": 500
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/staff/training"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "staff.not_enough_trainable_workers"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/problem+json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.code": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "equality"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/problem\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 409
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "POST /api/staff/training: staff.training_pending",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a training being paid"
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "area": "GROUND",
+            "step": "ENTRY",
+            "workers": 5
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/api/staff/training"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "code": "staff.training_pending"
           },
           "contentType": "application/json",
           "encoded": false

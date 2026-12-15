@@ -220,6 +220,25 @@ class WebHttpPactProviderTest {
         given(characteristics.characteristics(PLAYER)).willReturn(characteristicsView(null, null));
     }
 
+    // --- round 12 part 1 (brief T-h, training agent): the training block of the characteristics ---------
+
+    @State(LOGGED_IN + " and has training points")
+    void trainingPoints() {
+        CharacteristicsRule rule = new CharacteristicsRule(CharacteristicBonusRules.defaults());
+        SpendingLevel level = new SpendingLevel(-100);
+        Map<Characteristic, Integer> allocated = Map.of(Characteristic.COMFORT, 40);
+        Map<Characteristic, Integer> training = new EnumMap<>(Characteristic.class);
+        for (Characteristic c : Characteristic.values()) {
+            training.put(c, 0);
+        }
+        training.put(Characteristic.RELIABILITY, 20);
+        training.put(Characteristic.SAFETY, 30);
+        training.put(Characteristic.VALUE_FOR_MONEY, 10);
+        var values = rule.compute(List.of(), level, allocated, Map.of(), training);
+        given(characteristics.characteristics(PLAYER)).willReturn(new CharacteristicsView(MONDAY, level, CHANGEABLE,
+                values, allocated, rule.effects(values, level), Map.of(), training));
+    }
+
     // --- services (round 11 brief S-e; the frontend agent writes the interactions) -----------------------
 
     /** The state's services: {@code GET} answers it, a successful {@code PUT} replaces it with its pending change. */

@@ -18,9 +18,9 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Applies a wallet answer to the hiring or the payroll day that asked (one aggregate per answer). Lock order: the
- * inbox row, then either the workforce row ({@code PESSIMISTIC_WRITE}; a hiring) or the payroll cursor row
- * ({@code PESSIMISTIC_WRITE}; a payroll day). The owner is found by request id with a plain read first; a request
+ * Applies a wallet answer to the hiring, the training (round 12) or the payroll day that asked (one aggregate per
+ * answer). Lock order: the inbox row, then either the workforce row ({@code PESSIMISTIC_WRITE}; a hiring or a
+ * training, whose rows are read under it) or the payroll cursor row ({@code PESSIMISTIC_WRITE}; a payroll day). The owner is found by request id with a plain read first; a request
  * id never moves. Answers to other askers' requests and to this service's refunds are ignored.
  */
 public class HandleWalletAnswerService implements HandleWalletAnswerUseCase {
@@ -50,7 +50,9 @@ public class HandleWalletAnswerService implements HandleWalletAnswerUseCase {
             return Outcome.of(Outcome.Kind.DUPLICATE_EVENT);
         }
         Instant now = clock.instant();
-        if (workforces.findPlayerByHiringRequestId(command.requestId()).filter(command.playerId()::equals).isPresent()) {
+        if (workforces.findPlayerByHiringRequestId(command.requestId()).filter(command.playerId()::equals).isPresent()
+                || workforces.findPlayerByTrainingRequestId(command.requestId()).filter(command.playerId()::equals)
+                .isPresent()) {
             Optional<Workforce> found = workforces.findByIdForUpdate(command.playerId())
                     .filter(w -> w.ownsRequest(command.requestId()));
             if (found.isEmpty()) {

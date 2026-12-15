@@ -159,4 +159,53 @@ class CharacteristicsRuleTest {
         assertThat(e.boostedWeeklyDemand(6000, SeatClass.ECONOMY, 1000)).isEqualTo(6480);
         assertThat(DayEffects.NEUTRAL.boostedWeeklyDemand(6000, SeatClass.FIRST, 9000)).isEqualTo(6000);
     }
+    // --- round 12 (brief T-f): the staff training term T[c] ---------------------------------------------
+
+    static Map<Characteristic, Integer> allSix(int value) {
+        java.util.EnumMap<Characteristic, Integer> m = new java.util.EnumMap<>(Characteristic.class);
+        for (Characteristic c : Characteristic.values()) {
+            m.put(c, value);
+        }
+        return m;
+    }
+
+    @Test
+    void trainingPointsAddToEveryValueIncludingSafety() {
+        CharacteristicValues none = RULE.compute(List.of(), ZERO, Map.of(Characteristic.COMFORT, 40), Map.of(),
+                Map.of());
+        CharacteristicValues trained = RULE.compute(List.of(), ZERO, Map.of(Characteristic.COMFORT, 40), Map.of(),
+                allSix(30));
+        for (Characteristic c : Characteristic.values()) {
+            assertThat(trained.of(c)).as(c.name()).isEqualTo(none.of(c) + 30);
+        }
+        assertThat(trained.of(Characteristic.COMFORT)).isEqualTo(570); // 500 + A 40 + T 30
+        assertThat(trained.of(Characteristic.SAFETY)).isEqualTo(530); // 500 + S 0 + T 30; A[SAFETY] stays 0
+    }
+
+    @Test
+    void safetyIsFiveHundredPlusServicesPlusTrainingEvenWithResearchPoints() {
+        CharacteristicValues v = RULE.compute(List.of(flight(new Seats(100, 0, 0), 7, null)), ZERO,
+                Map.of(Characteristic.SAFETY, 300), Map.of(Characteristic.SAFETY, -20), Map.of(Characteristic.SAFETY, 150));
+        assertThat(v.of(Characteristic.SAFETY)).isEqualTo(630);
+    }
+
+    @Test
+    void withFlightsTheTrainingTermIsAddedToTheFormulaThenClamped() {
+        List<FlightSample> flights = List.of(economy(REFERENCE));
+        int base = RULE.compute(flights, ZERO, Map.of()).of(Characteristic.VALUE_FOR_MONEY);
+        assertThat(RULE.compute(flights, ZERO, Map.of(), Map.of(), Map.of(Characteristic.VALUE_FOR_MONEY, 150))
+                .of(Characteristic.VALUE_FOR_MONEY)).isEqualTo(base + 150);
+        assertThat(RULE.compute(flights, ZERO, Map.of(Characteristic.VALUE_FOR_MONEY, 900), Map.of(),
+                Map.of(Characteristic.VALUE_FOR_MONEY, 150)).of(Characteristic.VALUE_FOR_MONEY)).isEqualTo(1000);
+        assertThat(RULE.compute(List.of(), ZERO, Map.of(), Map.of(Characteristic.EXTRAS, -900),
+                Map.of(Characteristic.EXTRAS, 100)).of(Characteristic.EXTRAS)).isZero(); // 500 - 900 + 100 clamped
+    }
+
+    @Test
+    void negativeOrMissingTrainingPointsCountAsZero() {
+        CharacteristicValues v = RULE.compute(List.of(), ZERO, Map.of(), Map.of(),
+                Map.of(Characteristic.COMFORT, -50));
+        assertThat(v.of(Characteristic.COMFORT)).isEqualTo(500);
+        assertThat(v.of(Characteristic.RELIABILITY)).isEqualTo(500);
+    }
 }

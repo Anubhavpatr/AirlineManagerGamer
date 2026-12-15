@@ -277,12 +277,125 @@ class StaffIntegrationTest {
     void theMigrationIsTheOnlyOne() {
         Flyway flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
                 POSTGRES.getPassword()).schemas("staff").load();
-        assertThat(flyway.info().applied()).extracting(m -> m.getVersion().getVersion()).containsExactly("1");
+        assertThat(flyway.info().applied()).extracting(m -> m.getVersion().getVersion()).containsExactly("1", "2");
         for (String table : List.of("workforce", "hiring_request", "staffed_asset", "payroll_cursor", "payroll_day",
-                "game_clock", "outbox_event", "processed_event", "job_lease")) {
+                "game_clock", "outbox_event", "processed_event", "job_lease", "training_request")) {
             assertThat(count("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'staff'"
                     + " AND table_name = '" + table + "'")).as(table).isEqualTo(1);
         }
+    }
+
+    // --- round 12 (brief T-c to T-e): training through the wallet, the timeout claim ------------------------
+
+    @Autowired com.airlinemanager.staff.application.port.in.TimeOutTrainingsUseCase trainingTimeouts;
+
+    /** A hub (25 jobs) and 10 recruits hired through the wallet. */
+    String tenRecruits() throws InterruptedException {
+        String player = UUID.randomUUID().toString();
+        send(HUB_EVENTS, player, envelope("network.HubOpened", player, Instant.now(),
+                "{\"hubId\":\"%s\",\"playerId\":\"%s\"}".formatted(UUID.randomUUID(), player)));
+        awaitBody(player, "/api/staff", "25 jobs", b -> b.path("jobs").asInt() == 25);
+        String hiring = post(player, "/api/staff/hiring", Map.of("workers", 10)).getBody().path("requestId").asText();
+        debited(player, hiring, 3_000, "staff.hiring");
+        awaitBody(player, "/api/staff/hiring/" + hiring, "the hiring", b -> "HIRED".equals(b.path("status").asText()));
+        return player;
+    }
+
+    static void debited(String player, String requestId, long amount, String reason) {
+        send(WALLET_EVENTS, player, envelope("wallet.WalletDebited", player, Instant.now(), """
+                {"playerId":"%s","requestId":"%s","currency":"CASH","amount":%d,"reason":"%s",
+                 "balances":{"CASH":1000}}""".formatted(player, requestId, amount, reason)));
+    }
+
+    @Test
+    void trainingThroughTheWalletMovesTheLevelsAndPublishesThePoints() throws InterruptedException {
+        String player = tenRecruits();
+        JsonNode staff = get(player, "/api/staff").getBody();
+        assertThat(staff.path("levels").path("recruits").asInt()).isEqualTo(10);
+        assertThat(staff.path("training").path("areas").size()).isEqualTo(4);
+
+        ResponseEntity<JsonNode> accepted = post(player, "/api/staff/training",
+                Map.of("area", "GROUND", "step", "ENTRY", "workers", 10));
+        assertThat(accepted.getStatusCode().value()).isEqualTo(202);
+        String training = accepted.getBody().path("requestId").asText();
+        assertThat(accepted.getBody().path("cost").asLong()).isEqualTo(4_000);
+        assertThat(accepted.getBody().path("trained").isNull()).isTrue();
+        assertThat(post(player, "/api/staff/training", Map.of("area", "GROUND", "step", "ENTRY", "workers", 1))
+                .getBody().path("code").asText()).isEqualTo("staff.training_pending");
+        JsonNode debit = events(WALLET_COMMANDS, player, "wallet.DebitRequested", 2).getLast();
+        assertThat(debit.path("payload").path("requestId").asText()).isEqualTo(training);
+        assertThat(debit.path("payload").path("reason").asText()).isEqualTo("staff.training");
+        assertThat(count("SELECT count(*) FROM staff.training_request WHERE player_id = '" + player
+                + "' AND status = 'PAYMENT_PENDING'")).isEqualTo(1);
+
+        debited(player, training, 4_000, "staff.training");
+        JsonNode done = awaitBody(player, "/api/staff/training/" + training, "the training",
+                b -> "TRAINED".equals(b.path("status").asText()));
+        assertThat(done.path("trained").asInt()).isEqualTo(10);
+        staff = get(player, "/api/staff").getBody();
+        assertThat(staff.path("levels").path("entry").path("GROUND").asInt()).isEqualTo(10);
+        assertThat(staff.path("training").path("areas").get(0).path("gauges").get(0).path("units").asInt())
+                .isEqualTo(10);
+        assertThat(staff.path("dailyPayroll").asLong()).isEqualTo(15 * 120 + 10 * 70);
+        assertThat(post(player, "/api/staff/training", Map.of("area", "GROUND", "step", "ENTRY", "workers", 11))
+                .getBody().path("code").asText()).isEqualTo("staff.not_enough_trainable_workers");
+        // the stored row adds up after a reload (the V2 CHECK held on the update)
+        assertThat(count("SELECT count(*) FROM staff.workforce WHERE player_id = '" + player
+                + "' AND recruits = 0 AND entry_ground = 10 AND permanent_workers = 10")).isEqualTo(1);
+    }
+
+    @Test
+    void aFullGaugePublishesTrainingPointsChanged() throws InterruptedException {
+        String player = UUID.randomUUID().toString();
+        send(HUB_EVENTS, player, envelope("network.HubOpened", player, Instant.now(),
+                "{\"hubId\":\"%s\",\"playerId\":\"%s\"}".formatted(UUID.randomUUID(), player)));
+        send(HUB_EVENTS, player, envelope("network.HubOpened", player, Instant.now(),
+                "{\"hubId\":\"%s\",\"playerId\":\"%s\"}".formatted(UUID.randomUUID(), player)));
+        awaitBody(player, "/api/staff", "50 jobs", b -> b.path("jobs").asInt() == 50);
+        String hiring = post(player, "/api/staff/hiring", Map.of("workers", 40)).getBody().path("requestId").asText();
+        debited(player, hiring, 12_000, "staff.hiring");
+        awaitBody(player, "/api/staff/hiring/" + hiring, "the hiring", b -> "HIRED".equals(b.path("status").asText()));
+        String training = post(player, "/api/staff/training", Map.of("area", "TECHNICAL", "step", "ENTRY",
+                "workers", 40)).getBody().path("requestId").asText();
+        debited(player, training, 16_000, "staff.training");
+        JsonNode points = events(WORKFORCE_EVENTS, player, "staff.TrainingPointsChanged", 1).get(0);
+        assertThat(points.path("eventVersion").asInt()).isEqualTo(1);
+        assertThat(points.path("payload").path("points").path("SAFETY").asInt()).isEqualTo(10);
+        assertThat(points.path("payload").path("points").size()).isEqualTo(6);
+        assertThat(points.path("payload").path("changedAt").asText()).isNotBlank();
+    }
+
+    @Test
+    void twoTimeoutRunsTimeOutEachTrainingOnceAndALateDebitIsRefunded() throws Exception {
+        List<String> players = new ArrayList<>();
+        List<String> trainings = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            String player = tenRecruits();
+            players.add(player);
+            trainings.add(post(player, "/api/staff/training", Map.of("area", "CABIN", "step", "ENTRY", "workers", 2))
+                    .getBody().path("requestId").asText());
+        }
+        clock.advance(Duration.ofMinutes(3));
+        Callable<Integer> run = () -> {
+            int handled = 0;
+            com.airlinemanager.staff.application.port.in.TimeOutTrainingsUseCase.Batch batch;
+            do {
+                batch = trainingTimeouts.timeOutTrainingBatch(25);
+                handled += batch.handled();
+            } while (batch.claimed() == 25);
+            return handled;
+        };
+        inParallel(List.of(run, run, run));
+        String in = "('" + String.join("','", players) + "')";
+        assertThat(count("SELECT count(*) FROM staff.training_request WHERE player_id IN " + in
+                + " AND status = 'TIMED_OUT'")).isEqualTo(3);
+
+        String player = players.get(0);
+        debited(player, trainings.get(0), 800, "staff.training");
+        await("the late debit refunded", () -> count("SELECT count(*) FROM staff.outbox_event WHERE event_type ="
+                + " 'wallet.CreditRequested' AND payload->>'reason' = 'staff.refund' AND payload->>'playerId' = '"
+                + player + "'") == 1);
+        assertThat(get(player, "/api/staff").getBody().path("levels").path("recruits").asInt()).isEqualTo(10);
     }
 
     // --- helpers ---------------------------------------------------------------------------------------

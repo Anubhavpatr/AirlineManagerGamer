@@ -9,6 +9,8 @@ import com.airlinemanager.staff.application.port.in.PayPayrollUseCase;
 import com.airlinemanager.staff.application.port.in.RecordAssetUseCase;
 import com.airlinemanager.staff.application.port.in.RetireStaffUseCase;
 import com.airlinemanager.staff.application.port.in.TimeOutHiringsUseCase;
+import com.airlinemanager.staff.application.port.in.TimeOutTrainingsUseCase;
+import com.airlinemanager.staff.application.port.in.TrainStaffUseCase;
 import com.airlinemanager.staff.application.port.out.GameClockRepository;
 import com.airlinemanager.staff.application.port.out.PayrollRepository;
 import com.airlinemanager.staff.application.port.out.ProcessedEvents;
@@ -23,6 +25,9 @@ import com.airlinemanager.staff.application.service.HiringTimeoutService;
 import com.airlinemanager.staff.application.service.PayrollService;
 import com.airlinemanager.staff.application.service.RecordAssetService;
 import com.airlinemanager.staff.application.service.RetireStaffService;
+import com.airlinemanager.staff.application.service.TrainStaffService;
+import com.airlinemanager.staff.application.service.TrainingTimeoutService;
+import com.airlinemanager.staff.domain.model.TrainingCosts;
 import com.airlinemanager.staff.domain.model.Wages;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -43,6 +48,11 @@ class UseCaseConfig {
     @Bean
     Wages wages(StaffProperties properties) {
         return properties.domainWages();
+    }
+
+    @Bean
+    TrainingCosts trainingCosts(StaffProperties properties) {
+        return properties.domainTrainingCosts();
     }
 
     @Bean
@@ -67,13 +77,26 @@ class UseCaseConfig {
 
     @Bean
     RetireStaffUseCase retireStaffUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher,
-                                          Wages wages, Clock clock) {
-        return new RetireStaffService(workforces, eventPublisher, wages, clock);
+                                          Wages wages, TrainingCosts costs, Clock clock) {
+        return new RetireStaffService(workforces, eventPublisher, wages, costs, clock);
     }
 
     @Bean
-    GetWorkforceQuery getWorkforceQuery(WorkforceRepository workforces, Wages wages) {
-        return new GetWorkforceService(workforces, wages);
+    GetWorkforceQuery getWorkforceQuery(WorkforceRepository workforces, Wages wages, TrainingCosts costs) {
+        return new GetWorkforceService(workforces, wages, costs);
+    }
+
+    @Bean
+    TrainStaffUseCase trainStaffUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher,
+                                        Wages wages, TrainingCosts costs, Clock clock) {
+        return new TrainStaffService(workforces, eventPublisher, wages, costs, clock);
+    }
+
+    @Bean
+    TimeOutTrainingsUseCase timeOutTrainingsUseCase(WorkforceRepository workforces,
+                                                    DomainEventPublisher eventPublisher, Clock clock,
+                                                    StaffProperties properties) {
+        return new TrainingTimeoutService(workforces, eventPublisher, clock, properties.timeout());
     }
 
     @Bean

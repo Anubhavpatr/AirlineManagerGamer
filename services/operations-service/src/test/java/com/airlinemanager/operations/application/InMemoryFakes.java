@@ -447,6 +447,48 @@ final class InMemoryFakes {
         }
     }
 
+    /** {@code training_points_history} (round 12); records the locks taken. */
+    static final class TrainingPointsFake implements com.airlinemanager.operations.application.port.out.TrainingPointsHistory {
+        final List<com.airlinemanager.operations.domain.model.TrainingPointsChange> rows = new ArrayList<>();
+        final List<String> locks = new ArrayList<>();
+
+        @Override
+        public boolean insertIfAbsent(com.airlinemanager.operations.domain.model.TrainingPointsChange change) {
+            if (find(change.playerId(), change.effectiveFrom()).isPresent()) {
+                return false;
+            }
+            rows.add(change);
+            return true;
+        }
+
+        @Override
+        public Optional<com.airlinemanager.operations.domain.model.TrainingPointsChange> findForUpdate(
+                PlayerId playerId, LocalDate effectiveFrom) {
+            locks.add("row:" + playerId + ":" + effectiveFrom);
+            return find(playerId, effectiveFrom);
+        }
+
+        @Override
+        public void save(com.airlinemanager.operations.domain.model.TrainingPointsChange change) {
+            rows.removeIf(r -> r.playerId().equals(change.playerId()) && r.effectiveFrom().equals(change.effectiveFrom()));
+            rows.add(change);
+        }
+
+        @Override
+        public Map<Characteristic, Integer> pointsOn(PlayerId playerId, LocalDate day) {
+            return rows.stream().filter(r -> r.playerId().equals(playerId) && !r.effectiveFrom().isAfter(day))
+                    .max(Comparator.comparing(com.airlinemanager.operations.domain.model.TrainingPointsChange::effectiveFrom))
+                    .map(com.airlinemanager.operations.domain.model.TrainingPointsChange::points)
+                    .orElseGet(com.airlinemanager.operations.domain.model.TrainingPointsChange::none);
+        }
+
+        private Optional<com.airlinemanager.operations.domain.model.TrainingPointsChange> find(PlayerId playerId,
+                                                                                            LocalDate day) {
+            return rows.stream().filter(r -> r.playerId().equals(playerId) && r.effectiveFrom().equals(day))
+                    .findFirst();
+        }
+    }
+
     /** {@code service_setting_history}; records the locks taken. */
     static final class ServiceSettingsFake implements com.airlinemanager.operations.application.port.out.ServiceSettingsRepository {
         final List<com.airlinemanager.operations.domain.model.ServiceSettingChange> rows = new ArrayList<>();

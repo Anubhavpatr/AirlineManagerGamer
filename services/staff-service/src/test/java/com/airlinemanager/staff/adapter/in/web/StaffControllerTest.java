@@ -60,6 +60,8 @@ class StaffControllerTest {
     HireStaffUseCase hire;
     @MockBean
     RetireStaffUseCase retire;
+    @MockBean
+    com.airlinemanager.staff.application.port.in.TrainStaffUseCase train;
 
     static RequestPostProcessor player() {
         return jwt().jwt(j -> j.subject(PLAYER.toString()));
@@ -202,5 +204,137 @@ class StaffControllerTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string("Retry-After", "1"))
                 .andExpect(jsonPath("$.code").value("system.busy"));
+    }
+
+    // --- round 12 (brief T-g): training, levels and managers -------------------------------------------------
+
+    static com.airlinemanager.staff.domain.model.TrainingRequest training(
+            com.airlinemanager.staff.domain.model.TrainingStatus status, int trained) {
+        return com.airlinemanager.staff.domain.model.TrainingRequest.restore(REQUEST,
+                com.airlinemanager.staff.domain.model.TrainingArea.GROUND,
+                com.airlinemanager.staff.domain.model.TrainingStep.ENTRY, 10, 4_000, NOW, status,
+                status == com.airlinemanager.staff.domain.model.TrainingStatus.PAYMENT_PENDING ? null : NOW, trained,
+                null, 0);
+    }
+
+    @Test
+    void trainingIsAcceptedWithANullTrained() throws Exception {
+        given(train.train(PLAYER, "GROUND", "ENTRY", 10)).willReturn(training(
+                com.airlinemanager.staff.domain.model.TrainingStatus.PAYMENT_PENDING, 0));
+        mvc.perform(post("/api/staff/training").with(player()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"area\":\"GROUND\",\"step\":\"ENTRY\",\"workers\":10}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.requestId").value(REQUEST.toString()))
+                .andExpect(jsonPath("$.area").value("GROUND"))
+                .andExpect(jsonPath("$.step").value("ENTRY"))
+                .andExpect(jsonPath("$.workers").value(10))
+                .andExpect(jsonPath("$.cost").value(4_000))
+                .andExpect(jsonPath("$.status").value("PAYMENT_PENDING"))
+                .andExpect(jsonPath("$.trained").isEmpty())
+                .andExpect(jsonPath("$.trained").hasJsonPath());
+    }
+
+    @Test
+    void aTrainedRequestShowsTheWorkersTrained() throws Exception {
+        given(query.training(PLAYER, REQUEST)).willReturn(training(
+                com.airlinemanager.staff.domain.model.TrainingStatus.TRAINED, 7));
+        mvc.perform(get("/api/staff/training/" + REQUEST).with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("TRAINED"))
+                .andExpect(jsonPath("$.trained").value(7));
+    }
+
+    @Test
+    void trainingErrors() throws Exception {
+        String body = "{\"area\":\"%s\",\"step\":\"%s\",\"workers\":%d}";
+        given(train.train(PLAYER, "MOON", "ENTRY", 1)).willThrow(
+                new com.airlinemanager.staff.domain.exception.InvalidAreaException("x"));
+        given(train.train(PLAYER, "GROUND", "CAPTAIN", 1)).willThrow(
+                new com.airlinemanager.staff.domain.exception.InvalidTrainingStepException("x"));
+        given(train.train(PLAYER, "GROUND", "ENTRY", 0)).willThrow(new InvalidWorkersException("x"));
+        given(train.train(PLAYER, "GROUND", "ENTRY", 999)).willThrow(
+                new com.airlinemanager.staff.domain.exception.NotEnoughTrainableWorkersException("x"));
+        given(train.train(PLAYER, "GROUND", "ENTRY", 2)).willThrow(
+                new com.airlinemanager.staff.domain.exception.TrainingPendingException("x"));
+        Object[][] cases = {
+                {"MOON", "ENTRY", 1, 400, "staff.invalid_area"},
+                {"GROUND", "CAPTAIN", 1, 400, "staff.invalid_training_step"},
+                {"GROUND", "ENTRY", 0, 400, "staff.invalid_workers"},
+                {"GROUND", "ENTRY", 999, 409, "staff.not_enough_trainable_workers"},
+                {"GROUND", "ENTRY", 2, 409, "staff.training_pending"}};
+        for (Object[] c : cases) {
+            mvc.perform(post("/api/staff/training").with(player()).contentType(MediaType.APPLICATION_JSON)
+                            .content(body.formatted(c[0], c[1], c[2])))
+                    .andExpect(status().is((int) c[3]))
+                    .andExpect(jsonPath("$.code").value(c[4]));
+        }
+        mvc.perform(get("/api/staff/training/not-a-uuid").with(player()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("staff.training_not_found"));
+        given(query.training(PLAYER, REQUEST)).willThrow(
+                new com.airlinemanager.staff.domain.exception.TrainingNotFoundException("x"));
+        mvc.perform(get("/api/staff/training/" + REQUEST).with(player()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("staff.training_not_found"));
+    }
+
+    @Test
+    void staffShowsLevelsTrainingAndManagers() throws Exception {
+        var levels = new com.airlinemanager.staff.domain.model.StaffLevels(0,
+                java.util.Map.of(com.airlinemanager.staff.domain.model.TrainingArea.GROUND, 7),
+                java.util.Map.of(com.airlinemanager.staff.domain.model.TrainingArea.GROUND, 2), 1);
+        var w = com.airlinemanager.staff.domain.model.Workforce.restore(PLAYER, 25, 6, 6, levels, Wages.defaults(),
+                Wages.defaults().dailyPayroll(27, levels), java.util.List.of(),
+                java.util.List.of(training(com.airlinemanager.staff.domain.model.TrainingStatus.PAYMENT_PENDING, 0)));
+        given(query.workforce(PLAYER)).willReturn(WorkforceView.of(w, Wages.defaults(),
+                com.airlinemanager.staff.domain.model.TrainingCosts.defaults()));
+        mvc.perform(get("/api/staff").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.permanentWorkers").value(10))
+                .andExpect(jsonPath("$.levels.recruits").value(0))
+                .andExpect(jsonPath("$.levels.entry.GROUND").value(7))
+                .andExpect(jsonPath("$.levels.entry.TECHNICAL").value(0))
+                .andExpect(jsonPath("$.levels.professional.GROUND").value(2))
+                .andExpect(jsonPath("$.levels.managers").value(1))
+                .andExpect(jsonPath("$.training.areas.length()").value(4))
+                .andExpect(jsonPath("$.training.areas[0].area").value("GROUND"))
+                .andExpect(jsonPath("$.training.areas[0].characteristics[0]").value("RELIABILITY"))
+                .andExpect(jsonPath("$.training.areas[0].characteristics[2]").value("VALUE_FOR_MONEY"))
+                .andExpect(jsonPath("$.training.areas[0].entry").value(7))
+                .andExpect(jsonPath("$.training.areas[0].professional").value(2))
+                .andExpect(jsonPath("$.training.areas[0].gauges.length()").value(3))
+                .andExpect(jsonPath("$.training.areas[0].gauges[0].characteristic").value("RELIABILITY"))
+                .andExpect(jsonPath("$.training.areas[0].gauges[0].units").value(9))
+                .andExpect(jsonPath("$.training.areas[0].gauges[0].size").value(40))
+                .andExpect(jsonPath("$.training.areas[0].gauges[0].points").value(0))
+                .andExpect(jsonPath("$.training.areas[0].gauges[2].units").value(1))
+                .andExpect(jsonPath("$.training.areas[3].area").value("TECHNICAL"))
+                .andExpect(jsonPath("$.training.points.SAFETY").value(0))
+                .andExpect(jsonPath("$.training.points.length()").value(6))
+                .andExpect(jsonPath("$.training.pending.requestId").value(REQUEST.toString()))
+                .andExpect(jsonPath("$.training.pending.status").value("PAYMENT_PENDING"))
+                .andExpect(jsonPath("$.managers.managers").value(1))
+                .andExpect(jsonPath("$.managers.coverPerManager").value(40))
+                .andExpect(jsonPath("$.managers.covered").value(9))
+                .andExpect(jsonPath("$.managers.savingPerDay").value(54))
+                .andExpect(jsonPath("$.managers.overRatio").value(false))
+                .andExpect(jsonPath("$.managers.surchargePerDay").value(0))
+                .andExpect(jsonPath("$.wages.entryPerDay").value(70))
+                .andExpect(jsonPath("$.wages.professionalPerDay").value(85))
+                .andExpect(jsonPath("$.wages.managerPerDay").value(160))
+                .andExpect(jsonPath("$.wages.trainingCost.ENTRY").value(400))
+                .andExpect(jsonPath("$.wages.trainingCost.PROFESSIONAL").value(900))
+                .andExpect(jsonPath("$.wages.trainingCost.MANAGER").value(2_500));
+    }
+
+    @Test
+    void beforeTheFirstAssetTheTrainingBlockHasNoPendingTraining() throws Exception {
+        given(query.workforce(PLAYER)).willReturn(WorkforceView.empty(Wages.defaults()));
+        mvc.perform(get("/api/staff").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.training.pending").isEmpty())
+                .andExpect(jsonPath("$.training.areas.length()").value(4))
+                .andExpect(jsonPath("$.managers.managers").value(0))
+                .andExpect(jsonPath("$.managers.overRatio").value(false));
     }
 }

@@ -17,7 +17,8 @@ import java.util.List;
 import static com.airlinemanager.wallet.contract.pact.MoneyRequests.CREDIT;
 import static com.airlinemanager.wallet.contract.pact.MoneyRequests.DEBIT;
 
-/** Consumer pact wallet-service ← staff-service (round 10 brief, B4): hiring, payroll and their refund, in CASH. */
+/** Consumer pact wallet-service ← staff-service (round 10 brief, B4): hiring, payroll and their refund, in CASH;
+ * round 12 (ADR 0041) adds {@code staff.training}. */
 @Tag("pact-consumer")
 @PactConsumerTest
 @PactTestFor(providerName = "staff-service", providerType = ProviderType.ASYNCH, pactVersion = PactSpecVersion.V4)
@@ -26,6 +27,7 @@ class StaffCommandsPactTest {
     static final List<Request> REQUESTS = List.of(
             new Request(DEBIT, "staff.hiring", "CASH"),
             new Request(DEBIT, "staff.payroll", "CASH"),
+            new Request(DEBIT, "staff.training", "CASH"),
             new Request(CREDIT, "staff.refund", "CASH"));
 
     @Pact(consumer = "wallet-service")

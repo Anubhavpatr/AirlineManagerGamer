@@ -5,6 +5,7 @@ import com.airlinemanager.operations.application.port.out.FlownAircraftReplica;
 import com.airlinemanager.operations.application.port.out.RouteMarketRepository;
 import com.airlinemanager.operations.application.port.out.ServiceSettingsRepository;
 import com.airlinemanager.operations.application.port.out.SpendingLevels;
+import com.airlinemanager.operations.application.port.out.TrainingPointsHistory;
 import com.airlinemanager.operations.domain.model.Characteristic;
 import com.airlinemanager.operations.domain.model.CharacteristicValues;
 import com.airlinemanager.operations.domain.model.CharacteristicsRule;
@@ -27,7 +28,8 @@ import java.util.Set;
 /**
  * Reads what one player's game day needs for the characteristics (round 9 brief, B3 and B4): the segments that
  * overlap the day, their route markets, the spending level in force that day, the allocated research points and
- * (round 11, brief S-b) the service settings in force that day, and derives the values and their effects. Plain reads in the caller's transaction (no locks); used by the
+ * (round 11, brief S-b) the service settings in force that day and (round 12, brief T-f) the staff training points
+ * in force that day, and derives the values and their effects. Plain reads in the caller's transaction (no locks); used by the
  * settlement, the characteristics query and the market view, so the player is shown what is paid.
  */
 public class DayCharacteristics {
@@ -37,25 +39,30 @@ public class DayCharacteristics {
     private final SpendingLevels spending;
     private final CharacteristicAllocations allocations;
     private final ServiceSettingsRepository services;
+    private final TrainingPointsHistory training;
     private final DaySettlement daySettlement;
     private final CharacteristicsRule rule;
 
     public DayCharacteristics(FlownAircraftReplica replica, RouteMarketRepository markets, SpendingLevels spending,
                               CharacteristicAllocations allocations, ServiceSettingsRepository services,
-                              DaySettlement daySettlement, CharacteristicsRule rule) {
+                              TrainingPointsHistory training, DaySettlement daySettlement, CharacteristicsRule rule) {
         this.replica = replica;
         this.markets = markets;
         this.spending = spending;
         this.allocations = allocations;
         this.services = services;
+        this.training = training;
         this.daySettlement = daySettlement;
         this.rule = rule;
     }
 
-    /** One player's game day: its inputs, values and effects. */
+    /**
+     * One player's game day: its inputs, values and effects. {@code training}: {@code T[c]} in force that day (all
+     * six characteristics, round 12).
+     */
     public record Day(LocalDate day, List<FlownSegment> segments, Map<RouteId, RouteMarket> markets,
                       SpendingLevel level, Map<Characteristic, Integer> allocated, ServiceSettings services,
-                      CharacteristicValues values, DayEffects effects) {
+                      CharacteristicValues values, DayEffects effects, Map<Characteristic, Integer> training) {
     }
 
     public Day of(PlayerId playerId, LocalDate day) {
@@ -67,10 +74,16 @@ public class DayCharacteristics {
         SpendingLevel level = spending.levelOn(playerId, day);
         Map<Characteristic, Integer> allocated = allocations.totals(playerId);
         ServiceSettings settings = services.settingsOn(playerId, day);
+        Map<Characteristic, Integer> trained = training.pointsOn(playerId, day);
         CharacteristicValues values = rule.compute(daySettlement.flightsOn(day, segments, byRoute), level, allocated,
-                settings.points());
+                settings.points(), trained);
         return new Day(day, segments, byRoute, level, allocated, settings, values,
-                rule.effects(values, level, settings.costPerPassenger()));
+                rule.effects(values, level, settings.costPerPassenger()), trained);
+    }
+
+    /** {@code T[c]} in force on {@code day}, all six characteristics (plain read; round 12). */
+    public Map<Characteristic, Integer> trainingOn(PlayerId playerId, LocalDate day) {
+        return training.pointsOn(playerId, day);
     }
 
     /** The service settings in force on {@code day} (plain read). */

@@ -54,6 +54,8 @@ in [`docs/adr/`](docs/adr/):
 | [0042](docs/adr/0042-market-loans-rating-and-forecast.md) | Financial-markets loans, the credit rating, the structural forecast |
 | [0043](docs/adr/0043-frontend-training-market-loans-forecast.md) | Frontend training and managers, market loans, rating and forecast |
 | [0044](docs/adr/0044-cargo-context.md) | Cargo context: freighters' tonnes, rates, cargo services, the daily cargo settlement |
+| [0045](docs/adr/0045-cargo-upstream-and-staff-perks.md) | Cargo research track, freighters in fleet, the passenger demand penalty, staff research perks |
+| [0046](docs/adr/0046-frontend-cargo.md) | Frontend cargo page, freighters in the fleet forms, staff perks |
 
 ## Layout
 
@@ -80,7 +82,7 @@ services/
   banking-service/      Banking: banks, daily rates, loans and weekly installments         :8091
   staff-service/        Staff: jobs per asset, agency/permanent staff, hiring, payroll     :8092
   cargo-service/        Cargo: tonnes and rates per route, cargo services, daily settlement :8093
-frontend/web/           Vite + React + TypeScript (Home, Network, Fleet, Operations, Research, Bank, Standing, Staff) :3000
+frontend/web/           Vite + React + TypeScript (Home, Network, Fleet, Operations, Research, Bank, Standing, Staff, Services, Cargo) :3000
 docker-compose.yml      postgres + kafka + all services + frontend
 docker-compose-small.yml  postgres + kafka only, for services run on the host
 scripts/e2e-smoke.sh    end-to-end smoke test through the gateway (curl + jq; used by CI)
@@ -289,7 +291,9 @@ field or calls a new endpoint, add the interaction and the provider `@State`, ru
    structural profit, retirement errors and the loan extension (round 10), the twelve services, a
    setting change with its cooldown and lock, and a 3-aircraft order with its discount and one debit
    (round 11), training to entry, professional and manager with the managers' cover and saving, the
-   credit rating, the four-day structural forecast and a market loan judged on its forecast day (round 12).
+   credit rating, the four-day structural forecast and a market loan judged on its forecast day (round 12),
+   cargo locked then researched, a freighter flying a settled cargo day, the passenger demand penalty
+   and the staff hiring perk (round 13).
    Logs of every service are printed on failure. It does not gate the image job yet.
 6. **Images:** builds a Docker image for each service and the frontend. On a push to `main`
    they are pushed to `ghcr.io/<owner>/airline-manager-<service>`, tagged `sha-<commit>` and

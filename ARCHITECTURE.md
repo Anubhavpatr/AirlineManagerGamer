@@ -1072,6 +1072,10 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 **consumer** tests (tag `pact-consumer`) run with `./gradlew pactConsumerTests`; the frontend's with
 `cd frontend/web && npm run test:pact` (excluded from `npm test`).
 
+**End-to-end steps must be possible in the game's rules.** Check an aircraft step against fleet's `FitRule`
+(range and runway category) and its cost against the player's cash and R$ before a brief freezes it: round 13's
+brief put a 2,200 km freighter on a 5,492 km route, and the smoke had to fly another one.
+
 ### The Pact layer (ADR 0033)
 
 - **Consumer side** (`<Provider>EventsPactTest`, `WorldHttpPactTest`, tag `pact-consumer`): the consumer
@@ -1115,6 +1119,8 @@ accounts created before the outbox existed (`occurredAt` = account creation time
 - **A state name shared by two features of one provider** (round 12: operations' "… has no game day yet" serves
   the characteristics and the forecast): Pact JVM runs every `@State` method of that name, so each method stubs
   only its own port and never resets another's. Prefer a new name; share one only when the brief freezes it.
+- **Size after round 13:** 13 `web-*.json` files with 259 interactions and 52 message and service-to-service
+  files. Cargo (round 13) has one state per result status, per cooldown and per lock ([ADR 0044](docs/adr/0044-cargo-context.md)).
 - Hand-written contract tests are removed only case by case, when every variant is an interaction (ADR 0034
   lists them with verdicts). Schema tests stay for invalid input; client behaviour (URL encoding, broken
   bodies) stays in the fetch-mocked tests.
@@ -1179,7 +1185,9 @@ starts with a failing test. Do not mock domain objects.
     steps 2, 3 or 8: a new migration with the next free number, the new aggregate and its JPA entity, its
     jobs with leases and ADR 0019 rows, the new effect kinds or fields added to section 7, and the same pact
     work as steps 10 and 11. Prefer this when the new rules share the context's language and data; a new
-    context is for a new language (round 10's staff).
+    context is for a new language (round 10's staff, round 13's cargo).
+13. `scripts/e2e-smoke.sh` and the `e2e` job of `ci.yml` get the new service too: its port in the health wait, its
+    job interval in the job's `.env` (round 13: `8093`, `CARGO_SETTLEMENT_INTERVAL=PT2S`). The integrator does it.
 
 ---
 
@@ -1217,13 +1225,17 @@ When you work in this repository:
   parent id and the step number) so a retry cannot create it twice, write both in one mini transaction, and
   document the lock order in ADR 0019.
 - **A replica that feeds the daily settlement applies from the next game day** (services, round 11; training
-  points, round 12): store rows keyed by `effective_from_game_day` (the game day of the source's timestamp + 1),
+  points, round 12; the cargo demand penalty, round 13): store rows keyed by `effective_from_game_day` (the game day of the source's timestamp + 1),
   insert-if-absent then `PESSIMISTIC_WRITE`, the newer timestamp wins, and the settlement of day `D` reads the
   newest row with `effective_from_game_day <= D`. A settled day is never recomputed.
 - **A listener that records a fact and then acts on it** (round 12: banking records the structural profit, then
   judges due forecasts) runs two mini transactions, each idempotent on its own (inbox or insert-if-absent for
   the first, a domain re-check such as `judged_at` for the second), so a redelivery after a crash between them
   completes the second step without repeating the first.
+- **Two contexts that settle the same game day run in no fixed order.** Never read another context's result of
+  the day being settled; carry it one day later (round 14: cargo in the structural profit).
+- **An unnamed CHECK is dropped by its definition** (`pg_get_constraintdef`), never by a guessed name, and the
+  migration raises an exception when it does not find exactly the ones it expects (fleet `V9`, research `V3`).
 - **Validate in value objects**, not only with Bean Validation on DTOs (DTO validation is for
   request shape; value objects guard domain invariants).
 - Name things with the ubiquitous language in section 3. Do not invent synonyms
@@ -1279,5 +1291,6 @@ When you work in this repository:
 | 10 | Frontend pacts (pact-js 17.1.4, consumer `web`, 172 interactions in 12 `web-*.json` files, no broker) and the first replacements of hand-written contract tests ([ADR 0034](docs/adr/0034-frontend-pacts-and-broker.md)); `staff-service` (8092: jobs per asset, agency and permanent workers, hiring, daily payroll; [ADR 0035](docs/adr/0035-staff-context.md)) and the payroll in the structural profit, loan term extension, wallet `staff` category ([ADR 0036](docs/adr/0036-payroll-and-loan-extension.md)); `/staff`, extend control, payroll column ([ADR 0037](docs/adr/0037-frontend-staff-and-loan-extension.md)); Node 24; [brief](docs/next/round-10-brief.md) | done (merged; builders' fast checks green; the `contracts` job with npm, Testcontainers suites and the extended `e2e` pending in CI) |
 | 11 | Twelve passenger services in operations (settings −2..+2 from the next game day, points into the characteristics, a cost per passenger) and the `SERVICES` research track ([ADR 0038](docs/adr/0038-services.md)); multiple-aircraft orders (1 to 10, one debit, a fulfilment job creating one aircraft per mini transaction) with a purchase discount whose cap research raises ([ADR 0039](docs/adr/0039-multiple-aircraft-orders.md)); `/services`, the order quantity and the Home crisis card ([ADR 0040](docs/adr/0040-frontend-services-orders-crisis.md)); no new service; [brief](docs/next/round-11-brief.md) | done (merged; builders' fast checks green; the `contracts` job, Testcontainers suites and the extended `e2e` pending in CI) |
 | 12 | Staff training (levels, four areas, gauges into characteristic points) and managers, `staff.TrainingPointsChanged` into operations ([ADR 0041](docs/adr/0041-staff-training-and-managers.md)); financial-markets loans with a C to AAA rating judged on the player's structural-profit forecast eight days ahead, and the structural forecast by column in operations ([ADR 0042](docs/adr/0042-market-loans-rating-and-forecast.md)); `/staff` training and managers, `/bank` market loans, rating and forecast ([ADR 0043](docs/adr/0043-frontend-training-market-loans-forecast.md)); one provider state per variant (P12); no new service; [brief](docs/next/round-12-brief.md) | done (merged; builders' module builds and pact runs green; the `contracts` job, Testcontainers suites and the extended `e2e` pending in CI) |
-| 13 | `cargo-service` (8093): cargo markets on the player's routes, freight aircraft from fleet, cargo rates, six cargo services and two cargo characteristics, a daily cargo result through the wallet, a passenger-demand penalty into operations; the cargo research track; staff research perks (hiring and training discounts, manager cover) as general research effects into staff; [brief](docs/next/round-13-brief.md) | next (brief) |
+| 13 | `cargo-service` (8093): cargo markets on the player's routes, freight aircraft from fleet, cargo rates, six cargo services and two cargo characteristics, a daily cargo result through the wallet, a passenger-demand penalty into operations; the cargo research track; staff research perks (hiring and training discounts, manager cover) as general research effects into staff ([ADR 0044](docs/adr/0044-cargo-context.md), [0045](docs/adr/0045-cargo-upstream-and-staff-perks.md)); `/cargo`, freighters in the fleet forms, the perks line ([ADR 0046](docs/adr/0046-frontend-cargo.md)); [brief](docs/next/round-13-brief.md) | done (merged; the backend builders' module builds and pact runs green, the frontend's last full test run not clean; the `contracts` job, Testcontainers suites and the extended `e2e` pending in CI) |
+| 14 | Cargo and weekly taxes (brackets, a cargo credit, instalments by research) in the structural profit and the forecast (ADR 0047); the cargo day event, belly cargo, the cargo bonus research, cargo on Home (ADR 0048); frontend (ADR 0049); no new service; [brief](docs/next/round-14-brief.md) | next (brief) |
 | – | Upgrade Spring Boot 3.3 → current supported line; switch JWT to asymmetric keys | |

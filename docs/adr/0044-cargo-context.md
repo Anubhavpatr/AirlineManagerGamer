@@ -90,8 +90,7 @@ Operations applies it.
   operations.
 - Cargo is not part of the structural profit, the stars, the ranking or the forecast yet. It moves there in round 14
   or later, together with belly cargo and the cargo bonus.
-- The wallet's answer carries no news for the player besides the row's status: an `UNPAID` day is a loss the player
-  did not pay.
+- A player without cash can fly freighters at a loss for free: an `UNPAID` day is never collected.
 
 ## Alternatives considered
 

@@ -11,13 +11,14 @@ import java.util.List;
  * A loan ({@code GET /api/banking/loans}, {@code /{loanId}}, {@code POST …/shorten}). {@code nextDueAt} is
  * a game instant (null unless {@code ACTIVE}); {@code paymentPending} is true while a request waits for
  * the wallet. {@code installments} and {@code repayments} oldest first; the list endpoint leaves them
- * out ({@code null}).
+ * out ({@code null}). Round 12, additive: {@code kind} ({@code EXPRESS | MARKET}) and {@code forecast} ({@code null}
+ * for an express loan).
  */
 record LoanResponse(String loanId, String bankId, String status, long principal, int annualRateBp, long charges,
                     long total, int termWeeks, long weeklyPayment, long remaining, int weeksLeft,
                     int consecutiveMisses, Instant nextDueAt, boolean paymentPending, Instant requestedAt,
                     Instant disbursedAt, Instant closedAt, Instant defaultedAt, List<InstallmentDto> installments,
-                    List<RepaymentDto> repayments) {
+                    List<RepaymentDto> repayments, String kind, ForecastDto forecast) {
 
     /** {@code dueAt}: game instant. */
     record InstallmentDto(int installment, long amount, long penalty, String status, Instant dueAt,
@@ -54,6 +55,6 @@ record LoanResponse(String loanId, String bankId, String status, long principal,
                 l.annualRateBp(), l.charges(), l.total(), l.termWeeks(), l.weeklyPayment(), l.remaining(),
                 l.weeksLeft(), l.consecutiveMisses(), nextDue, l.pendingKind().isPresent(), l.requestedAt(),
                 l.disbursedAt().orElse(null), l.closedAt().orElse(null), l.defaultedAt().orElse(null), installments,
-                repayments);
+                repayments, l.kind().name(), ForecastDto.from(l.forecast().orElse(null)));
     }
 }

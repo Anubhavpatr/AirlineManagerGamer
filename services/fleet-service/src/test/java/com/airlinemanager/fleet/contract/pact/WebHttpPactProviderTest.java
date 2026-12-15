@@ -212,6 +212,29 @@ class WebHttpPactProviderTest {
                 storedOrder(invocation.getArgument(1), OrderStatus.COMPLETED, ORDER_QUANTITY));
     }
 
+    // --- round 12 part 2 (finance agent, P12): one state per order status the screen distinguishes (brief M-e) ---
+
+    @State(LOGGED_IN + " and has a paid order")
+    void paidOrder() {
+        quotesAndOrdersAccepted();
+        given(orders.getOrder(eq(PLAYER), any())).willAnswer(invocation ->
+                storedOrder(invocation.getArgument(1), OrderStatus.PAID, 0));
+    }
+
+    @State(LOGGED_IN + " and has a rejected order")
+    void rejectedOrder() {
+        quotesAndOrdersAccepted();
+        given(orders.getOrder(eq(PLAYER), any())).willAnswer(invocation ->
+                storedOrder(invocation.getArgument(1), OrderStatus.REJECTED, 0));
+    }
+
+    @State(LOGGED_IN + " and has a timed-out order")
+    void timedOutOrder() {
+        quotesAndOrdersAccepted();
+        given(orders.getOrder(eq(PLAYER), any())).willAnswer(invocation ->
+                storedOrder(invocation.getArgument(1), OrderStatus.TIMED_OUT, 0));
+    }
+
     @State(LOGGED_IN + " and has an aircraft in service on route DXB-LHR")
     void inService() {
         given(fleet.listAircraft(PLAYER)).willReturn(List.of(IN_SERVICE));

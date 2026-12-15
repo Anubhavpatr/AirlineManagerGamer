@@ -107,4 +107,18 @@ class OperationsMessagePactProviderTest {
         return WIRE.message(new DailyResultUnpaid(id(), AT, RESULT_PLAYER, LocalDate.of(2026, 12, 13), 4_200,
                 "wallet.insufficient_funds", -3_000, 1_000, 4_000, 1_815, -4_815));
     }
+
+    // --- round 12 part 2 (finance agent): banking-service reads the structural profit (brief M-e) -------------
+
+    @PactVerifyProvider("operations.DailyResultSettled v1: structural profit")
+    MessageAndMetadata dailyResultSettledForBanking() {
+        return WIRE.message(new DailyResultSettled(id(), AT, RESULT_PLAYER, LocalDate.of(2026, 12, 13), 420_000,
+                310_000, 110_000, 1_250, 3, 1_815, 108_185, 0));
+    }
+
+    @PactVerifyProvider("operations.DailyResultUnpaid v1: structural profit")
+    MessageAndMetadata dailyResultUnpaidForBanking() {
+        return WIRE.message(new DailyResultUnpaid(id(), AT, RESULT_PLAYER, LocalDate.of(2026, 12, 13), 4_200,
+                "wallet.insufficient_funds", -3_000, 1_000, 4_000, 1_815, -4_815, 0));
+    }
 }

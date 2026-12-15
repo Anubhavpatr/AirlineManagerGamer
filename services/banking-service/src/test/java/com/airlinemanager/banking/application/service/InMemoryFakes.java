@@ -1,6 +1,11 @@
 package com.airlinemanager.banking.application.service;
 
 import com.airlinemanager.banking.application.port.out.BankCatalogue;
+import com.airlinemanager.banking.application.port.out.CreditRatings;
+import com.airlinemanager.banking.application.port.out.MarketForecasts;
+import com.airlinemanager.banking.application.port.out.StructuralProfits;
+import com.airlinemanager.banking.domain.model.CreditRating;
+import com.airlinemanager.banking.domain.model.MarketForecast;
 import com.airlinemanager.banking.application.port.out.GameClockRepository;
 import com.airlinemanager.banking.application.port.out.LoanRepository;
 import com.airlinemanager.banking.application.port.out.ProcessedEvents;
@@ -72,7 +77,7 @@ final class InMemoryFakes {
      * Stores snapshots (restored copies), so a test sees only what a service saved. {@code busy} loans are
      * "locked elsewhere" for the SKIP LOCKED reads.
      */
-    static final class Loans implements LoanRepository {
+    static class Loans implements LoanRepository {
         final Map<LoanId, Loan> rows = new LinkedHashMap<>();
         final Set<LoanId> busy = new HashSet<>();
         final List<PlayerId> playerLocks = new ArrayList<>();
@@ -153,12 +158,122 @@ final class InMemoryFakes {
             List<Repayment> repayments = l.repayments().stream().map(r -> Repayment.restore(r.number(), r.requestId(),
                     r.amount(), r.full(), r.requestedAt(), r.status(), r.cancelReason().orElse(null),
                     r.resolvedAt().orElse(null), r.refundRequestId().orElse(null))).toList();
-            return Loan.restore(l.id(), l.playerId(), l.bankId(), l.principal(), l.annualRateBp(), l.charges(),
+            Loan restored = Loan.restore(l.id(), l.playerId(), l.bankId(), l.principal(), l.annualRateBp(), l.charges(),
                     l.total(), l.termWeeks(), l.disburseRequestId(), l.requestedAt(), l.status(), l.weeklyPayment(),
                     l.remaining(), l.weeksLeft(), l.consecutiveMisses(), l.disbursementResends(),
                     l.disbursedAt().orElse(null), l.scheduledDueAt().orElse(null), l.nextAttemptAt().orElse(null),
                     l.closedAt().orElse(null), l.defaultedAt().orElse(null), l.pendingRequestId().orElse(null),
                     l.pendingKind().orElse(null), l.pendingSince().orElse(null), installments, repayments);
+            MarketForecast f = l.forecast().map(InMemoryFakes::copy).orElse(null);
+            return Loan.restore(restored, l.kind(), f);
+        }
+    }
+
+    static MarketForecast copy(MarketForecast f) {
+        return MarketForecast.restore(f.loanId(), f.playerId(), f.forecastGameDay(), f.forecast(),
+                f.actual().orElse(null), f.scoreChange().orElse(null), f.judgedAt().orElse(null));
+    }
+
+    /** Round 12: rating rows; {@code locks} records lock order with {@link #lockLog}. */
+    static final class Ratings implements CreditRatings {
+        final Map<PlayerId, CreditRating> rows = new HashMap<>();
+        final List<String> lockLog;
+
+        Ratings(List<String> lockLog) {
+            this.lockLog = lockLog;
+        }
+
+        @Override
+        public CreditRating lockOrCreate(PlayerId playerId, Instant now) {
+            lockLog.add("rating:" + playerId);
+            rows.putIfAbsent(playerId, CreditRating.start(playerId, now));
+            return copy(rows.get(playerId));
+        }
+
+        @Override
+        public Optional<CreditRating> find(PlayerId playerId) {
+            return Optional.ofNullable(rows.get(playerId)).map(Ratings::copy);
+        }
+
+        @Override
+        public void save(CreditRating rating) {
+            rows.put(rating.playerId(), copy(rating));
+        }
+
+        static CreditRating copy(CreditRating r) {
+            return CreditRating.restore(r.playerId(), r.score(), r.updatedAt());
+        }
+    }
+
+    /**
+     * Round 12: the judgement side of forecast rows, sharing the rows of {@link Loans} (the forecast is inserted
+     * with its loan). Judgements are kept here, keyed by loan id, and merged into reads.
+     */
+    static final class Forecasts implements MarketForecasts {
+        final Loans loans;
+        final Map<LoanId, MarketForecast> judged = new HashMap<>();
+        final List<String> lockLog;
+
+        Forecasts(Loans loans, List<String> lockLog) {
+            this.loans = loans;
+            this.lockLog = lockLog;
+        }
+
+        private List<MarketForecast> all() {
+            return loans.rows.values().stream().flatMap(l -> l.forecast().stream())
+                    .map(f -> copy(judged.getOrDefault(f.loanId(), f))).toList();
+        }
+
+        @Override
+        public Optional<MarketForecast> findPending(PlayerId playerId) {
+            return all().stream().filter(f -> f.playerId().equals(playerId) && !f.isJudged()).findFirst();
+        }
+
+        @Override
+        public List<MarketForecast> findDueUnjudgedForUpdate(PlayerId playerId, java.time.LocalDate gameDay) {
+            lockLog.add("forecasts:" + playerId);
+            return all().stream().filter(f -> f.playerId().equals(playerId) && !f.isJudged() && f.isDueBy(gameDay))
+                    .sorted(Comparator.comparing(f -> f.loanId().value())).toList();
+        }
+
+        @Override
+        public boolean saveJudgement(MarketForecast forecast) {
+            MarketForecast current = judged.get(forecast.loanId());
+            if (current != null && current.isJudged()) {
+                return false;
+            }
+            judged.put(forecast.loanId(), copy(forecast));
+            return true;
+        }
+
+        @Override
+        public List<MarketForecast> findByPlayer(PlayerId playerId) {
+            return all().stream().filter(f -> f.playerId().equals(playerId)).toList();
+        }
+    }
+
+    /** Round 12: the structural profit replica. */
+    static final class Profits implements StructuralProfits {
+        final Map<String, Long> rows = new HashMap<>();
+
+        @Override
+        public boolean insertIfAbsent(PlayerId playerId, java.time.LocalDate gameDay, long structuralProfit) {
+            return rows.putIfAbsent(playerId + "|" + gameDay, structuralProfit) == null;
+        }
+
+        @Override
+        public Optional<Long> find(PlayerId playerId, java.time.LocalDate gameDay) {
+            return Optional.ofNullable(rows.get(playerId + "|" + gameDay));
+        }
+
+        @Override
+        public boolean anyBetween(PlayerId playerId, java.time.LocalDate from, java.time.LocalDate to) {
+            for (java.time.LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+                if (rows.containsKey(playerId + "|" + d)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

@@ -1,0 +1,246 @@
+{
+  "consumer": {
+    "name": "banking-service"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "testname": "com.airlinemanager.banking.contract.pact.OperationsEventsPactTest.aSettledDayIsRecordedThenJudged(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "eeeeeeee-ffff-0000-1111-222222222222",
+          "aggregateType": "DailyResult",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "operations.DailyResultSettled",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "gameDay": "2026-12-13",
+            "playerId": "eeeeeeee-ffff-0000-1111-222222222222",
+            "structuralProfit": 108185
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "operations.DailyResultSettled v1: structural profit",
+      "key": "b7bafe92",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.gameDay": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.payload.structuralProfit": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "eeeeeeee-ffff-0000-1111-222222222222",
+        "topic": "operations.result.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    },
+    {
+      "comments": {
+        "testname": "com.airlinemanager.banking.contract.pact.OperationsEventsPactTest.anUnpaidDayIsRecordedThenJudged(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "eeeeeeee-ffff-0000-1111-222222222222",
+          "aggregateType": "DailyResult",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "operations.DailyResultUnpaid",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "gameDay": "2026-12-13",
+            "playerId": "eeeeeeee-ffff-0000-1111-222222222222",
+            "structuralProfit": -4815
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "operations.DailyResultUnpaid v1: structural profit",
+      "key": "ed2594a6",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.gameDay": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.payload.structuralProfit": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "eeeeeeee-ffff-0000-1111-222222222222",
+        "topic": "operations.result.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.7.7"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "operations-service"
+  }
+}

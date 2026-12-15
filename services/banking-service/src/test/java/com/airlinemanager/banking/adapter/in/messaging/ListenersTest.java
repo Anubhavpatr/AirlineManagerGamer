@@ -45,6 +45,15 @@ class ListenersTest {
         return CacheGameClockUseCase.Outcome.APPLIED;
     }, reader);
 
+    // Round 12 part 2: record, then judge (two mini transactions)
+    final OperationsEventsListener operations = new OperationsEventsListener(f -> {
+        calls.add(f);
+        return com.airlinemanager.banking.application.port.in.RecordStructuralProfitUseCase.Outcome.RECORDED;
+    }, (playerId, day) -> {
+        calls.add("judge " + playerId + " " + day);
+        return 0;
+    }, reader);
+
     final UUID eventId = UUID.randomUUID();
     final String player = UUID.randomUUID().toString();
 
@@ -151,5 +160,49 @@ class ListenersTest {
                 {"gameEpoch":"2031-01-01T00:00:00Z","startedAt":"2026-12-11T04:00:00Z","speed":60}
                 """)));
         assertThat(calls).singleElement().isInstanceOf(GameWorldStartedFact.class);
+    }
+
+    @Test
+    void dailyResultsAreRecordedThenJudged() throws Exception {
+        String settled = """
+                {"playerId":"%s","gameDay":"2031-01-09","revenue":10,"costs":5,"profit":5,"passengers":3,"routes":1,
+                 "loanCharges":1,"structuralProfit":-2,"payroll":6,"later":true}
+                """.formatted(player);
+        operations.onResultEvent(record(envelope("operations.DailyResultSettled", 1, settled)));
+        String unpaid = """
+                {"playerId":"%s","gameDay":"2031-01-10","amount":7,"reason":"wallet.insufficient_funds",
+                 "structuralProfit":-7}
+                """.formatted(player);
+        operations.onResultEvent(record(envelope("operations.DailyResultUnpaid", 1, unpaid)));
+        assertThat(calls).hasSize(4);
+        var first = (com.airlinemanager.banking.application.port.in.StructuralProfitFact) calls.get(0);
+        assertThat(first.eventId()).isEqualTo(eventId);
+        assertThat(first.playerId().toString()).isEqualTo(player);
+        assertThat(first.gameDay()).isEqualTo(java.time.LocalDate.of(2031, 1, 9));
+        assertThat(first.structuralProfit()).isEqualTo(-2L);
+        assertThat(calls.get(1)).isEqualTo("judge " + player + " 2031-01-09");
+        assertThat(calls.get(3)).isEqualTo("judge " + player + " 2031-01-10");
+    }
+
+    @Test
+    void aResultWithoutStructuralProfitIsStillJudged() throws Exception {
+        operations.onResultEvent(record(envelope("operations.DailyResultSettled", 1,
+                "{\"playerId\":\"%s\",\"gameDay\":\"2031-01-09\"}".formatted(player))));
+        var fact = (com.airlinemanager.banking.application.port.in.StructuralProfitFact) calls.get(0);
+        assertThat(fact.structuralProfit()).isNull();
+        assertThat(calls).hasSize(2);
+    }
+
+    @Test
+    void aResultWithoutPlayerOrDayIsUnprocessableAndOtherOperationsEventsAreIgnored() throws Exception {
+        assertThatThrownBy(() -> operations.onResultEvent(record(envelope("operations.DailyResultSettled", 1,
+                "{\"gameDay\":\"2031-01-09\"}")))).isInstanceOf(UnprocessableEventException.class);
+        assertThatThrownBy(() -> operations.onResultEvent(record(envelope("operations.DailyResultSettled", 1,
+                "{\"playerId\":\"%s\",\"gameDay\":\"yesterday\"}".formatted(player)))))
+                .isInstanceOf(UnprocessableEventException.class);
+        assertThatThrownBy(() -> operations.onResultEvent(record(envelope("operations.DailyResultSettled", 2,
+                "{}")))).isInstanceOf(UnprocessableEventException.class);
+        operations.onResultEvent(record(envelope("operations.FaresChanged", 1, "{}")));
+        assertThat(calls).isEmpty();
     }
 }

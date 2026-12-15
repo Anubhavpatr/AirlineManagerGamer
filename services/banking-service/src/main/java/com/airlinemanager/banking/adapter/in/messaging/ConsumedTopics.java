@@ -17,6 +17,11 @@ public final class ConsumedTopics {
     public static final String WORLD_EVENTS = "world.world.events.v1";
     public static final String GAME_WORLD_STARTED = "world.GameWorldStarted";
 
+    /** Round 12 (ADR 0042): structural profits of settled days, keyed by player id. */
+    public static final String OPERATIONS_RESULT_EVENTS = "operations.result.events.v1";
+    public static final String DAILY_RESULT_SETTLED = "operations.DailyResultSettled";
+    public static final String DAILY_RESULT_UNPAID = "operations.DailyResultUnpaid";
+
     private ConsumedTopics() {
     }
 }

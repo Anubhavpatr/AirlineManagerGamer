@@ -23,7 +23,10 @@ import com.airlinemanager.operations.application.port.in.MarketView;
 import com.airlinemanager.operations.application.port.in.RequestAuditUseCase;
 import com.airlinemanager.operations.application.port.in.RequestSimulationUseCase;
 import com.airlinemanager.operations.application.port.in.StudyView;
+import com.airlinemanager.operations.application.port.in.GetForecastQuery;
 import com.airlinemanager.operations.config.SecurityConfig;
+import com.airlinemanager.operations.domain.forecast.ForecastDay;
+import com.airlinemanager.operations.domain.forecast.StructuralForecast;
 import com.airlinemanager.operations.domain.exception.FareChangeCooldownException;
 import com.airlinemanager.operations.domain.exception.FareOutOfRangeException;
 import com.airlinemanager.operations.domain.exception.RouteClosedException;
@@ -131,6 +134,7 @@ class WebHttpPactProviderTest {
     @MockBean ChangeSpendingLevelUseCase spending;
     @MockBean GetServicesQuery services;
     @MockBean ChangeServiceSettingUseCase changeService;
+    @MockBean GetForecastQuery forecast; // round 12 part 2 (finance agent)
 
     @BeforeEach
     void target(PactVerificationContext context) {
@@ -237,6 +241,35 @@ class WebHttpPactProviderTest {
         var values = rule.compute(List.of(), level, allocated, Map.of(), training);
         given(characteristics.characteristics(PLAYER)).willReturn(new CharacteristicsView(MONDAY, level, CHANGEABLE,
                 values, allocated, rule.effects(values, level), Map.of(), training));
+    }
+
+    // --- round 12 part 2 (brief M-e, finance agent): the structural forecast ----------------------------------
+    // Today is MONDAY; the four days are Sunday (ACTUAL from its daily result, or ESTIMATE), Monday, Tuesday and the
+    // Tuesday after next (today + 8), each with the same loan charges (1,815) and payroll (1,200) as the replicas.
+
+    @State(LOGGED_IN + " and has a forecast")
+    void forecastWithYesterdaysResult() {
+        DailyResult sunday = DailyResult.settle(PLAYER, MONDAY.minusDays(1),
+                List.of(new RouteDayLine(ROUTE, 200, 26000, 9200)), 0, 1815, 1200, NOW);
+        given(forecast.forecast(PLAYER)).willReturn(new StructuralForecast(MONDAY, List.of(ForecastDay.actual(sunday),
+                estimate(MONDAY), estimate(MONDAY.plusDays(1)), estimate(MONDAY.plusDays(8)))));
+    }
+
+    @State(LOGGED_IN + " and has a forecast without yesterday's result")
+    void forecastWithoutYesterdaysResult() {
+        given(forecast.forecast(PLAYER)).willReturn(new StructuralForecast(MONDAY, List.of(
+                estimate(MONDAY.minusDays(1)), estimate(MONDAY), estimate(MONDAY.plusDays(1)),
+                estimate(MONDAY.plusDays(8)))));
+    }
+
+    /** Same string as the characteristics' state (round 9); Pact runs every {@code @State} method of a name. */
+    @State(LOGGED_IN + " and has no game day yet")
+    void forecastWithoutGameDay() {
+        given(forecast.forecast(PLAYER)).willReturn(StructuralForecast.none());
+    }
+
+    static ForecastDay estimate(LocalDate day) {
+        return ForecastDay.estimate(day, List.of(new RouteDayLine(ROUTE, 210, 27300, 9400)), 1815, 1200);
     }
 
     // --- services (round 11 brief S-e; the frontend agent writes the interactions) -----------------------

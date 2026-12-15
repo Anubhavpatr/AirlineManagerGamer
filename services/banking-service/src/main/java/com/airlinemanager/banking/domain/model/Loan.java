@@ -79,6 +79,8 @@ public final class Loan extends AggregateRoot<LoanId> {
     private Instant pendingSince;
     private final List<Installment> installments;
     private final List<Repayment> repayments;
+    private LoanKind kind = LoanKind.EXPRESS;
+    private MarketForecast forecast;
 
     private Loan(LoanId id, PlayerId playerId, BankId bankId, long principal, int annualRateBp, long charges, long total,
                  int termWeeks, RequestId disburseRequestId, Instant requestedAt, LoanStatus status, long weeklyPayment,
@@ -154,16 +156,71 @@ public final class Loan extends AggregateRoot<LoanId> {
             throw new AmountOverLimitException("At most " + bank.availableToBorrow(standing.outstandingAtBank())
                     + " can be borrowed from " + bank.id() + " now");
         }
+        return create(id, playerId, bank, quote, now, LoanKind.EXPRESS);
+    }
+
+    /** A new loan in {@code PENDING_DISBURSEMENT} with its disbursement credit; the caller has checked the standing. */
+    private static Loan create(LoanId id, PlayerId playerId, Bank bank, LoanQuote quote, Instant now, LoanKind kind) {
+        Preconditions.require(quote.bankId().equals(bank.id()), INVALID, "the quote is of this bank");
         RequestId disburse = LoanRequestIds.disbursement(Preconditions.requireNonNull(id, INVALID, "id is required"));
         Loan loan = new Loan(id, playerId, bank.id(), quote.principal(), quote.annualRateBp(), quote.charges(),
                 quote.total(), quote.termWeeks(), disburse, now, LoanStatus.PENDING_DISBURSEMENT, quote.weeklyPayment(),
                 quote.total(), quote.termWeeks(), 0, 0, null, null, null, null, null, disburse,
                 PaymentKind.DISBURSEMENT, now, List.of(), List.of());
+        loan.kind = kind;
         loan.registerEvent(new DisbursementRequested(UUID.randomUUID(), now, id, playerId, disburse, quote.principal()));
         return loan;
     }
 
-    /** Rehydrates from persistence. Records no events. */
+    /**
+     * Round 12 (brief M-b, ADR 0042): a market loan of {@code quote} (priced with the rating) at {@code bank}, with
+     * the player's {@code forecast} of the structural profit of {@code quote.forecastGameDay()}. Checked against the
+     * bank standing (unlocked, no defaulted loan; <b>not</b> the bank's express maximum: separate capacity) and the
+     * {@code market} standing, both read under the player's lock and the rating row's lock. Otherwise exactly an
+     * express loan: same disbursement saga, installments, repayments, shorten and extend, same events.
+     *
+     * @throws com.airlinemanager.banking.domain.exception.InvalidForecastException         {@code banking.invalid_forecast}
+     * @throws BankLockedException                                                           {@code banking.bank_locked}
+     * @throws DefaultedException                                                            {@code banking.defaulted}
+     * @throws com.airlinemanager.banking.domain.exception.ForecastPendingException          {@code banking.forecast_pending}
+     * @throws com.airlinemanager.banking.domain.exception.NoResultsYetException             {@code banking.no_results_yet}
+     * @throws com.airlinemanager.banking.domain.exception.MarketCapacityExceededException {@code banking.market_capacity_exceeded}
+     */
+    public static Loan takeMarket(LoanId id, PlayerId playerId, Bank bank, MarketQuote quote, BorrowerStanding standing,
+                                  MarketStanding market, Long forecast, Instant now) {
+        Preconditions.requireNonNull(quote, INVALID, "quote is required");
+        Preconditions.requireNonNull(market, INVALID, "market standing is required");
+        Preconditions.requireNonNull(bank, INVALID, "bank is required");
+        Preconditions.requireNonNull(standing, INVALID, "standing is required");
+        MarketForecast.requireValid(forecast);
+        if (!standing.bankUnlocked()) {
+            throw new BankLockedException("Bank " + bank.id() + " needs research " + bank.unlockResearchId());
+        }
+        if (standing.hasDefaultedLoan()) {
+            throw new DefaultedException("A defaulted loan must be repaid before a new loan");
+        }
+        market.requireCanBorrow(quote.quote().principal());
+        // Not checked against the bank's express maximum: market loans have their own capacity (brief M-a).
+        Loan loan = create(id, playerId, bank, quote.quote(), now, LoanKind.MARKET);
+        loan.forecast = MarketForecast.open(id, playerId, quote.forecastGameDay(), forecast);
+        return loan;
+    }
+
+    /**
+     * Rehydrates a loan of {@code kind} with its forecast (a market loan's, else {@code null}). Records no events.
+     */
+    public static Loan restore(Loan loan, LoanKind kind, MarketForecast forecast) {
+        Preconditions.requireNonNull(kind, INVALID, "kind is required");
+        Preconditions.require((kind == LoanKind.MARKET) == (forecast != null), INVALID,
+                "exactly a market loan has a forecast");
+        Preconditions.require(forecast == null || forecast.loanId().equals(loan.id), INVALID,
+                "the forecast is of this loan");
+        loan.kind = kind;
+        loan.forecast = forecast;
+        return loan;
+    }
+
+    /** Rehydrates an express loan from persistence. Records no events. */
     public static Loan restore(LoanId id, PlayerId playerId, BankId bankId, long principal, int annualRateBp,
                                long charges, long total, int termWeeks, RequestId disburseRequestId,
                                Instant requestedAt, LoanStatus status, long weeklyPayment, long remaining,
@@ -564,6 +621,10 @@ public final class Loan extends AggregateRoot<LoanId> {
     public Optional<Instant> pendingSince() { return Optional.ofNullable(pendingSince); }
     public List<Installment> installments() { return List.copyOf(installments); }
     public List<Repayment> repayments() { return List.copyOf(repayments); }
+    /** Round 12: {@code EXPRESS} unless taken as a market loan. */
+    public LoanKind kind() { return kind; }
+    /** Round 12: the forecast of a market loan (read-only here: the credit rating judges it). */
+    public Optional<MarketForecast> forecast() { return Optional.ofNullable(forecast); }
 
     @Override
     public boolean equals(Object o) {

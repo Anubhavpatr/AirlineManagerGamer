@@ -4,6 +4,10 @@ import com.airlinemanager.banking.domain.exception.AmountOverLimitException;
 import com.airlinemanager.banking.domain.exception.BankLockedException;
 import com.airlinemanager.banking.domain.exception.BankNotFoundException;
 import com.airlinemanager.banking.domain.exception.DefaultedException;
+import com.airlinemanager.banking.domain.exception.ForecastPendingException;
+import com.airlinemanager.banking.domain.exception.InvalidForecastException;
+import com.airlinemanager.banking.domain.exception.MarketCapacityExceededException;
+import com.airlinemanager.banking.domain.exception.NoResultsYetException;
 import com.airlinemanager.banking.domain.exception.InvalidAmountException;
 import com.airlinemanager.banking.domain.exception.InvalidTermException;
 import com.airlinemanager.banking.domain.exception.LoanNotActiveException;
@@ -45,11 +49,22 @@ class ApiExceptionHandler {
             Map.entry(AmountOverLimitException.class, HttpStatus.CONFLICT),
             Map.entry(DefaultedException.class, HttpStatus.CONFLICT),
             Map.entry(PaymentPendingException.class, HttpStatus.CONFLICT),
-            Map.entry(LoanNotActiveException.class, HttpStatus.CONFLICT));
+            Map.entry(LoanNotActiveException.class, HttpStatus.CONFLICT),
+            // Round 12 part 2 (brief M-d)
+            Map.entry(InvalidForecastException.class, HttpStatus.BAD_REQUEST),
+            Map.entry(ForecastPendingException.class, HttpStatus.CONFLICT),
+            Map.entry(MarketCapacityExceededException.class, HttpStatus.CONFLICT),
+            Map.entry(NoResultsYetException.class, HttpStatus.CONFLICT));
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomain(DomainException e) {
-        return problem(STATUS.getOrDefault(e.getClass(), HttpStatus.UNPROCESSABLE_ENTITY), e.code(), e.getMessage());
+        ProblemDetail problem = problem(STATUS.getOrDefault(e.getClass(), HttpStatus.UNPROCESSABLE_ENTITY), e.code(),
+                e.getMessage());
+        if (e instanceof MarketCapacityExceededException over) {
+            problem.setProperty("capacity", over.capacity());
+            problem.setProperty("outstanding", over.outstanding());
+        }
+        return problem;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

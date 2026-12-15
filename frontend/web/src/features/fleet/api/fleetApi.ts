@@ -35,7 +35,9 @@ export const AircraftModelSchema = z.object({
    */
   locked: z.boolean().nullable().optional(),
   /** Additive (round 8): the research that unlocks the model (`AIR-<modelId>`); null for models open from the start. */
-  unlockResearchId: z.string().nullable().optional()
+  unlockResearchId: z.string().nullable().optional(),
+  /** Additive (round 13, U-c): tonnes a freighter carries (its `cabinUnits` is 0); missing or 0 for a passenger model. */
+  cargoTonnes: z.number().int().min(0).optional()
 });
 export type AircraftModel = z.infer<typeof AircraftModelSchema>;
 
@@ -97,7 +99,9 @@ export const AircraftSchema = CabinLayoutSchema.extend({
   /** Additive (round 6): one round trip on the assigned route, in game minutes. Null when unassigned. */
   roundTripMinutes: z.number().int().positive().nullable().optional(),
   /** Additive (round 6): share of the week flown, a fraction 0..1 (rotations × round trip / 10,080). */
-  utilisation: z.number().min(0).nullable().optional()
+  utilisation: z.number().min(0).nullable().optional(),
+  /** Additive (round 13, U-c): tonnes a freighter carries (no seats); missing or 0 for a passenger aircraft. */
+  cargoTonnes: z.number().int().min(0).optional()
 });
 export type Aircraft = z.infer<typeof AircraftSchema>;
 

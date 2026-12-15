@@ -2,6 +2,7 @@ import { useId } from "react";
 import { formatAmount } from "../../../shared/lib/format";
 import { RouteView } from "../../network/api/networkApi";
 import { Aircraft, AircraftModel, AircraftStatus, CheckType } from "../api/fleetApi";
+import { cargoText, isFreighter } from "../model/freighter";
 import { ageBandText, cancelReasonText, STATUS_LABELS, WEAR_NO_TAKEOFF } from "../model/messages";
 import { routeName } from "./Catalogue";
 import { DeliveryCountdown } from "./DeliveryCountdown";
@@ -78,6 +79,7 @@ function AircraftCard({
   const assignedRoute = a.assignment ? routes.get(a.assignment.routeId) : undefined;
   const inService = a.status === "IN_SERVICE";
   const inDelivery = a.status === "IN_DELIVERY";
+  const freighter = isFreighter(a);
   /** Aircraft that have actions: in service, or on their way (all disabled with a reason). */
   const hasActions = inService || inDelivery;
 
@@ -90,7 +92,10 @@ function AircraftCard({
       : a.wearPercent >= WEAR_NO_TAKEOFF
         ? "Too worn to fly: run a check first."
         : null;
-  const cabinBlock = inDelivery
+  /** A freighter has no cabin, so no cabin action and no reason for one. */
+  const cabinBlock = freighter
+    ? null
+    : inDelivery
     ? IN_DELIVERY_REASON
     : a.assignment
       ? "Unassign the aircraft to change its cabin."
@@ -120,8 +125,8 @@ function AircraftCard({
 
       <dl className="route-card__facts">
         <div>
-          <dt>Seats</dt>
-          <dd>{seats(a)}</dd>
+          <dt>{freighter ? "Cargo" : "Seats"}</dt>
+          <dd>{freighter ? cargoText(a) : seats(a)}</dd>
         </div>
         {inService && (
           <>
@@ -224,15 +229,17 @@ function AircraftCard({
               Unassign
             </button>
           )}
-          <button
-            type="button"
-            className="button button--secondary button--small"
-            disabled={isBusy || cabinBlock !== null}
-            aria-describedby={describedBy(cabinBlock)}
-            onClick={() => onReconfigure(a)}
-          >
-            Reconfigure cabin
-          </button>
+          {!freighter && (
+            <button
+              type="button"
+              className="button button--secondary button--small"
+              disabled={isBusy || cabinBlock !== null}
+              aria-describedby={describedBy(cabinBlock)}
+              onClick={() => onReconfigure(a)}
+            >
+              Reconfigure cabin
+            </button>
+          )}
           {(["A", "D"] as const).map((type) => {
             const cost = model ? (type === "A" ? model.checkACost : model.checkDCost) : null;
             return (

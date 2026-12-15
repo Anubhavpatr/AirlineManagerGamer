@@ -4,6 +4,7 @@ import { formatAmount } from "../../../shared/lib/format";
 import { paths } from "../../../shared/routing/paths";
 import { RouteView } from "../../network/api/networkApi";
 import { AircraftModel } from "../api/fleetApi";
+import { cargoText, isFreighter } from "../model/freighter";
 import { haulClass, isModelLocked, lockedModelText, runwayText } from "../model/messages";
 import { ActiveRoutesState } from "../model/useActiveRoutes";
 import { CatalogueState } from "../model/useCatalogue";
@@ -95,6 +96,7 @@ export function Catalogue({ routes, routeId, onRouteChange, fitsOnly, onFitsOnly
         <ul className="model-list" aria-label="Aircraft models">
           {models.map((model) => {
             const locked = isModelLocked(model);
+            const freighter = isFreighter(model);
             const researchName = model.unlockResearchId ? (researchNames.get(model.unlockResearchId) ?? model.unlockResearchId) : null;
             return (
             <li key={model.modelId} className={`model-card${locked ? " model-card--locked" : ""}`} data-testid={`model-${model.modelId}`}>
@@ -113,6 +115,7 @@ export function Catalogue({ routes, routeId, onRouteChange, fitsOnly, onFitsOnly
               </div>
               <p className="model-card__maker">
                 {model.maker} · {haulClass(model)}
+                {freighter ? " freighter" : ""}
               </p>
               <dl className="route-card__facts">
                 <div>
@@ -128,9 +131,9 @@ export function Catalogue({ routes, routeId, onRouteChange, fitsOnly, onFitsOnly
                   <dd>{formatAmount(model.cruiseKmh)} km/h</dd>
                 </div>
                 <div>
-                  <dt>Cabin</dt>
+                  <dt>{freighter ? "Cargo" : "Cabin"}</dt>
                   <dd>
-                    {model.cabinUnits} units · ≤ {model.maxBusiness} Business · ≤ {model.maxFirst} First
+                    {freighter ? `${cargoText(model)} · no passengers` : `${model.cabinUnits} units · ≤ ${model.maxBusiness} Business · ≤ ${model.maxFirst} First`}
                   </dd>
                 </div>
                 <div>
@@ -162,7 +165,7 @@ export function Catalogue({ routes, routeId, onRouteChange, fitsOnly, onFitsOnly
                   aria-describedby={locked ? `${id}-${model.modelId}-lock` : undefined}
                   onClick={() => onChoose(model)}
                 >
-                  Choose seats and buy
+                  {freighter ? "Buy freighter" : "Choose seats and buy"}
                 </button>
               </div>
             </li>

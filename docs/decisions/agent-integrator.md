@@ -979,3 +979,84 @@ copied; every rule in the round 13 brief is marked source or ours.
 - The extended e2e (checked with `bash -n` only): training to manager with cover 9 and saving 54, the cash
   check with training debits, the BB rating, the four-day forecast, the market loan, `forecast_pending`, the
   judgement within 360 s.
+
+## Round 13 (integration of cargo, its upstream and staff perks, the cargo UI; round 14 brief)
+
+Integrator only: nothing was built, tested or run. Every verdict below is from reading; CI must prove it.
+
+### Waiting and merges
+
+All three DONE files existed at the first check; no polling was needed.
+
+| Order | Branch | Merge commit | Conflicts |
+|---|---|---|---|
+| 1 | `feature/cargo-upstream` | `c2c4d5a` | none |
+| 2 | `feature/cargo` | `86a67e2` | none |
+| 3 | `feature/cargo-ui` (had merged both) | `891b9bd` | `ARCHITECTURE.md` section 3, glossary row **Freighter**: kept the UI branch's combined row (both definitions, both ADR links) |
+
+Read after the merges: no conflict markers; no file deleted or renamed; the only migrations are the five new
+files; `git diff feature/cargo-ui HEAD` touches only ADR 0044 and two DONE files, so every code and pact file on
+`main` is what the frontend agent worked with. The untracked `qodana.yaml` and
+`.github/workflows/qodana_code_quality.yml` are not from this round and were left alone.
+
+### Checklist
+
+| # | Item | Verdict |
+|---|---|---|
+| a | Pacts: a script compared every file with `fb9c140`: no interaction removed or changed, no duplicates, all V4. Added: cargo ← fleet 2, network 3, research 2, wallet 3, world 1; operations ← cargo 1, ← fleet 1; staff ← research 1; wallet ← cargo 2; web: cargo 24, fleet 3, research 1, staff 1, wallet 1. Every message description has a provider method; every web state is in its provider's test; all nine C-f and five U-g states are used. The `*.pact.test.ts` files hold no `fetch`, `httpGet` or schema of their own. No existing contract test removed | PASS |
+| b | Migrations cargo `V1`, research `V3`, fleet `V9`, operations `V8`, staff `V3` exactly; none applied changed; unnamed CHECKs dropped by definition with an exception when not found; migration tests target their version and run "starts empty" first. Section 12 wiring: settings, `serviceModules`, compose, gateway (Java and three ymls), image matrix, local scripts, `.env.example`, README tables. The three rule test classes are in cargo, identical to staff's except the names | PASS; the missing README ADR rows 0045 and 0046 and the e2e wiring were added here |
+| c | `cargo.CargoServicesChanged` (only when the next day's penalty changes), `AircraftAssigned.cargoTonnes`, the new track and kinds of `ResearchCompleted`; topic, consumers and DLTs in section 7 | PASS |
+| d | Rules field by field: demand bands, reference rate and range, rate factor, both characteristics, capacity per weekday, costs, net, catalogue, locks, cooldowns, penalty 0..400 and its effective day, settlement and `UNPAID`; research rows; three freighters and the cabin XOR cargo CHECK; perks, discounts floored, cover 40 + bonus | PASS |
+| e | Paths, bodies, statuses and codes of C-e and the additive fields of fleet and staff match the records; `cargoApi.ts` matches `CargoResponse`, `CargoRouteResponse`, `CargoServicesResponse`, `CargoDayResponse` field by field | PASS |
+| f | No `synchronized`, Java lock, `@Version`, session lock, remote client or bare `@Scheduled` in the added main code; `KafkaTemplate` only in cargo's DLT error handler, as in every service; ADR 0019 has the cargo, operations, staff and job rows | PASS |
+| g | `cargoKeys` and `cargoMutations`; zod on every call; `/cargo`, its dock link and the Research links; freighter forms send zeros and hide the cabin; the preview mirrors C-b | PASS |
+| h | ADR 0044, 0045, 0046 once each | PASS |
+
+**No mismatch in code or pacts was found, so there is no `fix:` commit and no pact text was edited.** One mismatch
+was in the brief itself (decision 2).
+
+### Decisions (round 13, all taken without asking)
+
+1. Merge order and `--no-ff` as instructed.
+2. **e2e deviates from the brief's route:** it asks for a KF-20 on DXB-LHR, but a KF-20 flies 2,200 km and the route
+   is 5,492 km (`FitRule`), so the step could never pass. The smoke uses **DXB-BOM** (about 1,930 km). Now a rule in
+   ARCHITECTURE.md section 10.
+3. **e2e order:** the fourth player is registered before the round 8 steps, so its daily R$ budget (1,800,000 R$
+   needed, 200,000 a game day) grows while the other players run; its steps come before the market loan's
+   judgement, so both waits overlap. The penalty is polled, because `GET /api/cargo/services` shows today's value.
+   `timeout-minutes` 46 → 52, `CARGO_SETTLEMENT_INTERVAL=PT2S`, the health wait reaches 8093.
+4. The instructions speak of ten cargo services; the frozen brief has **six** and all three agents built six.
+   The brief counts.
+5. Accepted the agents' deviations: an older `completedAt` may still raise another perk kind (D10), the clamps of
+   D11, plain strings for `serviceId` and `group` in the cargo schema.
+6. **Round 14 scope:** cargo and weekly taxes go into the structural profit together, because both change the same
+   formula, result row and event. Ownership is split **by service**, so the two backend agents share no module. The
+   cargo net counts one day later, because both contexts settle the same midnight in no fixed order. No new
+   service: the tax base is operations' own data. The tax step runs inside the settlement, before a Monday is
+   settled, so no day can miss its tax.
+7. **Moved to round 15:** the airline value (three contexts must publish values first), rent (it waits for
+   leased aircraft), staff jobs by freighter tonnes. The forecast estimates no purchases or studies; `/bank` shows
+   last week's actual sums instead.
+
+### Help Center pages read for round 14 (2026-12-15)
+
+All answered HTTP 200 on the first attempt, so nothing was retried: the index and four category pages,
+`how-does-my-accounting-work`, `how-does-the-cash-flow-forecast-work`, `cash-flow`,
+`rd-how-to-develop-the-cargo-option`, `947`, `841`, `stars-characteristics`, `your-aircraft`,
+`rd-what-is-the-general-research-used-for`, `rd-how-does-research-work`, `general-ranking`, `my-airlines-profile`,
+`agenda`, `information-boards`, `airlines-manager-faq`, and two tutorials that are video only. There is no article of
+its own on taxes, rent or the airline value; the taxable income formula is only in a picture. The pages were read
+through a fetch tool that summarises them, so a builder who needs the exact wording should open the page.
+
+### Not verified locally (CI must prove)
+
+- `./gradlew build` on the merged tree, with every message and web provider verification.
+- The `contracts` job: both regenerations leave `contracts/pacts` byte-identical (65 files).
+- `./gradlew integrationTest`: `CargoIntegrationTest`, `CargoTrackMigrationTest`, `FreighterMigrationTest`,
+  `DemandPenaltyMigrationTest`, `ResearchPerksMigrationTest`. **None of the five new migrations has ever run on a real
+  PostgreSQL.**
+- **Frontend `npm test`: the agent's last full run did not finish and logged 8 failures** (NewRoutePage 2,
+  FleetPage 2, ServicesPage, StaffPage, BankPage, App routing). The same frontend sources passed 1,053 tests before
+  the backend merges, and NewRoutePage and BankPage have no round 13 change, so an overloaded machine is likely but
+  not confirmed. One `test:pact` run also failed `POST orders: fleet.model_locked` with `network.unreachable`.
+- The extended e2e (checked with `bash -n` only).

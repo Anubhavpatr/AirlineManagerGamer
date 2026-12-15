@@ -24,6 +24,7 @@ import com.airlinemanager.staff.domain.exception.TrainingNotFoundException;
 import com.airlinemanager.staff.domain.model.HiringRequest;
 import com.airlinemanager.staff.domain.model.HiringStatus;
 import com.airlinemanager.staff.domain.model.PlayerId;
+import com.airlinemanager.staff.domain.model.ResearchPerks;
 import com.airlinemanager.staff.domain.model.StaffLevels;
 import com.airlinemanager.staff.domain.model.TrainingArea;
 import com.airlinemanager.staff.domain.model.TrainingCosts;
@@ -205,5 +206,18 @@ class WebHttpPactProviderTest {
     @State(LOGGED_IN + " and has a timed-out training")
     void timedOutTraining() {
         stubTraining(() -> untrained(List.of(training(REQUEST, TrainingStatus.TIMED_OUT))), TrainingStatus.TIMED_OUT);
+    }
+
+    // --- round 13 (brief U-e and U-g, cargo upstream agent): research perks ---------------------------------
+
+    /** 37 jobs; 7 GROUND entry, 2 professionals and 1 manager (covering 9), with the three perks researched. */
+    @State(LOGGED_IN + " and has staff research perks")
+    void staffResearchPerks() {
+        ResearchPerks perks = new ResearchPerks(20, 25, 10);
+        Wages wages = perks.applyTo(WAGES);
+        StaffLevels levels = new StaffLevels(0, Map.of(TrainingArea.GROUND, 7), Map.of(TrainingArea.GROUND, 2), 1);
+        Workforce staff = Workforce.restore(PLAYER, 25, 6, 6, levels, wages, wages.dailyPayroll(27, levels), List.of(),
+                List.of());
+        given(query.workforce(PLAYER)).willReturn(WorkforceView.of(staff, wages, perks.applyTo(COSTS), perks));
     }
 }

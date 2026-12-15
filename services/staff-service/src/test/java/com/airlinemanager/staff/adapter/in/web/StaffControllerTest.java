@@ -13,6 +13,8 @@ import com.airlinemanager.staff.domain.exception.NotEnoughIdleWorkersException;
 import com.airlinemanager.staff.domain.model.HiringRequest;
 import com.airlinemanager.staff.domain.model.HiringStatus;
 import com.airlinemanager.staff.domain.model.PlayerId;
+import com.airlinemanager.staff.domain.model.ResearchPerks;
+import com.airlinemanager.staff.domain.model.TrainingCosts;
 import com.airlinemanager.staff.domain.model.Wages;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,7 +102,28 @@ class StaffControllerTest {
                 .andExpect(jsonPath("$.byAsset.aircraft").value(6))
                 .andExpect(jsonPath("$.pendingHiring.requestId").value(REQUEST.toString()))
                 .andExpect(jsonPath("$.pendingHiring.workers").value(10))
-                .andExpect(jsonPath("$.pendingHiring.cost").value(3_000));
+                .andExpect(jsonPath("$.pendingHiring.cost").value(3_000))
+                .andExpect(jsonPath("$.perks.hiringDiscountPercent").value(0))
+                .andExpect(jsonPath("$.perks.trainingDiscountPercent").value(0))
+                .andExpect(jsonPath("$.perks.managerCoverBonus").value(0))
+                .andExpect(jsonPath("$.managers.coverPerManager").value(40));
+    }
+
+    /** Round 13 (U-e): the perks and the effective values they give. */
+    @Test
+    void researchPerksAndTheEffectiveCosts() throws Exception {
+        ResearchPerks perks = new ResearchPerks(20, 25, 10);
+        given(query.workforce(PLAYER)).willReturn(WorkforceView.empty(perks.applyTo(Wages.defaults()),
+                perks.applyTo(TrainingCosts.defaults()), perks));
+        mvc.perform(get("/api/staff").with(player()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.perks.hiringDiscountPercent").value(20))
+                .andExpect(jsonPath("$.perks.trainingDiscountPercent").value(25))
+                .andExpect(jsonPath("$.perks.managerCoverBonus").value(10))
+                .andExpect(jsonPath("$.wages.hiringCost").value(240))
+                .andExpect(jsonPath("$.wages.trainingCost.ENTRY").value(300))
+                .andExpect(jsonPath("$.wages.trainingCost.MANAGER").value(1_875))
+                .andExpect(jsonPath("$.managers.coverPerManager").value(50));
     }
 
     @Test

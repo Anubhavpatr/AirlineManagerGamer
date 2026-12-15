@@ -39,9 +39,10 @@ import {
  * status value, and the order codes the page maps (`fleet.invalid_quantity`, `fleet.invalid_cabin`,
  * `fleet.model_locked`, `fleet.order_not_found`) on the frozen provider states. Fleet's provider echoes
  * any order id and prices from the request, so the examples here are ours. Round 12 (P12): `PAID`,
- * `REJECTED` and `TIMED_OUT` moved onto their own states and the order status is exact.
+ * `REJECTED` and `TIMED_OUT` moved onto their own states and the order status is exact. Round 13 (U-c,
+ * U-g): a freighter in the catalogue, in the list and as one aircraft (`cargoTonnes`, no seats).
  */
-const { boolean, eachLike, integer, number, regex, string } = MatchersV3;
+const { arrayContaining, boolean, eachLike, equal, integer, number, regex, string } = MatchersV3;
 const pact = webPact("fleet-service");
 
 const AIRCRAFT_ID = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e88";
@@ -415,4 +416,46 @@ describe("web -> fleet-service: multiple-aircraft orders (round 11)", () => {
     const missing = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e99";
     return failure(CATALOGUE, "GET /api/fleet/orders/{orderId}", "GET", `/api/fleet/orders/${missing}`, 404, FLEET_ERRORS.orderNotFound, () => getOrder(missing));
   });
+});
+
+describe("web -> fleet-service: freighters (round 13)", () => {
+  const IN_SERVICE = "has a freighter in service on route DXB-LHR";
+  const freighter = {
+    ...inService,
+    modelId: string("AF-60"),
+    modelName: string("Aerolis Hauler 60"),
+    economy: equal(0),
+    business: equal(0),
+    first: equal(0),
+    assignment: { routeId: string(ROUTE_ID), weeklyRotations: integer(7) },
+    pendingCheck: null,
+    cargoTonnes: integer(60)
+  };
+
+  it("GET models: a freighter", () =>
+    ok("sees a freighter in the catalogue", "GET /api/fleet/models: freighter", "GET", "/api/fleet/models", 200,
+      arrayContaining({
+        ...model,
+        modelId: equal("KF-20"),
+        name: string("Kestrel 20F"),
+        cabinUnits: equal(0),
+        maxBusiness: equal(0),
+        maxFirst: equal(0),
+        locked: boolean(true),
+        unlockResearchId: string("CRG-KF-20"),
+        cargoTonnes: equal(20)
+      }),
+      async () => {
+        expect((await listModels()).find((m) => m.modelId === "KF-20")).toMatchObject({ cabinUnits: 0, cargoTonnes: 20, unlockResearchId: "CRG-KF-20" });
+      }));
+
+  it("GET aircraft: a freighter", () =>
+    ok(IN_SERVICE, "GET /api/fleet/aircraft: freighter", "GET", "/api/fleet/aircraft", 200, eachLike(freighter, 1), async () => {
+      expect((await listAircraft())[0]).toMatchObject({ cargoTonnes: 60, economy: 0, business: 0, first: 0 });
+    }));
+
+  it("GET aircraft/{id}: a freighter", () =>
+    ok(IN_SERVICE, "GET /api/fleet/aircraft/{aircraftId}: freighter", "GET", aircraftPath, 200, freighter, async () => {
+      expect(await getAircraft(AIRCRAFT_ID)).toMatchObject({ cargoTonnes: 60, economy: 0, assignment: { weeklyRotations: 7 } });
+    }));
 });

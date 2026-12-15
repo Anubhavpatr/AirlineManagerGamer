@@ -1014,6 +1014,440 @@
       "type": "Synchronous/HTTP"
     },
     {
+      "description": "GET /api/research: cargo track",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and sees the cargo track"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/research"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "active": null,
+            "dailyBudget": 300000,
+            "items": [
+              {
+                "cost": 500000,
+                "durationSeconds": 600,
+                "effects": [
+                  {
+                    "kind": "AIRCRAFT_UNLOCK",
+                    "ref": "KF-20"
+                  }
+                ],
+                "kind": "AIRCRAFT",
+                "level": 1,
+                "name": "Kestrel 20F",
+                "prerequisites": [
+                  "GEN-CARGO-1"
+                ],
+                "researchId": "CRG-KF-20",
+                "status": "AVAILABLE",
+                "track": "CARGO"
+              },
+              {
+                "cost": 600000,
+                "durationSeconds": 900,
+                "effects": [
+                  {
+                    "kind": "CARGO_SERVICE_UNLOCK",
+                    "ref": "COLD_CHAIN:BUDGET"
+                  },
+                  {
+                    "kind": "CARGO_SERVICE_UNLOCK",
+                    "ref": "COLD_CHAIN:PREMIUM"
+                  }
+                ],
+                "kind": "SERVICE",
+                "level": 1,
+                "name": "Cold chain",
+                "prerequisites": [
+                  "GEN-CARGO-1"
+                ],
+                "researchId": "CRG-SVC-COLD_CHAIN",
+                "status": "AVAILABLE",
+                "track": "CARGO"
+              }
+            ],
+            "labLevel": 1,
+            "totals": {
+              "auditDiscountPercent": 10,
+              "cargoUnlocked": true,
+              "simulationDiscountPercent": 15
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.dailyBudget": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.items": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "arrayContains",
+                  "variants": [
+                    {
+                      "index": 0,
+                      "rules": {
+                        "$.cost": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.durationSeconds": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.effects": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "arrayContains",
+                              "variants": [
+                                {
+                                  "index": 0,
+                                  "rules": {
+                                    "$.kind": {
+                                      "combine": "AND",
+                                      "matchers": [
+                                        {
+                                          "match": "equality"
+                                        }
+                                      ]
+                                    },
+                                    "$.ref": {
+                                      "combine": "AND",
+                                      "matchers": [
+                                        {
+                                          "match": "equality"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "$.kind": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.level": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.name": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.prerequisites": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "arrayContains",
+                              "variants": [
+                                {
+                                  "index": 0,
+                                  "rules": {
+                                    "$": {
+                                      "combine": "AND",
+                                      "matchers": [
+                                        {
+                                          "match": "equality"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "$.researchId": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        },
+                        "$.status": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        },
+                        "$.track": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "index": 1,
+                      "rules": {
+                        "$.cost": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.durationSeconds": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.effects": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "arrayContains",
+                              "variants": [
+                                {
+                                  "index": 0,
+                                  "rules": {
+                                    "$.kind": {
+                                      "combine": "AND",
+                                      "matchers": [
+                                        {
+                                          "match": "equality"
+                                        }
+                                      ]
+                                    },
+                                    "$.ref": {
+                                      "combine": "AND",
+                                      "matchers": [
+                                        {
+                                          "match": "equality"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                {
+                                  "index": 1,
+                                  "rules": {
+                                    "$.kind": {
+                                      "combine": "AND",
+                                      "matchers": [
+                                        {
+                                          "match": "equality"
+                                        }
+                                      ]
+                                    },
+                                    "$.ref": {
+                                      "combine": "AND",
+                                      "matchers": [
+                                        {
+                                          "match": "equality"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "$.kind": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.level": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "integer"
+                            }
+                          ]
+                        },
+                        "$.name": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "type"
+                            }
+                          ]
+                        },
+                        "$.prerequisites": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "arrayContains",
+                              "variants": [
+                                {
+                                  "index": 0,
+                                  "rules": {
+                                    "$": {
+                                      "combine": "AND",
+                                      "matchers": [
+                                        {
+                                          "match": "equality"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "$.researchId": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        },
+                        "$.status": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "regex",
+                              "regex": "LOCKED|AVAILABLE|PAYMENT_PENDING|IN_PROGRESS|DONE"
+                            }
+                          ]
+                        },
+                        "$.track": {
+                          "combine": "AND",
+                          "matchers": [
+                            {
+                              "match": "equality"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "$.labLevel": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.totals.auditDiscountPercent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.totals.cargoUnlocked": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.totals.simulationDiscountPercent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
       "description": "POST /api/research/lab/conversions",
       "pending": false,
       "providerStates": [

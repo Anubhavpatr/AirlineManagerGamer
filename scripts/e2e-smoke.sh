@@ -41,6 +41,14 @@
 # A third, fresh player (the second cannot afford three aircraft) quotes 3 KS-40 at 300 bp off, orders them
 # (CI sets FLEET_ORDER_FULFILMENT_INTERVAL=PT5S), sees the order COMPLETED with three aircraft and one debit
 # for the total, and is refused 11 aircraft in one order.
+#
+# Round 12 (docs/next/round-12-brief.md): the first player trains its 10 recruits (round 10's hires) to ENTRY in
+# GROUND, then 2 of them to PROFESSIONAL and 1 professional to MANAGER (cover 9, saving 54 a day), and is refused
+# a training of 11 recruits; the training debits fall in the wallet's "staff" category, so the cash check holds.
+# The second player starts at BB (score 25), reads the four-day structural forecast and takes a 100,000 market
+# loan over 4 weeks with the today + 8 estimate as its forecast; a second one is refused while the first waits.
+# Its judgement (about nine game days, 4.5 min in CI) is awaited at the very end, after the round 11 player, with
+# a 360 s timeout. No new compose variable.
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -185,6 +193,16 @@ staff_matches() { # staff_matches JQ_FILTER (on GET /api/staff)
   [[ "$STATUS" == 200 ]] && jq -e "$1" <<<"$BODY" >/dev/null 2>&1
 }
 
+training_matches() { # training_matches AREA JQ_FILTER (on that area's block of GET /api/staff .training.areas)
+  api GET /api/staff
+  [[ "$STATUS" == 200 ]] && jq -e --arg a "$1" "any(.training.areas[]; .area == \$a and ($2))" <<<"$BODY" >/dev/null 2>&1
+}
+
+rating_matches() { # rating_matches JQ_FILTER (on GET /api/banking/rating; round 12)
+  api GET /api/banking/rating
+  [[ "$STATUS" == 200 ]] && jq -e "$1" <<<"$BODY" >/dev/null 2>&1
+}
+
 staff_debit_seen() { # staff_debit_seen REASON JQ_EXTRA: a DEBITED staff movement in the wallet history
   api GET '/api/wallets/me/transactions?currency=CASH&limit=100'
   [[ "$STATUS" == 200 ]] && jq -e --arg r "$1" "any(.items[]; .reason == \$r and .outcome == \"DEBITED\"
@@ -238,6 +256,18 @@ loan_charged_day_settled() {
 progression_matches() { # progression_matches PATH JQ_FILTER
   api GET "$1"
   [[ "$STATUS" == 200 ]] && jq -e "$2" <<<"$BODY" >/dev/null 2>&1
+}
+
+# train AREA STEP WORKERS COST_PER_WORKER: a training accepted, paid by the wallet and TRAINED with every
+# worker (round 12). Sets TRAINING_ID.
+train() {
+  api POST /api/staff/training "$(jq -nc --arg a "$1" --arg s "$2" --argjson w "$3" '{area: $a, step: $s, workers: $w}')"
+  expect_status 202
+  check ".status == \"PAYMENT_PENDING\" and .area == \"$1\" and .step == \"$2\" and .workers == $3
+         and .cost == $(($3 * $4)) and .trained == null and .requestId != null" "training $2 x $3 in $1 accepted"
+  TRAINING_ID="$(field .requestId)"
+  wait_until "training $2 x $3 in $1 TRAINED" status_is "/api/staff/training/${TRAINING_ID}" TRAINED
+  check ".trained == $3" "all $3 workers trained"
 }
 
 # register_and_login PREFIX: a fresh user; sets TOKEN and USERNAME.
@@ -579,6 +609,41 @@ api GET /api/operations/characteristics
 expect_status 200
 check '(.services | length) == 6' "the characteristics carry the services part (round 11, additive)"
 
+# ------------------------------------------- round 12: training and managers (first player, 10 recruits)
+
+step "Round 12: the 10 hired workers are recruits; train them to ENTRY in GROUND"
+wait_until "10 recruits, no manager, no training pending" staff_matches \
+  '.levels.recruits == 10 and .levels.managers == 0 and .training.pending == null
+   and (.training.areas | length) == 4 and .wages.trainingCost.ENTRY == 400'
+train GROUND ENTRY 10 400
+wait_until "10 entry workers in GROUND, no recruit left" staff_matches \
+  '.levels.recruits == 0 and .levels.entry.GROUND == 10 and .permanentWorkers == 10'
+wait_until "GROUND gauge A (RELIABILITY) at 10 units of 40, no points yet" training_matches GROUND \
+  '.entry == 10 and .professional == 0 and .gauges[0].characteristic == "RELIABILITY"
+   and .gauges[0].units == 10 and .gauges[0].size == 40 and .gauges[0].points == 0'
+wait_until "a staff.training debit of 4,000 in the staff category" staff_debit_seen staff.training '.requestedAmount == 4000'
+
+step "Round 12: 2 PROFESSIONAL in GROUND, then 1 MANAGER from GROUND"
+train GROUND PROFESSIONAL 2 900
+train GROUND MANAGER 1 2500
+wait_until "1 manager covering the other 9 workers, saving 54 a day" staff_matches \
+  '.levels.entry.GROUND == 8 and .levels.professional.GROUND == 1 and .levels.managers == 1
+   and .managers.managers == 1 and .managers.coverPerManager == 40 and .managers.covered == 9
+   and .managers.savingPerDay == 54 and .managers.overRatio == false and .managers.surchargePerDay == 0'
+
+step "Round 12: training 11 recruits is refused; the cash keeps the staff category"
+api POST /api/staff/training '{"area":"GROUND","step":"ENTRY","workers":11}'
+expect_status 409
+check '.code == "staff.not_enough_trainable_workers"' "11 recruits cannot be trained (none is left)"
+api POST /api/staff/training '{"area":"NOWHERE","step":"ENTRY","workers":1}'
+expect_status 400
+check '.code == "staff.invalid_area"' "an unknown area is refused"
+wait_until "cash equals the purchases and sale plus the settled flights and the staff debits (training included)" \
+  cash_matches_with_flights "$CASH_AFTER_AIRCRAFT2"
+api GET /api/operations/characteristics
+expect_status 200
+check '(.training | length) == 6' "the characteristics carry the training part (round 12, additive)"
+
 FIRST_USER="$USERNAME"
 
 # ------------------------------------------------- round 8: research and loans
@@ -779,6 +844,48 @@ check '.code == "banking.invalid_term"' "an extension past the longest term (${L
 
 SECOND_USER="$USERNAME"
 
+# ------------------------------- round 12: rating, structural forecast and a market loan (second player)
+
+step "Round 12: the second player's credit rating starts at BB, score 25"
+api GET /api/banking/rating
+expect_status 200
+check '.rating == "BB" and .score == 25 and .ratingFloor == 20 and .nextRatingAt == 30
+       and .marketCapacity == 500000 and .marketOutstanding == 0 and .pending == null and .judgements == []' \
+  "BB at 25, capacity 500,000, nothing pending"
+
+step "Round 12: the structural forecast has four days"
+api GET /api/operations/forecast
+expect_status 200
+check '.gameDay != null and (.days | length) == 4
+       and all(.days[]; .structuralProfit == .turnover - .flightCosts - .loanCharges - .payroll)
+       and all(.days[1:][]; .kind == "ESTIMATE") and (.days[0].kind == "ACTUAL" or .days[0].kind == "ESTIMATE")' \
+  "yesterday, today, tomorrow and today + 8, each with its five columns"
+MARKET_FORECAST="$(field '.days[3].structuralProfit')"
+[[ "$MARKET_FORECAST" =~ ^-?[0-9]+$ ]] || fail "no today + 8 estimate"
+echo "today + 8 estimate: ${MARKET_FORECAST}"
+
+step "Round 12: a 100,000 market loan over 4 weeks with the today + 8 estimate as its forecast"
+api GET '/api/banking/market-quote?bankId=MINIBANK&principal=100000&termWeeks=4'
+expect_status 200
+check '.bankId == "MINIBANK" and .principal == 100000 and .termWeeks == 4 and .rating == "BB"
+       and .ratingAdjustmentBp == 100 and .forecastGameDay != null' "the quote carries the BB adjustment (+100 bp)"
+MARKET_REQUEST="$(jq -nc --argjson f "$MARKET_FORECAST" '{bankId: "MINIBANK", principal: 100000, termWeeks: 4, forecast: $f}')"
+api POST /api/banking/market-loans "$MARKET_REQUEST"
+expect_status 202
+check ".kind == \"MARKET\" and .principal == 100000 and .forecast.forecast == ${MARKET_FORECAST}
+       and .forecast.actual == null and .forecast.scoreChange == null" "market loan accepted, its forecast unjudged"
+MARKET_LOAN_ID="$(field .loanId)"
+wait_until "the market loan is ACTIVE" status_is "/api/banking/loans/${MARKET_LOAN_ID}" ACTIVE
+check '.kind == "MARKET" and .forecast.scoreChange == null' "the loan is a market loan waiting for its forecast day"
+api POST /api/banking/market-loans "$MARKET_REQUEST"
+expect_status 409
+check '.code == "banking.forecast_pending"' "a second market loan is refused while the first forecast waits"
+api GET /api/banking/rating
+expect_status 200
+check ".pending.loanId == \"${MARKET_LOAN_ID}\" and .pending.forecast == ${MARKET_FORECAST}" "the rating shows the pending forecast"
+# The judgement needs about nine game days; it is awaited at the end, after the round 11 player.
+SECOND_TOKEN="$TOKEN"
+
 # ------------------------------------- round 11: multiple-aircraft orders (a third, fresh player)
 # The second player cannot afford three aircraft (MINIBANK lends at most 2,000,000 and the AL-140 took
 # 3,600,000), so the orders run with a fresh player: 5,000,000 CASH, no loan, no hub, no flights. Its new
@@ -833,5 +940,23 @@ api GET '/api/fleet/orders/quote?modelId=KS-40&quantity=11'
 expect_status 400
 check '.code == "fleet.invalid_quantity"' "the quote refuses 11 too"
 
+# ------------------------------------- round 12: the market loan's judgement (second player again)
+
+step "Round 12: the second player's forecast is judged once (about nine game days)"
+THIRD_USER="$USERNAME"
+TOKEN="$SECOND_TOKEN"
+SAVED_TIMEOUT="$TIMEOUT"
+TIMEOUT=$((TIMEOUT > 360 ? TIMEOUT : 360))
+wait_until "the market loan's forecast judged" rating_matches \
+  ".pending == null and any(.judgements[]; .loanId == \"${MARKET_LOAN_ID}\" and .scoreChange != null)"
+TIMEOUT="$SAVED_TIMEOUT"
+check "(.judgements | length) == 1 and .judgements[0].forecast == ${MARKET_FORECAST}
+       and (.judgements[0].scoreChange as \$c | [-10, -5, -2, 0, 2, 4] | any(. == \$c))
+       and .score == ([0, ([69, 25 + .judgements[0].scoreChange] | min)] | max)
+       and .judgements[0].ratingAfter == .rating" "judged once, one of the six score changes, the score moved by it"
+api GET "/api/banking/loans/${MARKET_LOAN_ID}"
+expect_status 200
+check '.kind == "MARKET" and .forecast.scoreChange != null' "the loan carries its judged forecast"
+
 echo
-echo "E2E SMOKE PASSED (users ${FIRST_USER}, ${SECOND_USER} and ${USERNAME})"
+echo "E2E SMOKE PASSED (users ${FIRST_USER}, ${SECOND_USER} and ${THIRD_USER})"

@@ -126,7 +126,8 @@ jobs:
   e2e:
     name: End-to-end smoke (docker compose)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Round 12: up to 6 more minutes for the market loan's judgement (about nine 30 s game days).
+    timeout-minutes: 46
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4

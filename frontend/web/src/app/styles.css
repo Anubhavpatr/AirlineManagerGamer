@@ -648,3 +648,10 @@ a.button { display: inline-block; text-decoration: none; text-align: center; }
 .forecast-table td, .forecast-table th { font-variant-numeric: tabular-nums; }
 .forecast-table__actual { color: var(--gain); font-size: 0.75rem; font-weight: 600; }
 .loan-card__kind { font-size: 0.75rem; color: var(--accent); }
+
+/* Cargo (round 13) */
+.cargo-characteristic { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.35rem; }
+.cargo-characteristic strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.cargo-characteristic span:last-child { font-size: 0.8rem; color: var(--muted); }
+.cargo-table { overflow-x: auto; }
+.cargo-table__sub { display: block; font-size: 0.75rem; color: var(--muted); }

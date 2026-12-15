@@ -53,4 +53,37 @@ decision below lists the question, what was chosen and why. The contract is
 
 ## Decisions
 
-(Appended as the work goes.)
+Every question answered "yes" / the (Recommended) option, per the standing rules.
+
+1. **Forecast row, two writers, disjoint columns.** The new `Loan` inserts `market_forecast`'s write-once columns;
+   the `CreditRating` writes only `actual`, `score_change`, `judged_at` (`UPDATE … WHERE judged_at IS NULL`).
+   One aggregate written per transaction holds. (ADR 0042.)
+2. **Lock orders.** Market loan: player advisory lock → `credit_rating` row. Judging: `credit_rating` row → due
+   forecast rows; never the player lock or a loan row. No cycle with the express paths (player → loan).
+3. **Judging reads the forecast day's own result.** The brief says judge when `forecast_game_day == gameDay`; we
+   judge every unjudged forecast with `forecast_game_day <= gameDay` using the `structural_profit_day` row of the
+   forecast's own day if it exists (it may arrive out of order), else as missing (−10, `actual` null). A forecast
+   whose day never settles therefore cannot block market loans forever.
+4. **Absent `structuralProfit`** in a result event: nothing recorded, the judging mini transaction still runs.
+5. **Results window** for `no_results_yet`: game days `today − 7 .. today` inclusive.
+6. **Market outstanding = `remaining`** of the player's market loans (charges included), the same measure the
+   express limit uses. Express limit counts only `EXPRESS` loans; market loans skip the bank's express maximum.
+7. **`C` adjustment (+200 bp)** kept in the table but never applied (capacity 0 refuses first).
+8. **Check order.** Quote: term/amount → `bank_locked` → `defaulted` → `no_results_yet` → capacity. Take:
+   term/amount → `invalid_forecast` → `bank_locked` → `defaulted` → `forecast_pending` → `no_results_yet` →
+   capacity. Request checks run before any lock.
+9. **`forecast` parsed as JSON node**: missing, null, fractional, text or out of ±10^12 → `banking.invalid_forecast`.
+10. **Extra partial unique index** `ux_market_forecast_pending (player_id) WHERE judged_at IS NULL` backs "one
+    unjudged forecast at a time" under the player lock.
+11. **`score_change` stores the band's raw change**; `ratingAfter` in the history is the replay from 25 with the
+    clamp, so it always matches `credit_rating.score`.
+12. **GET rating / market-quote never create a rating row** (read-only; an absent row reads as score 25).
+13. **Separate `MarketLoansController`** rather than growing `BankingController`.
+14. **Pact state "… and has no game day yet"** already exists in operations (characteristics); our forecast
+    method uses the same string in its own block. Verified in pact-jvm 4.7.7 that every `@State` method matching a
+    name runs, so both stubs apply.
+15. **Forecast `ACTUAL`** uses `DailyResults.findLatest(player, 2)` filtered on `today − 1`, so the existing port
+    is unchanged (new files only in operations).
+16. **Forecast estimates use today's replicas** of loan charges and payroll for every day (indicative).
+17. **Merge of `feature/training`**: no conflicts; both blocks kept in `UseCaseConfig` and `WebHttpPactProviderTest`.
+18. **ADR 0041 link** in ADR 0042 points to the training agent's ADR (on its branch; resolves after the merge).

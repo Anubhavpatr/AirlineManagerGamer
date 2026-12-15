@@ -1,6 +1,6 @@
 package com.airlinemanager.cargo.adapter.out.messaging;
 
-import com.airlinemanager.cargo.application.port.out.DomainEventPublisher;
+import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.cargo.domain.event.CargoLossRequested;
 import com.airlinemanager.cargo.domain.event.CargoRevenueRequested;
 import com.airlinemanager.cargo.domain.event.CargoServicesChanged;

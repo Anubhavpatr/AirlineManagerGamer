@@ -5,7 +5,7 @@ import com.airlinemanager.cargo.application.port.out.CargoCursorRepository;
 import com.airlinemanager.cargo.application.port.out.CargoDayRepository;
 import com.airlinemanager.cargo.application.port.out.CargoMarketRepository;
 import com.airlinemanager.cargo.application.port.out.CargoServicesRepository;
-import com.airlinemanager.cargo.application.port.out.DomainEventPublisher;
+import com.airlinemanager.domaincore.DomainEventPublisher;
 import com.airlinemanager.cargo.application.port.out.FreighterSegments;
 import com.airlinemanager.cargo.application.port.out.GameClockRepository;
 import com.airlinemanager.cargo.domain.model.CargoCursor;

@@ -291,7 +291,9 @@ class ProgressionIntegrationTest {
     void theMigrationIsTheOnlyOneAndTheCursorRowExists() {
         Flyway flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
                 POSTGRES.getPassword()).schemas("progression").load();
-        assertThat(flyway.info().applied()).extracting(m -> m.getVersion().getVersion()).containsExactly("1");
+        // The row "<< Flyway Schema Creation >>" is listed too and has no version.
+        assertThat(flyway.info().applied()).filteredOn(m -> m.getVersion() != null)
+                .extracting(m -> m.getVersion().getVersion()).containsExactly("1");
         assertThat(count("SELECT count(*) FROM progression.ranking_cursor WHERE id = 1")).isEqualTo(1);
     }
 

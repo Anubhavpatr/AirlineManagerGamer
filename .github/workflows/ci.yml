@@ -128,7 +128,8 @@ jobs:
     name: End-to-end smoke (docker compose)
     runs-on: ubuntu-latest
     # Round 12: up to 6 more minutes for the market loan's judgement (about nine 30 s game days).
-    timeout-minutes: 46
+    # Round 13: up to 6 more minutes for the cargo player (research budget, delivery, a settled cargo day).
+    timeout-minutes: 52
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
@@ -152,6 +153,8 @@ jobs:
             echo "STAFF_PAYROLL_INTERVAL=PT5S"
             # Round 11 (ADR 0039): create the aircraft of a paid order within 5 s.
             echo "FLEET_ORDER_FULFILMENT_INTERVAL=PT5S"
+            # Round 13 (ADR 0044): settle each complete cargo day within 2 s.
+            echo "CARGO_SETTLEMENT_INTERVAL=PT2S"
           } >> .env
           # Round 7: a fresh world runs at 2,880 game seconds per real second, so a game day passes in
           # 30 s and the smoke sees a daily result settled (only read when the world is first started).
@@ -176,10 +179,10 @@ jobs:
         run: docker compose up -d
       - name: Wait for the gateway and every service (5 minutes)
         run: |
-          # 8080 gateway, 8081 auth ... 8092 staff (host ports of docker-compose.yml)
+          # 8080 gateway, 8081 auth ... 8093 cargo (host ports of docker-compose.yml)
           for i in $(seq 1 60); do
             down=""
-            for port in $(seq 8080 8092); do
+            for port in $(seq 8080 8093); do
               curl -fsS -m 5 "http://localhost:${port}/actuator/health" > /dev/null 2>&1 || down="${down} ${port}"
             done
             if [ -z "$down" ]; then

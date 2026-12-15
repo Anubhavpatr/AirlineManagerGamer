@@ -49,6 +49,11 @@
 # loan over 4 weeks with the today + 8 estimate as its forecast; a second one is refused while the first waits.
 # Its judgement (about nine game days, 4.5 min in CI) is awaited at the very end, after the round 11 player, with
 # a 360 s timeout. No new compose variable.
+#
+# Round 13 (docs/next/round-13-brief.md): a fourth, fresh player runs cargo. It is registered before the round 8
+# steps and left alone, so its daily R$ budget (200,000) grows meanwhile; its steps run after the round 11 player and
+# need 1,800,000 R$ for GEN-CARGO-1, CRG-KF-20 and GEN-STAFF-1. The freighter flies DXB-BOM (about 1,930 km), not the
+# brief's DXB-LHR: a KF-20 has a range of 2,200 km. CI sets CARGO_SETTLEMENT_INTERVAL=PT2S.
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -268,6 +273,28 @@ train() {
   TRAINING_ID="$(field .requestId)"
   wait_until "training $2 x $3 in $1 TRAINED" status_is "/api/staff/training/${TRAINING_ID}" TRAINED
   check ".trained == $3" "all $3 workers trained"
+}
+
+cargo_matches() { # cargo_matches PATH_SUFFIX JQ_FILTER (on GET /api/cargo<suffix>; round 13)
+  api GET "/api/cargo$1"
+  [[ "$STATUS" == 200 ]] && jq -e "$2" <<<"$BODY" >/dev/null 2>&1
+}
+
+cargo_revenue_credited() {
+  api GET '/api/wallets/me/transactions?currency=CASH&limit=100'
+  [[ "$STATUS" == 200 ]] && jq -e 'any(.items[]; .reason == "cargo.revenue" and .outcome == "CREDITED"
+                                          and .amount > 0 and .category == "cargo")' <<<"$BODY" >/dev/null 2>&1
+}
+
+# do_research RESEARCH_ID COST: wait for the R$, start the research and wait until it is DONE (round 13).
+do_research() {
+  local saved="$TIMEOUT"
+  TIMEOUT=$((TIMEOUT > 360 ? TIMEOUT : 360))
+  wait_until "the R$ budget reaches $2 for $1" wallet_matches ".researchPoints >= $2"
+  TIMEOUT="$saved"
+  api POST "/api/research/$1/start"
+  expect_status 202
+  wait_until "$1 DONE (test duration)" status_is "/api/research/$1" DONE
 }
 
 # register_and_login PREFIX: a fresh user; sets TOKEN and USERNAME.
@@ -648,6 +675,12 @@ FIRST_USER="$USERNAME"
 
 # ------------------------------------------------- round 8: research and loans
 
+step "Round 13: register the cargo player early, its R$ budget grows while the other players run"
+register_and_login e2e_r13
+wait_until "wallet opened" wallet_matches '.cash > 0'
+FOURTH_USER="$USERNAME"
+FOURTH_TOKEN="$TOKEN"
+
 step "Round 8: a second, fresh player"
 register_and_login e2e_r8
 wait_until "wallet opened" wallet_matches '.cash > 0'
@@ -940,10 +973,79 @@ api GET '/api/fleet/orders/quote?modelId=KS-40&quantity=11'
 expect_status 400
 check '.code == "fleet.invalid_quantity"' "the quote refuses 11 too"
 
+THIRD_USER="$USERNAME"
+
+# ------------------------------------- round 13: cargo and the staff perks (the fourth player)
+
+step "Round 13: a hub at DXB and a route to BOM; cargo is locked"
+TOKEN="$FOURTH_TOKEN"
+api POST /api/network/hubs '{"iata":"DXB"}'
+expect_status 202
+api POST /api/network/routes '{"from":"DXB","to":"BOM"}'
+expect_status 202
+CARGO_ROUTE_ID="$(field .routeId)"
+wait_until "route DXB-BOM ACTIVE" status_is "/api/network/routes/${CARGO_ROUTE_ID}" ACTIVE
+wait_until "cargo knows the route, still locked" cargo_matches "" \
+  ".unlocked == false and any(.routes[]; .routeId == \"${CARGO_ROUTE_ID}\" and .demandPerDay > 0
+   and .rate == .referenceRate and .nextRate == null and .capacityPerDay == 0 and .freighters == 0)"
+check '.characteristics == {"TRANSIT": 500, "COVERAGE": 500} and .passengerDemandPenaltyBp == 0' "neutral characteristics, no penalty"
+CARGO_RATE=$(($(field '.routes[0].referenceRate') + 10))
+api PUT "/api/cargo/routes/${CARGO_ROUTE_ID}/rate" "{\"rate\":${CARGO_RATE}}"
+expect_status 409
+check '.code == "cargo.not_unlocked"' "no rate change before GEN-CARGO-1"
+
+step "Round 13: research the cargo option, then the KF-20 freighter"
+do_research GEN-CARGO-1 800000
+wait_until "cargo is unlocked" cargo_matches "" '.unlocked == true'
+wait_until "KF-20 is still locked in fleet" model_locked_is KF-20 true
+do_research CRG-KF-20 500000
+wait_until "fleet unlocked KF-20" model_locked_is KF-20 false
+check 'any(.[]; .modelId == "KF-20" and .cargoTonnes == 20 and .cabinUnits == 0)' "a KF-20 carries 20 t and no passengers"
+
+step "Round 13: buy a KF-20 without seats and fly it to BOM every day"
+api POST /api/fleet/aircraft '{"modelId":"KF-20","economy":10,"business":0,"first":0}'
+expect_status 400
+check '.code == "fleet.invalid_cabin"' "a freighter has no seats"
+api POST /api/fleet/aircraft '{"modelId":"KF-20","economy":0,"business":0,"first":0}'
+expect_status 202
+FREIGHTER_ID="$(field .aircraftId)"
+wait_until "freighter IN_DELIVERY" status_is "/api/fleet/aircraft/${FREIGHTER_ID}" IN_DELIVERY
+wait_until "freighter IN_SERVICE (test delivery time)" status_is "/api/fleet/aircraft/${FREIGHTER_ID}" IN_SERVICE
+api PUT "/api/fleet/aircraft/${FREIGHTER_ID}/schedule" \
+  "$(jq -nc --arg r "$CARGO_ROUTE_ID" '{routeId: $r, departures: [range(0; 7) | . * 1440 + 360]}')"
+expect_status 200
+wait_until "cargo counts the freighter on DXB-BOM" cargo_matches "" '.routes[0].freighters == 1'
+
+step "Round 13: the cargo rate and a specialised service, from the next game day"
+api PUT "/api/cargo/routes/${CARGO_ROUTE_ID}/rate" "{\"rate\":${CARGO_RATE}}"
+expect_status 200
+check ".nextRate == ${CARGO_RATE} and .rateChangeableAt != null" "the rate applies from the next game day"
+api PUT /api/cargo/services/BONDED_WAREHOUSE '{"setting":1}'
+expect_status 200
+check '(.services | length) == 6 and any(.services[]; .serviceId == "BONDED_WAREHOUSE" and .setting == 0
+       and .nextSetting == 1 and .effectiveFrom != null)' "BONDED_WAREHOUSE changes to +1 from the next game day"
+api PUT /api/cargo/services/BONDED_WAREHOUSE '{"setting":2}'
+expect_status 409
+check '.code == "cargo.setting_locked"' "+2 needs CRG-SVC-BONDED_WAREHOUSE"
+wait_until "the penalty of 100 bp applies" cargo_matches /services '.passengerDemandPenaltyBp == 100'
+
+step "Round 13: a cargo day is settled and paid into the wallet"
+SAVED_TIMEOUT="$TIMEOUT"
+TIMEOUT=$((TIMEOUT > 240 ? TIMEOUT : 240))
+wait_until "a SETTLED cargo day with tonnes" cargo_matches '/results?days=7' \
+  'any(.[]; .status == "SETTLED" and .tonnes > 0 and .net > 0)'
+check 'all(.[]; .net == .revenue - .flightCosts - .serviceCost)' "net = revenue - flight costs - service cost"
+wait_until "a cargo.revenue credit in the cargo category" cargo_revenue_credited
+TIMEOUT="$SAVED_TIMEOUT"
+
+step "Round 13: GEN-STAFF-1 makes hiring 20 % cheaper"
+do_research GEN-STAFF-1 500000
+wait_until "staff shows the hiring perk" staff_matches \
+  '.perks.hiringDiscountPercent == 20 and .wages.hiringCost == 240'
+
 # ------------------------------------- round 12: the market loan's judgement (second player again)
 
 step "Round 12: the second player's forecast is judged once (about nine game days)"
-THIRD_USER="$USERNAME"
 TOKEN="$SECOND_TOKEN"
 SAVED_TIMEOUT="$TIMEOUT"
 TIMEOUT=$((TIMEOUT > 360 ? TIMEOUT : 360))
@@ -959,4 +1061,4 @@ expect_status 200
 check '.kind == "MARKET" and .forecast.scoreChange != null' "the loan carries its judged forecast"
 
 echo
-echo "E2E SMOKE PASSED (users ${FIRST_USER}, ${SECOND_USER} and ${THIRD_USER})"
+echo "E2E SMOKE PASSED (users ${FIRST_USER}, ${SECOND_USER}, ${THIRD_USER} and ${FOURTH_USER})"

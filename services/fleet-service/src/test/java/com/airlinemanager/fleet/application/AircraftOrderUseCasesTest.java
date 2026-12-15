@@ -51,7 +51,9 @@ import java.util.List;
 import java.util.Random;
 import java.util.UUID;
 
+import static com.airlinemanager.fleet.domain.Fixtures.FREIGHTER;
 import static com.airlinemanager.fleet.domain.Fixtures.LONG;
+import static com.airlinemanager.fleet.domain.Fixtures.NO_SEATS;
 import static com.airlinemanager.fleet.domain.Fixtures.OTHER_PLAYER;
 import static com.airlinemanager.fleet.domain.Fixtures.PLAYER;
 import static com.airlinemanager.fleet.domain.Fixtures.SMALL;
@@ -75,7 +77,7 @@ class AircraftOrderUseCasesTest {
     final List<String> locks = new ArrayList<>();
     final InMemoryAircraftRepository aircraft = new InMemoryAircraftRepository(locks);
     final InMemoryAircraftOrderRepository orders = new InMemoryAircraftOrderRepository(locks);
-    final InMemoryModelCatalogue catalogue = new InMemoryModelCatalogue(SMALL, GATED);
+    final InMemoryModelCatalogue catalogue = new InMemoryModelCatalogue(SMALL, GATED, FREIGHTER);
     final InMemoryModelUnlocks unlocks = new InMemoryModelUnlocks();
     final InMemoryDiscountCaps caps = new InMemoryDiscountCaps();
     final InMemoryProcessedEvents inbox = new InMemoryProcessedEvents();
@@ -155,6 +157,25 @@ class AircraftOrderUseCasesTest {
         assertThat(aircraft.size()).isZero();
         assertThat(locks).isEmpty();
         assertThat(service.getOrder(PLAYER, view.orderId())).isEqualTo(view);
+    }
+
+    /** Round 13 (ADR 0045): freighters go through the same order, their research gate and the no-seats rule. */
+    @Test
+    void freightersAreOrderedLikeAnyAircraftButWithoutSeats() {
+        assertThatThrownBy(() -> service.place(new PlaceAircraftOrderCommand(PLAYER, FREIGHTER.id(), NO_SEATS, 2)))
+                .isInstanceOf(ModelLockedException.class);
+        unlocks.unlock(PLAYER, FREIGHTER.id(), "CRG-AF-60", T0);
+        assertThatThrownBy(() -> service.place(new PlaceAircraftOrderCommand(PLAYER, FREIGHTER.id(), CABIN, 2)))
+                .isInstanceOf(InvalidCabinException.class);
+        assertThat(events.published).isEmpty();
+
+        AircraftOrderView view = service.place(new PlaceAircraftOrderCommand(PLAYER, FREIGHTER.id(), NO_SEATS, 2));
+        debited(view);
+        fulfilment.fulfilNext(view.orderId());
+        fulfilment.fulfilNext(view.orderId());
+
+        assertThat(service.getOrder(PLAYER, view.orderId()).aircraftIds()).hasSize(2).allSatisfy(id ->
+                assertThat(aircraft.get(id).model().cargoTonnes()).isEqualTo(60));
     }
 
     @Test

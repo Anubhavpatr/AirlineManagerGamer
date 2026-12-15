@@ -30,7 +30,7 @@ record ItemResponse(String researchId, String track, int level, String kind, Str
         ResearchItem item = view.item();
         return new ItemResponse(item.id().value(), item.track().name(), item.level(), item.kind().name(), item.name(),
                 item.cost(), view.duration().toSeconds(), item.prerequisites().stream().map(ResearchId::value).toList(),
-                view.status().name(), List.of(EffectDto.from(item.effect())),
+                view.status().name(), item.effects().stream().map(EffectDto::from).toList(),
                 item.generalRequirement().map(r -> new GeneralRequirementDto(r.level(), r.count())).orElse(null),
                 iso(view.startedAt()), iso(view.completesAt()));
     }

@@ -35,6 +35,6 @@ class AircraftModelCatalogueAdapter implements AircraftModelCatalogue {
         return new AircraftModel(new AircraftModelId(e.getModelId()), e.getName(), e.getMaker(), e.getRangeKm(),
                 e.getCruiseKmh(), new RunwayCategory(e.getCategory()), e.getCabinUnits(), e.getMaxBusiness(),
                 e.getMaxFirst(), Money.cash(e.getPrice()), Money.cash(e.getCheckACost()), Money.cash(e.getCheckDCost()),
-                e.getUnlockResearchId());
+                e.getUnlockResearchId(), e.getCargoTonnes());
     }
 }

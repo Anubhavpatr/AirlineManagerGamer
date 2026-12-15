@@ -23,12 +23,25 @@ import java.util.List;
  * @param departures   sorted minutes of the week; empty when not assigned (ADR 0021)
  * @param roundTripMinutes {@code null} when not assigned
  * @param utilisationBasisPoints share of the week flown, 10,000 = 100 %; 0 when not assigned
+ * @param cargoTonnes  a freighter's capacity, 0 for a passenger aircraft (round 13, ADR 0045)
  */
 public record AircraftView(AircraftId aircraftId, String modelId, String modelName, String registration,
                            AircraftStatus status, CabinLayout cabin, int wearPercent, int ageBand,
                            AssignmentView assignment, CheckType pendingCheck, long price, Instant orderedAt,
                            Instant deliveredAt, String cancelReason, Instant deliveryDueAt,
-                           List<Integer> departures, Long roundTripMinutes, long utilisationBasisPoints) {
+                           List<Integer> departures, Long roundTripMinutes, long utilisationBasisPoints,
+                           int cargoTonnes) {
+
+    /** A passenger aircraft. */
+    public AircraftView(AircraftId aircraftId, String modelId, String modelName, String registration,
+                        AircraftStatus status, CabinLayout cabin, int wearPercent, int ageBand,
+                        AssignmentView assignment, CheckType pendingCheck, long price, Instant orderedAt,
+                        Instant deliveredAt, String cancelReason, Instant deliveryDueAt,
+                        List<Integer> departures, Long roundTripMinutes, long utilisationBasisPoints) {
+        this(aircraftId, modelId, modelName, registration, status, cabin, wearPercent, ageBand, assignment, pendingCheck,
+                price, orderedAt, deliveredAt, cancelReason, deliveryDueAt, departures, roundTripMinutes,
+                utilisationBasisPoints, 0);
+    }
 
     public record AssignmentView(RouteId routeId, int weeklyRotations) {
     }
@@ -41,6 +54,7 @@ public record AircraftView(AircraftId aircraftId, String modelId, String modelNa
                 a.cancelReason().map(CancelReason::code).orElse(null), a.deliveryDueAt().orElse(null),
                 a.assignment().map(Assignment::departures).orElse(List.of()),
                 a.assignment().map(x -> x.roundTrip().minutes()).orElse(null),
-                a.assignment().map(x -> x.schedule().utilisationBasisPoints()).orElse(0L));
+                a.assignment().map(x -> x.schedule().utilisationBasisPoints()).orElse(0L),
+                a.model().cargoTonnes());
     }
 }

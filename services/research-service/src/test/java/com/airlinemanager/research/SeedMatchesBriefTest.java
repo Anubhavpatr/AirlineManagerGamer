@@ -36,6 +36,7 @@ class SeedMatchesBriefTest {
     static final Path V1 = Path.of("src", "main", "resources", "db", "migration", "V1__create_research.sql");
     static final Path V2 = Path.of("src", "main", "resources", "db", "migration",
             "V2__services_track_and_fleet_purchasing.sql");
+    static final Path V3 = Path.of("src", "main", "resources", "db", "migration", "V3__cargo_track_and_staff_perks.sql");
     static final Pattern ITEM = Pattern.compile("^\\('([A-Z0-9_-]+)',\\s*'(\\w+)',\\s*(\\d+),\\s*'(\\w+)',\\s*'([^']+)',"
             + "\\s*(\\d+),\\s*(\\d+),\\s*(NULL|\\d+),\\s*(NULL|\\d+),\\s*'(\\w+)',\\s*(NULL|'[^']*'),\\s*(NULL|\\d+),"
             + "\\s*(\\d+)\\)[,;]$");
@@ -46,7 +47,7 @@ class SeedMatchesBriefTest {
         ResearchTree seeded = parse();
         List<ResearchItem> expected = sorted(Fixtures.allItems());
         List<ResearchItem> actual = sorted(seeded.items());
-        assertThat(actual).hasSize(30 + 24 + 3);
+        assertThat(actual).hasSize(30 + 24 + 3 + 9 + 3);
         assertThat(actual).containsExactlyElementsOf(expected);
     }
 
@@ -73,6 +74,20 @@ class SeedMatchesBriefTest {
                 .doesNotContain("player_research").doesNotContain("research_progress");
     }
 
+    /** V3 sets the PREMIUM side of every cargo service item in one UPDATE. */
+    private static List<Effect> effects(EffectKind kind, String ref, Long value) {
+        Effect first = new Effect(kind, ref, value);
+        return kind == EffectKind.CARGO_SERVICE_UNLOCK
+                ? List.of(first, new Effect(kind, ref.replace(":BUDGET", ":PREMIUM"), value)) : List.of(first);
+    }
+
+    @Test
+    void v3TouchesNoPlayerRow() throws IOException {
+        String v3 = Files.readString(V3, StandardCharsets.UTF_8);
+        assertThat(v3).doesNotContainIgnoringCase("DELETE").doesNotContain("player_research")
+                .doesNotContain("research_progress");
+    }
+
     private static List<ResearchItem> sorted(List<ResearchItem> items) {
         List<ResearchItem> copy = new ArrayList<>(items.stream().map(SeedMatchesBriefTest::withSortedPrerequisites).toList());
         copy.sort(Comparator.comparing(i -> i.id().value()));
@@ -82,12 +97,13 @@ class SeedMatchesBriefTest {
     private static ResearchItem withSortedPrerequisites(ResearchItem i) {
         return new ResearchItem(i.id(), i.track(), i.level(), i.kind(), i.name(), i.cost(), i.duration(),
                 i.prerequisites().stream().sorted(Comparator.comparing(ResearchId::value)).toList(),
-                i.requiresGeneral(), i.effect());
+                i.requiresGeneral(), i.effects());
     }
 
     static ResearchTree parse() throws IOException {
         List<String> lines = new ArrayList<>(Files.readAllLines(V1, StandardCharsets.UTF_8));
         lines.addAll(Files.readAllLines(V2, StandardCharsets.UTF_8));
+        lines.addAll(Files.readAllLines(V3, StandardCharsets.UTF_8));
         Map<String, List<ResearchId>> prerequisites = new LinkedHashMap<>();
         boolean inPrerequisites = false;
         List<Matcher> rows = new ArrayList<>();
@@ -121,7 +137,7 @@ class SeedMatchesBriefTest {
             items.add(new ResearchItem(ResearchId.of(m.group(1)), Track.valueOf(m.group(2)), Integer.parseInt(m.group(3)),
                     ResearchKind.valueOf(m.group(4)), m.group(5), Long.parseLong(m.group(6)),
                     Duration.ofSeconds(Long.parseLong(m.group(7))), prerequisites.getOrDefault(m.group(1), List.of()),
-                    requirement, new Effect(EffectKind.valueOf(m.group(10)), ref, value)));
+                    requirement, effects(EffectKind.valueOf(m.group(10)), ref, value)));
         }
         return new ResearchTree(items);
     }

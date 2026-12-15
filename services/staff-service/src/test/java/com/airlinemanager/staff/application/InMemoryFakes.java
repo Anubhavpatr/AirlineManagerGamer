@@ -84,6 +84,34 @@ final class InMemoryFakes {
         @Override public void save(GameClock c) { clock = c; }
     }
 
+    /** {@code research_perk} (round 13); records the locks taken. */
+    static final class Perks implements com.airlinemanager.staff.application.port.out.ResearchPerkRepository {
+        final Map<PlayerId, com.airlinemanager.staff.domain.model.ResearchPerkRecord> rows = new LinkedHashMap<>();
+        final List<String> locks = new ArrayList<>();
+
+        @Override
+        public boolean insertIfAbsent(com.airlinemanager.staff.domain.model.ResearchPerkRecord row) {
+            return rows.putIfAbsent(row.playerId(), row) == null;
+        }
+
+        @Override
+        public Optional<com.airlinemanager.staff.domain.model.ResearchPerkRecord> findForUpdate(PlayerId playerId) {
+            locks.add("perk:" + playerId);
+            return Optional.ofNullable(rows.get(playerId));
+        }
+
+        @Override
+        public void save(com.airlinemanager.staff.domain.model.ResearchPerkRecord row) {
+            rows.put(row.playerId(), row);
+        }
+
+        @Override
+        public com.airlinemanager.staff.domain.model.ResearchPerks perksOf(PlayerId playerId) {
+            return rows.containsKey(playerId) ? rows.get(playerId).perks()
+                    : com.airlinemanager.staff.domain.model.ResearchPerks.NONE;
+        }
+    }
+
     /** {@code workforce} and {@code hiring_request}; records the locks taken. */
     static final class Workforces implements WorkforceRepository, WorkforcePayroll {
         final Map<PlayerId, Workforce> rows = new LinkedHashMap<>();

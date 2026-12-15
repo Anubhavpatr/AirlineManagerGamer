@@ -116,6 +116,13 @@ class FleetMessagePactProviderTest {
         return assigned();
     }
 
+    /** Round 13 (ADR 0045): a 60 t freighter, no seats. Read by cargo-service and operations-service. */
+    @PactVerifyProvider("fleet.AircraftAssigned v1: freighter")
+    MessageAndMetadata freighterAssigned() {
+        return WIRE.message(new AircraftAssigned(id(), AT, AIRCRAFT, FLEET_PLAYER, ROUTE, 2, List.of(480, 5520),
+                new CabinLayout(0, 0, 0), 800, 1020, 5837, 60));
+    }
+
     @PactVerifyProvider("fleet.AircraftUnassigned v1")
     MessageAndMetadata aircraftUnassigned() {
         return WIRE.message(new AircraftUnassigned(id(), AT, AIRCRAFT, FLEET_PLAYER, ROUTE, UnassignReason.PLAYER));

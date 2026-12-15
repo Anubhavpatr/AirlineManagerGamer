@@ -525,7 +525,7 @@ class FleetServiceIntegrationTest {
         String stranger = UUID.randomUUID().toString();
         assertThat(get(stranger, "/api/fleet/aircraft/" + aircraftId).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(get(stranger, "/api/fleet/aircraft").getBody()).isEmpty();
-        assertThat(get(player, "/api/fleet/models").getBody()).hasSize(12);
+        assertThat(get(player, "/api/fleet/models").getBody()).hasSize(15);
 
         String badKey = "bad-" + UUID.randomUUID();
         WALLET.send(ROUTE_TOPIC, badKey, "this is not json");
@@ -538,7 +538,7 @@ class FleetServiceIntegrationTest {
     void everythingLivesInTheFleetSchema() {
         assertThat(count("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = 'aircraft'"))
                 .isZero();
-        assertThat(count("SELECT count(*) FROM fleet.aircraft_model")).isEqualTo(12);
+        assertThat(count("SELECT count(*) FROM fleet.aircraft_model")).isEqualTo(15);
     }
 
     /**

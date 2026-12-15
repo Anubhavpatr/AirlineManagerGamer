@@ -139,8 +139,8 @@ class ResearchFlowTest {
         assertThat(overview.labLevel()).isZero();
         assertThat(overview.dailyBudget()).isEqualTo(200_000);
         assertThat(overview.active()).isNull();
-        assertThat(overview.items()).hasSize(30 + 24 + 3);
-        assertThat(overview.items()).filteredOn(v -> v.status() == ItemStatus.AVAILABLE).hasSize(7);
+        assertThat(overview.items()).hasSize(30 + 24 + 3 + 9 + 3);
+        assertThat(overview.items()).filteredOn(v -> v.status() == ItemStatus.AVAILABLE).hasSize(8); // GEN-STAFF-1 since round 13
         assertThat(researches.rows).as("a read creates nothing").isEmpty();
     }
 

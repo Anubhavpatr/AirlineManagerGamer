@@ -26,7 +26,9 @@ import static com.airlinemanager.operations.adapter.in.messaging.EnvelopeReader.
  * Flown-aircraft segments from {@code fleet.aircraft.events.v1}: AircraftAssigned v1 opens one,
  * AircraftUnassigned v1 closes it; other aircraft events (also AircraftSold: only an unassigned aircraft
  * can be sold) are ignored. An AircraftAssigned without the round 7 supply fields (seats, cruise speed,
- * distance) or without the calendar opens no segment and is logged at WARN.
+ * distance) or without the calendar opens no segment and is logged at WARN. A freighter (round 13 brief U-d:
+ * {@code cargoTonnes > 0}) carries no passengers: its assignment is ignored, so its later unassignment finds no
+ * segment and changes nothing.
  */
 @Component
 class AircraftEventsListener {
@@ -38,12 +40,18 @@ class AircraftEventsListener {
     /**
      * Our reading of {@code fleet.AircraftAssigned} v1: {@code departures} (round 6) and {@code economy},
      * {@code business}, {@code first}, {@code cruiseKmh}, {@code roundTripMinutes}, {@code distanceKm}
-     * (round 7) are optional; {@code cabinUnits} is read if a producer ever sends it.
+     * (round 7) are optional; {@code cabinUnits} is read if a producer ever sends it. {@code cargoTonnes} (round
+     * 13) above 0 marks a freighter; absent means a passenger aircraft.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record AircraftAssignedV1(String aircraftId, String playerId, String routeId, Integer weeklyRotations,
                               List<Integer> departures, Integer economy, Integer business, Integer first,
-                              Integer cabinUnits, Integer cruiseKmh, Long roundTripMinutes, Long distanceKm) {
+                              Integer cabinUnits, Integer cruiseKmh, Long roundTripMinutes, Long distanceKm,
+                              Integer cargoTonnes) {
+
+        boolean isFreighter() {
+            return cargoTonnes != null && cargoTonnes > 0;
+        }
     }
 
     /** Our reading of {@code fleet.AircraftUnassigned} v1. */
@@ -67,6 +75,11 @@ class AircraftEventsListener {
         }
         if (ConsumedTopics.AIRCRAFT_ASSIGNED.equals(envelope.eventType())) {
             AircraftAssignedV1 p = reader.payload(envelope, AircraftAssignedV1.class);
+            if (p.isFreighter()) {
+                log.debug("{} {} for aircraft {}: a freighter, ignored", envelope.eventType(), envelope.eventId(),
+                        p.aircraftId());
+                return;
+            }
             AircraftAssignedFact.Supply supply = supply(p);
             if (supply == null) {
                 log.warn("{} {} for aircraft {} lacks seats, cruiseKmh, distanceKm or departures: no segment opened",

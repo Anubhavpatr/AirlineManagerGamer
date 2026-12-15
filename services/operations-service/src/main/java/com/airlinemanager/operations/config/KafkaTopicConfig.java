@@ -81,6 +81,11 @@ class KafkaTopicConfig {
         return topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.WALLET_EVENTS, group));
     }
 
+    @Bean
+    NewTopic cargoServicesEventsDeadLetterTopic() {
+        return topic(KafkaConsumerConfig.deadLetterTopic(ConsumedTopics.CARGO_SERVICES_EVENTS, group));
+    }
+
     private NewTopic topic(String name) {
         return TopicBuilder.name(name).partitions(partitions).replicas(replicas).build();
     }

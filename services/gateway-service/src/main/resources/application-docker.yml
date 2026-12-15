@@ -12,3 +12,4 @@ app:
     banking-service-url: http://banking-service:8091
     progression-service-url: http://progression-service:8089
     staff-service-url: http://staff-service:8092
+    cargo-service-url: http://cargo-service:8093

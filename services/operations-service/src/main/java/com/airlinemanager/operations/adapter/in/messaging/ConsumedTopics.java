@@ -44,6 +44,10 @@ public final class ConsumedTopics {
     /** Round 12 (T-f): the staff training points, same topic. */
     public static final String TRAINING_POINTS_CHANGED = "staff.TrainingPointsChanged";
 
+    /** Round 13 (U-d): the passenger demand penalty of the player's cargo services. */
+    public static final String CARGO_SERVICES_EVENTS = "cargo.services.events.v1";
+    public static final String CARGO_SERVICES_CHANGED = "cargo.CargoServicesChanged";
+
     public static final String WORLD_EVENTS = "world.world.events.v1";
     public static final String GAME_WORLD_STARTED = "world.GameWorldStarted";
 

@@ -16,15 +16,24 @@ import java.util.UUID;
  * {@code departures} (sorted minutes of the week, ADR 0021; {@code weeklyRotations} is their count).
  * Since round 7 (ADR 0023) it also carries what Operations needs to fly it: the {@code cabin} (it
  * cannot change while assigned), the model's {@code cruiseKmh}, the {@code roundTripMinutes} of one
- * rotation and the route's {@code distanceKm}.
+ * rotation and the route's {@code distanceKm}. Round 13 (ADR 0045): {@code cargoTonnes}, 0 for a passenger aircraft;
+ * a freighter's cabin has no seats.
  */
 public record AircraftAssigned(UUID eventId, Instant occurredAt, AircraftId aircraftId, PlayerId playerId,
                                RouteId routeId, int weeklyRotations, List<Integer> departures, CabinLayout cabin,
-                               int cruiseKmh, long roundTripMinutes, long distanceKm)
+                               int cruiseKmh, long roundTripMinutes, long distanceKm, int cargoTonnes)
         implements DomainEvent {
 
     public AircraftAssigned {
         departures = List.copyOf(departures);
         Objects.requireNonNull(cabin, "cabin");
+    }
+
+    /** A passenger aircraft's assignment. */
+    public AircraftAssigned(UUID eventId, Instant occurredAt, AircraftId aircraftId, PlayerId playerId,
+                            RouteId routeId, int weeklyRotations, List<Integer> departures, CabinLayout cabin,
+                            int cruiseKmh, long roundTripMinutes, long distanceKm) {
+        this(eventId, occurredAt, aircraftId, playerId, routeId, weeklyRotations, departures, cabin, cruiseKmh,
+                roundTripMinutes, distanceKm, 0);
     }
 }

@@ -57,6 +57,10 @@ class AircraftJpaEntity implements Persistable<UUID> {
     @Column(name = "cabin_units", nullable = false, updatable = false)
     private int cabinUnits;
 
+    /** Round 13 (V9): above 0 for a freighter. */
+    @Column(name = "cargo_tonnes", nullable = false, updatable = false)
+    private int cargoTonnes;
+
     @Column(name = "max_business", nullable = false, updatable = false)
     private int maxBusiness;
 
@@ -142,7 +146,7 @@ class AircraftJpaEntity implements Persistable<UUID> {
 
     static AircraftJpaEntity newRow(UUID aircraftId, UUID playerId, String modelId, String modelName, int rangeKm,
                                     int cruiseKmh, short category, int cabinUnits, int maxBusiness, int maxFirst,
-                                    String registration, long price, Instant orderedAt) {
+                                    int cargoTonnes, String registration, long price, Instant orderedAt) {
         AircraftJpaEntity e = new AircraftJpaEntity();
         e.aircraftId = aircraftId;
         e.playerId = playerId;
@@ -154,6 +158,7 @@ class AircraftJpaEntity implements Persistable<UUID> {
         e.cabinUnits = cabinUnits;
         e.maxBusiness = maxBusiness;
         e.maxFirst = maxFirst;
+        e.cargoTonnes = cargoTonnes;
         e.registration = registration;
         e.price = price;
         e.orderedAt = orderedAt;
@@ -202,6 +207,7 @@ class AircraftJpaEntity implements Persistable<UUID> {
     int getCruiseKmh() { return cruiseKmh; }
     short getCategory() { return category; }
     int getCabinUnits() { return cabinUnits; }
+    int getCargoTonnes() { return cargoTonnes; }
     int getMaxBusiness() { return maxBusiness; }
     int getMaxFirst() { return maxFirst; }
     String getRegistration() { return registration; }

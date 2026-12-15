@@ -25,7 +25,15 @@ public enum EffectKind {
      * {@code value} = the player's new total multiple-purchase discount cap, basis points (round 11, ADR 0038;
      * fleet's base cap applies without any).
      */
-    PURCHASE_DISCOUNT_CAP_BP(false, true);
+    PURCHASE_DISCOUNT_CAP_BP(false, true),
+    /** {@code ref} = {@code <CARGO_SERVICE_ID>:PREMIUM} or {@code :BUDGET}, no value (round 13, ADR 0045). */
+    CARGO_SERVICE_UNLOCK(true, false),
+    /** {@code value} = the player's new total hiring discount, percent (round 13). */
+    HIRING_DISCOUNT_PERCENT(false, true),
+    /** {@code value} = the player's new total training discount, percent (round 13). */
+    TRAINING_DISCOUNT_PERCENT(false, true),
+    /** {@code value} = the player's new total of extra workers each manager covers (round 13). */
+    MANAGER_COVER_BONUS(false, true);
 
     private final boolean hasRef;
     private final boolean hasValue;
@@ -46,6 +54,7 @@ public enum EffectKind {
     /** Effects whose value is the player's running total (the largest value among DONE items). */
     public boolean isTotal() {
         return this == AUDIT_DISCOUNT_PERCENT || this == SIMULATION_DISCOUNT_PERCENT || this == LAB_LEVEL
-                || this == PURCHASE_DISCOUNT_CAP_BP;
+                || this == PURCHASE_DISCOUNT_CAP_BP || this == HIRING_DISCOUNT_PERCENT
+                || this == TRAINING_DISCOUNT_PERCENT || this == MANAGER_COVER_BONUS;
     }
 }

@@ -40,6 +40,14 @@ public final class Fixtures {
             "Norrsky Aviation", 9800, 860, new RunwayCategory(8), 280, 48, 20, Money.cash(9_500_000),
             Money.cash(142_000), Money.cash(950_000));
 
+    /** Round 13: the 60 t freighter, 5,200 km, 800 km/h, category 6, no cabin, unlocked by CRG-AF-60. */
+    public static final AircraftModel FREIGHTER = new AircraftModel(new AircraftModelId("AF-60"), "Aerolis Hauler 60",
+            "Aerolis", 5200, 800, new RunwayCategory(6), 0, 0, 0, Money.cash(4_800_000), Money.cash(70_000),
+            Money.cash(480_000), "CRG-AF-60", 60);
+
+    /** The only layout a freighter accepts. */
+    public static final CabinLayout NO_SEATS = new CabinLayout(0, 0, 0);
+
     private Fixtures() {
     }
 

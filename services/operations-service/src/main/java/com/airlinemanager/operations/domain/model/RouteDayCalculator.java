@@ -26,6 +26,7 @@ import java.util.List;
  * by the spending level's {@code (10,000 + L) / 10,000} before the one rounding.
  * Round 11 (brief S-b): the costs then gain {@code passengers × servicesCostPerPassenger} (both legs) and never go
  * below 0 (floor), on the route and on each aircraft's share.
+ * Round 13 (brief U-d): the weekly demand also loses the cargo demand penalty, before the fare curve.
  */
 public final class RouteDayCalculator {
 

@@ -79,7 +79,11 @@ class OutboxDomainEventPublisherTest {
                 List.of(0, 5000), new CabinLayout(30, 6, 0), 520, 202, 350));
         assertFleetEvent(assigned, "fleet.AircraftAssigned");
         assertThat(assigned.payload()).isEqualTo(new AircraftAssignedPayloadV1(aircraft.toString(), PLAYER.toString(),
-                route.toString(), 2, List.of(0, 5000), 30, 6, 0, 520, 202L, 350L));
+                route.toString(), 2, List.of(0, 5000), 30, 6, 0, 520, 202L, 350L, 0));
+        assertThat(map(new AircraftAssigned(eventId, T0, aircraft, PLAYER, route, 2, List.of(0, 5000),
+                new CabinLayout(0, 0, 0), 800, 900, 5000, 60)).payload())
+                .as("a freighter").isEqualTo(new AircraftAssignedPayloadV1(aircraft.toString(), PLAYER.toString(),
+                        route.toString(), 2, List.of(0, 5000), 0, 0, 0, 800, 900L, 5000L, 60));
 
         OutboxMessage unassigned = map(new AircraftUnassigned(eventId, T0, aircraft, PLAYER, route,
                 UnassignReason.ROUTE_CLOSED));
@@ -99,7 +103,8 @@ class OutboxDomainEventPublisherTest {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode json = mapper.valueToTree(map(new AircraftAssigned(eventId, T0, aircraft, PLAYER, route, 2,
                 List.of(0, 5000), new CabinLayout(30, 6, 1), 520, 202, 350)).payload());
-        assertThat(json.size()).isEqualTo(11);
+        assertThat(json.size()).isEqualTo(12);
+        assertThat(json.get("cargoTonnes").asInt()).isZero();
         assertThat(json.get("economy").asInt()).isEqualTo(30);
         assertThat(json.get("business").asInt()).isEqualTo(6);
         assertThat(json.get("first").asInt()).isEqualTo(1);
@@ -117,6 +122,7 @@ class OutboxDomainEventPublisherTest {
         assertThat(old.cruiseKmh()).isNull();
         assertThat(old.roundTripMinutes()).isNull();
         assertThat(old.distanceKm()).isNull();
+        assertThat(old.cargoTonnes()).isNull();
         AircraftAssignedPayloadV1 current = mapper.treeToValue(json, AircraftAssignedPayloadV1.class);
         assertThat(current.first()).isEqualTo(1);
         assertThat(mapper.readValue(mapper.writeValueAsString(current), AircraftAssignedPayloadV1.class))

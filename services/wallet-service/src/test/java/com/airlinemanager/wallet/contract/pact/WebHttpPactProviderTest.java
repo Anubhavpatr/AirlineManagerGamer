@@ -14,6 +14,10 @@ import com.airlinemanager.wallet.application.port.in.GetCashFlowSummaryQuery;
 import com.airlinemanager.wallet.application.port.in.GetWalletQuery;
 import com.airlinemanager.wallet.application.port.in.WalletView;
 import com.airlinemanager.wallet.config.SecurityConfig;
+import com.airlinemanager.wallet.domain.cashflow.CashFlowPeriod;
+import com.airlinemanager.wallet.domain.cashflow.CashFlowSummary;
+import com.airlinemanager.wallet.domain.cashflow.MovementOutcome;
+import com.airlinemanager.wallet.domain.cashflow.ReasonTotal;
 import com.airlinemanager.wallet.domain.model.PlayerId;
 import com.airlinemanager.wallet.domain.model.StartingBalances;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,12 +32,15 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import static com.airlinemanager.wallet.domain.model.Currency.CASH;
 import static com.airlinemanager.wallet.domain.model.Currency.CREDITS;
 import static com.airlinemanager.wallet.domain.model.Currency.PRESTIGE;
 import static com.airlinemanager.wallet.domain.model.Currency.RESEARCH_POINTS;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 
@@ -75,6 +82,14 @@ class WebHttpPactProviderTest {
     @ExtendWith(PactVerificationInvocationContextProvider.class)
     void verify(PactVerificationContext context) {
         context.verifyInteraction();
+    }
+
+    /** Round 13 (brief U-f and U-g): one settled day of cargo, under the {@code cargo} category. */
+    @State(LOGGED_IN + " and has cargo income")
+    void cargoIncome() {
+        Instant to = Instant.parse("2026-12-15T00:00:00Z");
+        given(cashFlowSummary.summary(any())).willReturn(CashFlowSummary.of(CashFlowPeriod.resolve(null, to, to), CASH,
+                List.of(new ReasonTotal("cargo.revenue", MovementOutcome.CREDITED, 56_304, 1))));
     }
 
     @State(LOGGED_IN + " and has a wallet")

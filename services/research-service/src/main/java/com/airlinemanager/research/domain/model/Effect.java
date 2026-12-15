@@ -17,7 +17,8 @@ public record Effect(EffectKind kind, String ref, Long value) {
         Preconditions.require(kind.hasValue() == (value != null), INVALID,
                 kind + (kind.hasValue() ? " needs a value" : " has no value"));
         Preconditions.require(value == null || value >= 0, INVALID, "Effect values are not negative");
-        Preconditions.require(kind != EffectKind.SERVICE_UNLOCK || SERVICE_REF.matcher(ref).matches(), INVALID,
+        Preconditions.require((kind != EffectKind.SERVICE_UNLOCK && kind != EffectKind.CARGO_SERVICE_UNLOCK)
+                        || SERVICE_REF.matcher(ref).matches(), INVALID,
                 "A service unlock ref is <SERVICE_ID>:PREMIUM or <SERVICE_ID>:BUDGET");
     }
 

@@ -42,6 +42,8 @@ class CashFlowCategoryTest {
             "staff.payroll,     staff",
             "staff.training,    staff",
             "staff.refund,      refunds",
+            "cargo.revenue,     cargo",
+            "cargo.loss,        cargo",
     })
     void everyKnownReasonHasItsCategory(String reason, String category) {
         assertThat(CashFlowCategory.of(reason).code()).isEqualTo(category);
@@ -49,7 +51,7 @@ class CashFlowCategoryTest {
 
     @Test
     void theTableCoversEveryKnownReasonAndNothingMapsToOtherByName() {
-        assertThat(CashFlowCategory.KNOWN).hasSize(27).doesNotContainValue(CashFlowCategory.OTHER);
+        assertThat(CashFlowCategory.KNOWN).hasSize(29).doesNotContainValue(CashFlowCategory.OTHER);
     }
 
     @ParameterizedTest
@@ -71,7 +73,7 @@ class CashFlowCategoryTest {
     void codesAndOrderAreStable() {
         assertThat(Arrays.stream(CashFlowCategory.values()).map(CashFlowCategory::code))
                 .containsExactly("flights", "aircraft", "maintenance", "network", "studies", "refunds", "loans",
-                        "research", "staff", "other");
+                        "research", "staff", "cargo", "other");
     }
 
     /** Round 10 (brief B3): hiring and payroll are staff; the staff refund is a refund like the older ones. */
@@ -87,6 +89,14 @@ class CashFlowCategoryTest {
     void trainingIsStaff() {
         assertThat(CashFlowCategory.of("staff.training")).isEqualTo(CashFlowCategory.STAFF);
         assertThat(CashFlowCategory.of("staff.refund")).isEqualTo(CashFlowCategory.REFUNDS);
+    }
+
+    /** Round 13 (ADR 0045): the daily cargo results are cargo, not flights; any other cargo reason is unknown. */
+    @Test
+    void cargoResultsAreCargo() {
+        assertThat(CashFlowCategory.of("cargo.revenue")).isEqualTo(CashFlowCategory.CARGO);
+        assertThat(CashFlowCategory.of("cargo.loss")).isEqualTo(CashFlowCategory.CARGO);
+        assertThat(CashFlowCategory.of("cargo.fee")).isEqualTo(CashFlowCategory.OTHER);
     }
 
     /** Round 8: a loan or research refund stays with its context; other refunds are still refunds. */

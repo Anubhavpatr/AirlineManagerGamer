@@ -65,7 +65,8 @@ class ModelUnlockMigrationTest {
         Map<String, String> gates = new LinkedHashMap<>();
         try (Connection c = connection();
              ResultSet r = c.createStatement().executeQuery(
-                     "SELECT model_id, unlock_research_id FROM fleet.aircraft_model ORDER BY price, model_id")) {
+                     "SELECT model_id, unlock_research_id FROM fleet.aircraft_model WHERE cargo_tonnes = 0"
+                             + " ORDER BY price, model_id")) {
             while (r.next()) {
                 gates.put(r.getString(1), r.getString(2));
             }

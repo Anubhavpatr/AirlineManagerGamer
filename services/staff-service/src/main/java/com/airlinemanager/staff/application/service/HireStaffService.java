@@ -21,14 +21,14 @@ public class HireStaffService implements HireStaffUseCase {
 
     private final WorkforceRepository workforces;
     private final DomainEventPublisher eventPublisher;
-    private final Wages wages;
+    private final PlayerTerms terms;
     private final Clock clock;
 
-    public HireStaffService(WorkforceRepository workforces, DomainEventPublisher eventPublisher, Wages wages,
+    public HireStaffService(WorkforceRepository workforces, DomainEventPublisher eventPublisher, PlayerTerms terms,
                             Clock clock) {
         this.workforces = workforces;
         this.eventPublisher = eventPublisher;
-        this.wages = wages;
+        this.terms = terms;
         this.clock = clock;
     }
 
@@ -36,6 +36,7 @@ public class HireStaffService implements HireStaffUseCase {
     @Transactional
     public HiringRequest hire(PlayerId playerId, Integer workers) {
         Optional<Workforce> found = workforces.findByIdForUpdate(playerId);
+        Wages wages = terms.of(playerId).wages(); // read under the lock
         Workforce workforce = found.orElseGet(() -> Workforce.start(playerId, wages));
         HiringRequest hiring = workforce.requestHiring(workers, UUID.randomUUID(), wages, clock.instant());
         if (found.isEmpty()) {

@@ -29,6 +29,7 @@ app:
     banking-service-url: http://localhost:8091
     progression-service-url: http://localhost:8089
     staff-service-url: http://localhost:8092
+    cargo-service-url: http://localhost:8093
   jwt:
     secret: ${JWT_SECRET:change-this-dev-secret-change-this-dev-secret}
     issuer: airline-manager-auth

@@ -178,10 +178,54 @@ public final class Fixtures {
         return items;
     }
 
-    /** The round 8 tree plus the round 11 items: what V1 and V2 seed together. */
+    /** Round 13 brief C-c: the six cargo services in catalogue order, with their label. */
+    public static final List<String[]> CARGO_SERVICES = List.of(
+            new String[] {"PRIORITY_RAMP", "Priority ramp handling"},
+            new String[] {"COLD_CHAIN", "Cold chain"},
+            new String[] {"BONDED_WAREHOUSE", "Bonded warehouse"},
+            new String[] {"BROKER_NETWORK", "Broker network"},
+            new String[] {"RATE_DESK", "Rate desk"},
+            new String[] {"NIGHT_FREIGHTER_SLOTS", "Night freighter slots"});
+
+    /**
+     * Round 13 brief U-a and U-b: three freighters and six cargo services on the CARGO track, all needing the cargo
+     * option, and {@code GEN-STAFF-1..3}.
+     */
+    public static List<ResearchItem> round13Items() {
+        ResearchId cargo = id("GEN-CARGO-1");
+        List<ResearchItem> items = new ArrayList<>(List.of(
+                freighter("KF-20", "Kestrel 20F", 500_000, 600, List.of(cargo)),
+                freighter("AF-60", "Aerolis Hauler 60", 1_500_000, 1_800, List.of(cargo, id("CRG-KF-20"))),
+                freighter("AF-120", "Aerolis Hauler 120", 4_000_000, 3_600, List.of(cargo, id("CRG-AF-60")))));
+        for (String[] service : CARGO_SERVICES) {
+            items.add(new ResearchItem(id("CRG-SVC-" + service[0]), Track.CARGO, 1, ResearchKind.SERVICE, service[1],
+                    600_000, Duration.ofSeconds(900), List.of(cargo), null, List.of(
+                    Effect.of(EffectKind.CARGO_SERVICE_UNLOCK, service[0] + ":BUDGET", null),
+                    Effect.of(EffectKind.CARGO_SERVICE_UNLOCK, service[0] + ":PREMIUM", null))));
+        }
+        items.add(staff(1, "Staff recruitment", 500_000, 600, EffectKind.HIRING_DISCOUNT_PERCENT, 20));
+        items.add(staff(2, "Staff academy", 1_500_000, 1_800, EffectKind.TRAINING_DISCOUNT_PERCENT, 25));
+        items.add(staff(3, "Senior management", 4_000_000, 3_600, EffectKind.MANAGER_COVER_BONUS, 10));
+        return items;
+    }
+
+    private static ResearchItem freighter(String model, String name, long cost, long seconds,
+                                          List<ResearchId> prerequisites) {
+        return new ResearchItem(id("CRG-" + model), Track.CARGO, 1, ResearchKind.AIRCRAFT, name, cost,
+                Duration.ofSeconds(seconds), prerequisites, null, Effect.of(EffectKind.AIRCRAFT_UNLOCK, model, null));
+    }
+
+    private static ResearchItem staff(int level, String name, long cost, long seconds, EffectKind kind, long total) {
+        return new ResearchItem(id("GEN-STAFF-" + level), Track.GENERAL, level, ResearchKind.STAFF, name, cost,
+                Duration.ofSeconds(seconds), level == 1 ? List.of() : List.of(id("GEN-STAFF-" + (level - 1))),
+                level == 1 ? null : new GeneralRequirement(level - 1, 3), Effect.of(kind, null, total));
+    }
+
+    /** The round 8 tree plus the round 11 and 13 items: what V1 to V3 seed together. */
     public static List<ResearchItem> allItems() {
         List<ResearchItem> items = new ArrayList<>(briefItems());
         items.addAll(round11Items());
+        items.addAll(round13Items());
         return items;
     }
 

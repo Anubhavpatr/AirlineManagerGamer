@@ -15,6 +15,7 @@ import com.airlinemanager.operations.application.port.in.RequestSimulationUseCas
 import com.airlinemanager.operations.application.port.in.SettleGameDaysUseCase;
 import com.airlinemanager.operations.application.port.out.AirportCatalogue;
 import com.airlinemanager.operations.application.port.out.DailyResultRepository;
+import com.airlinemanager.operations.application.port.out.DemandPenaltyHistory;
 import com.airlinemanager.operations.application.port.out.FlownAircraftReplica;
 import com.airlinemanager.operations.application.port.out.GameClockRepository;
 import com.airlinemanager.operations.application.port.out.MarketStudyRepository;
@@ -54,7 +55,9 @@ import com.airlinemanager.operations.application.port.in.GetServicesQuery;
 import com.airlinemanager.operations.application.port.in.ReplicateServiceUnlocksUseCase;
 import com.airlinemanager.operations.application.port.out.ServiceSettingsRepository;
 import com.airlinemanager.operations.application.port.out.TrainingPointsHistory;
+import com.airlinemanager.operations.application.port.in.ReplicateDemandPenaltyUseCase;
 import com.airlinemanager.operations.application.port.in.ReplicateTrainingPointsUseCase;
+import com.airlinemanager.operations.application.service.ReplicateDemandPenaltyService;
 import com.airlinemanager.operations.application.service.ReplicateTrainingPointsService;
 import com.airlinemanager.operations.application.port.out.ServiceUnlocks;
 import com.airlinemanager.operations.application.service.ChangeServiceSettingService;
@@ -170,9 +173,10 @@ class UseCaseConfig {
     DayCharacteristics dayCharacteristics(FlownAircraftReplica replica, RouteMarketRepository markets,
                                           SpendingLevels spending, CharacteristicAllocations allocations,
                                           ServiceSettingsRepository services, TrainingPointsHistory training,
-                                          DaySettlement daySettlement, CharacteristicsRule rule) {
-        return new DayCharacteristics(replica, markets, spending, allocations, services, training, daySettlement,
-                rule);
+                                          DemandPenaltyHistory penalties, DaySettlement daySettlement,
+                                          CharacteristicsRule rule) {
+        return new DayCharacteristics(replica, markets, spending, allocations, services, training, penalties,
+                daySettlement, rule);
     }
 
     // --- staff training points (round 12 part 1, T-f; training agent) -----------------------------
@@ -182,6 +186,15 @@ class UseCaseConfig {
                                                                   GameClockRepository clocks,
                                                                   ProcessedEvents processedEvents) {
         return new ReplicateTrainingPointsService(history, clocks, processedEvents);
+    }
+
+    // --- cargo demand penalty (round 13 part 2, U-d; cargo upstream agent) --------------------------
+
+    @Bean
+    ReplicateDemandPenaltyUseCase replicateDemandPenaltyUseCase(DemandPenaltyHistory history,
+                                                                GameClockRepository clocks,
+                                                                ProcessedEvents processedEvents) {
+        return new ReplicateDemandPenaltyService(history, clocks, processedEvents);
     }
 
     // --- structural forecast (round 12 part 2, M-c; finance agent) ---------------------------------

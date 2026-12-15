@@ -9,7 +9,6 @@ import com.airlinemanager.staff.application.port.out.WorkforceRepository;
 import com.airlinemanager.staff.domain.model.AnswerOutcome;
 import com.airlinemanager.staff.domain.model.PayrollCursor;
 import com.airlinemanager.staff.domain.model.PayrollDay;
-import com.airlinemanager.staff.domain.model.Wages;
 import com.airlinemanager.staff.domain.model.Workforce;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,17 +28,18 @@ public class HandleWalletAnswerService implements HandleWalletAnswerUseCase {
     private final PayrollRepository payroll;
     private final ProcessedEvents processedEvents;
     private final DomainEventPublisher eventPublisher;
-    private final Wages wages;
+    private final PlayerTerms terms;
     private final Clock clock;
 
     public HandleWalletAnswerService(WorkforceRepository workforces, PayrollRepository payroll,
-                                     ProcessedEvents processedEvents, DomainEventPublisher eventPublisher, Wages wages,
+                                     ProcessedEvents processedEvents, DomainEventPublisher eventPublisher,
+                                     PlayerTerms terms,
                                      Clock clock) {
         this.workforces = workforces;
         this.payroll = payroll;
         this.processedEvents = processedEvents;
         this.eventPublisher = eventPublisher;
-        this.wages = wages;
+        this.terms = terms;
         this.clock = clock;
     }
 
@@ -59,7 +59,8 @@ public class HandleWalletAnswerService implements HandleWalletAnswerUseCase {
                 return Outcome.of(Outcome.Kind.UNKNOWN_REQUEST);
             }
             Workforce workforce = found.get();
-            AnswerOutcome outcome = workforce.applyAnswer(command.kind(), command.requestId(), wages, now);
+            AnswerOutcome outcome = workforce.applyAnswer(command.kind(), command.requestId(),
+                    terms.of(command.playerId()).wages(), now);
             if (outcome != AnswerOutcome.NO_CHANGE) {
                 workforces.save(workforce);
                 eventPublisher.publish(workforce.pullDomainEvents());

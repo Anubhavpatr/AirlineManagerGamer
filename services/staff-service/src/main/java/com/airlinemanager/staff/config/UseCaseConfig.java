@@ -1,12 +1,14 @@
 package com.airlinemanager.staff.config;
 
 import com.airlinemanager.domaincore.DomainEventPublisher;
+import com.airlinemanager.staff.application.port.in.ApplyResearchPerksUseCase;
 import com.airlinemanager.staff.application.port.in.CacheGameClockUseCase;
 import com.airlinemanager.staff.application.port.in.GetWorkforceQuery;
 import com.airlinemanager.staff.application.port.in.HandleWalletAnswerUseCase;
 import com.airlinemanager.staff.application.port.in.HireStaffUseCase;
 import com.airlinemanager.staff.application.port.in.PayPayrollUseCase;
 import com.airlinemanager.staff.application.port.in.RecordAssetUseCase;
+import com.airlinemanager.staff.application.port.in.RecordResearchPerksUseCase;
 import com.airlinemanager.staff.application.port.in.RetireStaffUseCase;
 import com.airlinemanager.staff.application.port.in.TimeOutHiringsUseCase;
 import com.airlinemanager.staff.application.port.in.TimeOutTrainingsUseCase;
@@ -14,16 +16,20 @@ import com.airlinemanager.staff.application.port.in.TrainStaffUseCase;
 import com.airlinemanager.staff.application.port.out.GameClockRepository;
 import com.airlinemanager.staff.application.port.out.PayrollRepository;
 import com.airlinemanager.staff.application.port.out.ProcessedEvents;
+import com.airlinemanager.staff.application.port.out.ResearchPerkRepository;
 import com.airlinemanager.staff.application.port.out.StaffedAssets;
 import com.airlinemanager.staff.application.port.out.WorkforcePayroll;
 import com.airlinemanager.staff.application.port.out.WorkforceRepository;
+import com.airlinemanager.staff.application.service.ApplyResearchPerksService;
 import com.airlinemanager.staff.application.service.CacheGameClockService;
 import com.airlinemanager.staff.application.service.GetWorkforceService;
 import com.airlinemanager.staff.application.service.HandleWalletAnswerService;
 import com.airlinemanager.staff.application.service.HireStaffService;
 import com.airlinemanager.staff.application.service.HiringTimeoutService;
 import com.airlinemanager.staff.application.service.PayrollService;
+import com.airlinemanager.staff.application.service.PlayerTerms;
 import com.airlinemanager.staff.application.service.RecordAssetService;
+import com.airlinemanager.staff.application.service.RecordResearchPerksService;
 import com.airlinemanager.staff.application.service.RetireStaffService;
 import com.airlinemanager.staff.application.service.TrainStaffService;
 import com.airlinemanager.staff.application.service.TrainingTimeoutService;
@@ -56,6 +62,24 @@ class UseCaseConfig {
     }
 
     @Bean
+    PlayerTerms playerTerms(Wages wages, TrainingCosts costs, ResearchPerkRepository perks) {
+        return new PlayerTerms(wages, costs, perks);
+    }
+
+    @Bean
+    RecordResearchPerksUseCase recordResearchPerksUseCase(ResearchPerkRepository perks,
+                                                          ProcessedEvents processedEvents) {
+        return new RecordResearchPerksService(perks, processedEvents);
+    }
+
+    @Bean
+    ApplyResearchPerksUseCase applyResearchPerksUseCase(WorkforceRepository workforces,
+                                                        DomainEventPublisher eventPublisher, PlayerTerms terms,
+                                                        Clock clock) {
+        return new ApplyResearchPerksService(workforces, eventPublisher, terms, clock);
+    }
+
+    @Bean
     CacheGameClockUseCase cacheGameClockUseCase(GameClockRepository clocks, ProcessedEvents processedEvents) {
         return new CacheGameClockService(clocks, processedEvents);
     }
@@ -63,33 +87,34 @@ class UseCaseConfig {
     @Bean
     RecordAssetUseCase recordAssetUseCase(WorkforceRepository workforces, StaffedAssets assets,
                                           PayrollRepository payroll, ProcessedEvents processedEvents,
-                                          DomainEventPublisher eventPublisher, GameClockRepository clocks, Wages wages,
+                                          DomainEventPublisher eventPublisher, GameClockRepository clocks,
+                                          PlayerTerms terms,
                                           Clock clock) {
-        return new RecordAssetService(workforces, assets, payroll, processedEvents, eventPublisher, clocks, wages,
+        return new RecordAssetService(workforces, assets, payroll, processedEvents, eventPublisher, clocks, terms,
                 clock);
     }
 
     @Bean
-    HireStaffUseCase hireStaffUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher, Wages wages,
-                                      Clock clock) {
-        return new HireStaffService(workforces, eventPublisher, wages, clock);
+    HireStaffUseCase hireStaffUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher,
+                                      PlayerTerms terms, Clock clock) {
+        return new HireStaffService(workforces, eventPublisher, terms, clock);
     }
 
     @Bean
     RetireStaffUseCase retireStaffUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher,
-                                          Wages wages, TrainingCosts costs, Clock clock) {
-        return new RetireStaffService(workforces, eventPublisher, wages, costs, clock);
+                                          PlayerTerms terms, Clock clock) {
+        return new RetireStaffService(workforces, eventPublisher, terms, clock);
     }
 
     @Bean
-    GetWorkforceQuery getWorkforceQuery(WorkforceRepository workforces, Wages wages, TrainingCosts costs) {
-        return new GetWorkforceService(workforces, wages, costs);
+    GetWorkforceQuery getWorkforceQuery(WorkforceRepository workforces, PlayerTerms terms) {
+        return new GetWorkforceService(workforces, terms);
     }
 
     @Bean
     TrainStaffUseCase trainStaffUseCase(WorkforceRepository workforces, DomainEventPublisher eventPublisher,
-                                        Wages wages, TrainingCosts costs, Clock clock) {
-        return new TrainStaffService(workforces, eventPublisher, wages, costs, clock);
+                                        PlayerTerms terms, Clock clock) {
+        return new TrainStaffService(workforces, eventPublisher, terms, clock);
     }
 
     @Bean
@@ -102,8 +127,9 @@ class UseCaseConfig {
     @Bean
     HandleWalletAnswerUseCase handleWalletAnswerUseCase(WorkforceRepository workforces, PayrollRepository payroll,
                                                         ProcessedEvents processedEvents,
-                                                        DomainEventPublisher eventPublisher, Wages wages, Clock clock) {
-        return new HandleWalletAnswerService(workforces, payroll, processedEvents, eventPublisher, wages, clock);
+                                                        DomainEventPublisher eventPublisher, PlayerTerms terms,
+                                                        Clock clock) {
+        return new HandleWalletAnswerService(workforces, payroll, processedEvents, eventPublisher, terms, clock);
     }
 
     @Bean

@@ -94,7 +94,7 @@ class OutboxDomainEventPublisher implements DomainEventPublisher {
                     new AircraftAssignedPayloadV1(e.aircraftId().toString(), e.playerId().toString(),
                             e.routeId().toString(), e.weeklyRotations(), e.departures(), e.cabin().economy(),
                             e.cabin().business(), e.cabin().first(), e.cruiseKmh(), e.roundTripMinutes(),
-                            e.distanceKm()));
+                            e.distanceKm(), e.cargoTonnes()));
             case AircraftUnassigned e -> fleetEvent(e, e.playerId(), AIRCRAFT_UNASSIGNED,
                     new AircraftUnassignedPayloadV1(e.aircraftId().toString(), e.playerId().toString(),
                             e.routeId().toString(), e.reason().code()));

@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Consumer pact operations-service ← fleet-service: {@code fleet.AircraftAssigned} v1 with the full supply fields
  * (seats, cruise speed, distance, departures: a flown segment) and without them (an event from before round 7: no
- * segment), and {@code fleet.AircraftUnassigned} v1.
+ * segment), {@code fleet.AircraftUnassigned} v1, and (round 13) a freighter's assignment, which is ignored.
  */
 @Tag("pact-consumer")
 @PactConsumerTest
@@ -71,6 +71,13 @@ class FleetEventsPactTest {
                 .toPact(builder, "fleet.AircraftAssigned v1: a field missing");
     }
 
+    /** Round 13 (U-d): {@code cargoTonnes} above 0 marks a freighter. */
+    @Pact(consumer = "operations-service")
+    V4Pact assignedFreighter(MessagePactBuilder builder) {
+        return aircraft("fleet.AircraftAssigned", ids().integerMatching("cargoTonnes", "[1-9][0-9]*", 60))
+                .toPact(builder, "fleet.AircraftAssigned v1: freighter");
+    }
+
     @Pact(consumer = "operations-service")
     V4Pact unassigned(MessagePactBuilder builder) {
         return aircraft("fleet.AircraftUnassigned", ids()).toPact(builder, "fleet.AircraftUnassigned v1");
@@ -104,6 +111,14 @@ class FleetEventsPactTest {
         AircraftAssignedFact fact = replicate.only("aircraftAssigned", AircraftAssignedFact.class);
         assertThat(fact.routeId().value().toString()).isEqualTo(ROUTE);
         assertThat(fact.supply()).isNull();
+    }
+
+    @Test
+    @PactTestFor(pactMethod = "assignedFreighter")
+    void aFreighterIsIgnored(V4Interaction.AsynchronousMessage message) {
+        PackagePrivate.deliver(listener, KafkaRecords.of(message));
+
+        replicate.assertNoCall();
     }
 
     @Test

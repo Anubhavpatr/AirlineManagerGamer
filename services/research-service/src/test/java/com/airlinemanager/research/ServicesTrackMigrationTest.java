@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * V2 on an existing catalogue (round 11 brief, "Tests CI must run"): migrate to V1, seed a player with a DONE
- * and a running research, migrate to the latest version, then check that the 27 items were added, the 30 old
+ * and a running research, migrate to V2, then check that the 27 items were added, the 30 old
  * ones and the player's progress are untouched, and the widened CHECK constraints. Plain JDBC.
  */
 @Tag("integration")
@@ -43,7 +43,7 @@ class ServicesTrackMigrationTest {
                     + " requested_at, started_at, completes_at) VALUES ('" + PLAYER + "', 'GEN-TEAM-1',"
                     + " 'IN_PROGRESS', 300000, '" + UUID.randomUUID() + "', now(), now(), now() + interval '5 minutes')");
         }
-        flyway(null).migrate();
+        flyway("2").migrate(); // V3 (round 13) has its own CargoTrackMigrationTest
     }
 
     @Test

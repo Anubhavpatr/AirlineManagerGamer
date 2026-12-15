@@ -92,3 +92,8 @@ every (Recommended) option taken; each decision logged here.
 16. **Existing BankPage tests** now mock `getRating` and `getForecast` (the market section reads them);
     the round 12 page test asserts the on-screen queries (wallet, rating, loans) by their re-reads, Home
     by `isInvalidated`.
+17. **A round 6 fleet test's wait is widened** (`FleetPage.test.tsx`, "gives up polling a pending order
+    after the timeout"): it waited 2 s for "Still processing" after a 200 ms poll timeout. Alone it takes
+    about 0.6 s; with this round's extra test files running in parallel it took just over 2 s and failed
+    twice in the full suite (never alone). The wait is now 5 s within a 10 s test timeout; the behaviour
+    tested is unchanged.

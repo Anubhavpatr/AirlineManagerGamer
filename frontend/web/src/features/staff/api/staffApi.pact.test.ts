@@ -20,9 +20,10 @@ import { getHiring, getStaff, getTraining, hireStaff, retireStaff, STAFF_ERRORS,
  * integrator replaced the Pact agent's local request helpers with them; the interactions are unchanged.
  * Round 12 (brief T-g, T-h): the read model's `levels`, `training` (with `pending` null and non-null)
  * and `managers`, `POST /api/staff/training` with its five codes, and the training read in each status,
- * one frozen provider state per variant.
+ * one frozen provider state per variant. Round 13 (U-e, U-g): `perks` with the discounted costs and the
+ * wider manager cover.
  */
-const { boolean, integer, regex, string } = MatchersV3;
+const { boolean, equal, integer, regex, string } = MatchersV3;
 const pact = webPact("staff-service");
 
 const REQUEST_ID = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ecc";
@@ -298,4 +299,34 @@ describe("web -> staff-service: training and managers (round 12)", () => {
     const other = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9ed9";
     return failure(UNTRAINED, "GET /api/staff/training/{requestId}", "GET", `/api/staff/training/${other}`, 404, STAFF_ERRORS.trainingNotFound, () => getTraining(other));
   });
+});
+
+describe("web -> staff-service: research perks (round 13)", () => {
+  it("GET staff: perks", () =>
+    call("has staff research perks", "GET /api/staff: perks", "GET", "/api/staff")
+      .willRespondWith(200, (b) =>
+        b.headers(JSON_HEADERS).jsonBody({
+          jobs: integer(37),
+          agencyWorkers: integer(27),
+          permanentWorkers: integer(10),
+          idleWorkers: integer(0),
+          dailyPayroll: integer(3840),
+          // 300 − 20 %, and 400, 900, 2,500 − 25 %: the effective costs the previews use.
+          wages: {
+            agencyPerDay: integer(120),
+            permanentPerDay: integer(60),
+            hiringCost: equal(240),
+            trainingCost: { ENTRY: equal(300), PROFESSIONAL: equal(675), MANAGER: equal(1875) }
+          },
+          managers: { managers: integer(1), coverPerManager: equal(50), covered: integer(9), savingPerDay: integer(54), overRatio: boolean(false), surchargePerDay: integer(0) },
+          perks: { hiringDiscountPercent: equal(20), trainingDiscountPercent: equal(25), managerCoverBonus: equal(10) }
+        })
+      )
+      .executeTest(async (server) => {
+        useMockServer(server);
+        const s = await getStaff();
+        expect(s.perks).toEqual({ hiringDiscountPercent: 20, trainingDiscountPercent: 25, managerCoverBonus: 10 });
+        expect(s.wages).toMatchObject({ hiringCost: 240, trainingCost: { ENTRY: 300, PROFESSIONAL: 675, MANAGER: 1875 } });
+        expect(s.managers?.coverPerManager).toBe(50);
+      }));
 });

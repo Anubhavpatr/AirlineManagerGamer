@@ -5,7 +5,7 @@ import { CHARACTERISTIC_LABELS } from "../../operations/model/characteristics";
 import { useGameClock } from "../../operations/model/useOperations";
 import { ServiceCatalogueEntry, Services } from "../api/servicesApi";
 import { cooldownFrom, errorMessage } from "../model/messages";
-import { costPerPassengerText, groupLabel, nonZeroPoints, serviceLabel, servicesByGroup, signedPoints } from "../model/rules";
+import { costPerPassengerText, effectText, groupLabel, nonZeroPoints, serviceLabel, servicesByGroup, settingEffect, signedPoints } from "../model/rules";
 import { useChangeService, useServiceCatalogue, useServices } from "../model/useServices";
 import { ServiceControl } from "./ServiceControl";
 
@@ -98,11 +98,13 @@ export function ServicesPage() {
               <div className="services__list">
                 {inGroup.map((s) => {
                   const rejection = rejections[s.serviceId];
+                  const entry = entries.get(s.serviceId);
                   return (
                     <ServiceControl
                       key={s.serviceId}
                       service={s}
-                      entry={entries.get(s.serviceId) ?? null}
+                      label={serviceLabel(s.serviceId)}
+                      previewOf={(setting) => (entry ? effectText(settingEffect(entry, setting)) : null)}
                       gameClock={gameClock}
                       rejectedUntil={rejection?.until ?? null}
                       saving={saving.has(s.serviceId)}

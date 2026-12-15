@@ -3,6 +3,7 @@ import { ApiError } from "../../../shared/api/ApiError";
 import { formatAmount } from "../../../shared/lib/format";
 import { AircraftModel, CabinLayout, FLEET_ERRORS } from "../api/fleetApi";
 import { cabinProblem, defaultCabin } from "../model/cabinRules";
+import { cargoText, isFreighter, NO_CABIN } from "../model/freighter";
 import { errorMessage, lockedModelText } from "../model/messages";
 import { discountPercentText, QUANTITY_MAX, QUANTITY_MIN, quantityError, quantityOf, usesOrder } from "../model/orders";
 import { useOrderQuote } from "../model/useOrderQuote";
@@ -25,17 +26,18 @@ interface Props {
 /**
  * Seats and the number of aircraft (1..10), then the order. From 2 aircraft the server's quote shows
  * the multiple-purchase discount, the unit price, the total and the cap. The prices are the server's;
- * they are paid through the wallet.
+ * they are paid through the wallet. A freighter (round 13) has no seats to choose: it is ordered with zeros.
  */
 export function BuyForm({ model, onSubmit, onCancel, lockedResearchName = null, quoteDebounceMs }: Props) {
+  const freighter = isFreighter(model);
   const ids = { quantity: useId(), hint: useId(), error: useId() };
-  const [cabin, setCabin] = useState<CabinLayout>(() => defaultCabin(model));
+  const [cabin, setCabin] = useState<CabinLayout>(() => (freighter ? NO_CABIN : defaultCabin(model)));
   const [quantityText, setQuantityText] = useState("1");
   const [sending, setSending] = useState(false);
   const [cabinError, setCabinError] = useState<string | null>(null);
   const [quantityServerError, setQuantityServerError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const problem = cabinProblem(cabin, model);
+  const problem = freighter ? null : cabinProblem(cabin, model);
   const quantity = quantityOf(quantityText);
   const quantityProblem = quantityError(quantityText);
   const quote = useOrderQuote(model.modelId, quantity, quoteDebounceMs);
@@ -52,7 +54,7 @@ export function BuyForm({ model, onSubmit, onCancel, lockedResearchName = null, 
     const result = await onSubmit(cabin, quantity);
     if (result.ok) return; // the page closes the form
     setSending(false);
-    if (result.error.code === FLEET_ERRORS.invalidCabin) setCabinError(errorMessage(result.error));
+    if (result.error.code === FLEET_ERRORS.invalidCabin && !freighter) setCabinError(errorMessage(result.error));
     else if (result.error.code === FLEET_ERRORS.invalidQuantity) setQuantityServerError(errorMessage(result.error));
     else if (result.error.code === FLEET_ERRORS.modelLocked) setFormError(lockedModelText(lockedResearchName));
     else setFormError(errorMessage(result.error));
@@ -72,16 +74,22 @@ export function BuyForm({ model, onSubmit, onCancel, lockedResearchName = null, 
       <p className="buy-form__summary">
         {model.maker} {model.name} · {formatAmount(model.rangeKm)} km range · <strong>{formatAmount(model.price)} cash</strong>
       </p>
-      <CabinSliders
-        limits={model}
-        value={cabin}
-        disabled={sending}
-        serverError={cabinError}
-        onChange={(next) => {
-          setCabin(next);
-          setCabinError(null);
-        }}
-      />
+      {freighter ? (
+        <p data-testid="buy-cargo">
+          Freighter: carries <strong>{cargoText(model)}</strong> of cargo and no passengers, so there are no seats to choose.
+        </p>
+      ) : (
+        <CabinSliders
+          limits={model}
+          value={cabin}
+          disabled={sending}
+          serverError={cabinError}
+          onChange={(next) => {
+            setCabin(next);
+            setCabinError(null);
+          }}
+        />
+      )}
       <div className="buy-form__quantity">
         <div className="field">
           <label htmlFor={ids.quantity}>Number of aircraft</label>
@@ -103,7 +111,7 @@ export function BuyForm({ model, onSubmit, onCancel, lockedResearchName = null, 
           />
         </div>
         <p id={ids.hint} className="field__hint">
-          {QUANTITY_MIN} to {QUANTITY_MAX}, all with the same seats. Order 2 or more to get a discount.
+          {QUANTITY_MIN} to {QUANTITY_MAX}{freighter ? "" : ", all with the same seats"}. Order 2 or more to get a discount.
         </p>
       </div>
       {quantityMessage && (

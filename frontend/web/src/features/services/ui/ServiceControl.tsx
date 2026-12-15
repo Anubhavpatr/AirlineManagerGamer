@@ -3,13 +3,15 @@ import { Link } from "react-router-dom";
 import { useWakeAt } from "../../../shared/lib/useClock";
 import { paths } from "../../../shared/routing/paths";
 import { GameClockReading, gameNowAt, realTimeOf } from "../../operations/model/fares";
-import { ServiceCatalogueEntry, ServiceState } from "../api/servicesApi";
-import { cooldownText, currentChoice, effectText, isChangeable, isSettingLocked, pendingText, serviceLabel, settingEffect, settingLabel, SETTINGS } from "../model/rules";
+import { ServiceState } from "../api/servicesApi";
+import { cooldownText, currentChoice, isChangeable, isSettingLocked, pendingText, settingLabel, SETTINGS } from "../model/rules";
 
 interface Props {
-  service: ServiceState;
-  /** The catalogue entry, for the preview; null while the catalogue is not known. */
-  entry: ServiceCatalogueEntry | null;
+  /** A passenger service, or a cargo service (round 13): only the fields both have. */
+  service: Omit<ServiceState, "group">;
+  label: string;
+  /** The effect of a setting in words; null while it is not known. */
+  previewOf: (setting: number) => string | null;
   /** Home's game clock, to end the cooldown in game time; null while unknown (the 409 decides). */
   gameClock: GameClockReading | null;
   /** A cooldown instant the server answered with (409), shown until the next read. */
@@ -25,9 +27,8 @@ interface Props {
  * preview of its effect; ±2 locked until researched, with a link to Research; today's and the pending
  * setting; the cooldown disabling the control. Apply sends the change (decision 5). Props only.
  */
-export function ServiceControl({ service, entry, gameClock, rejectedUntil, saving, error, onApply }: Props) {
+export function ServiceControl({ service, label, previewOf, gameClock, rejectedUntil, saving, error, onApply }: Props) {
   const base = useId();
-  const label = serviceLabel(service.serviceId);
   const choice = currentChoice(service);
   const [draft, setDraft] = useState<number>(choice);
   useEffect(() => setDraft(choice), [choice]);
@@ -60,7 +61,7 @@ export function ServiceControl({ service, entry, gameClock, rejectedUntil, savin
           {SETTINGS.map((s) => {
             const id = `${base}-${s}`;
             const locked = isSettingLocked(service, s);
-            const preview = entry ? effectText(settingEffect(entry, s)) : null;
+            const preview = previewOf(s);
             return (
               <div key={s} className={`service__option${s === draft ? " service__option--chosen" : ""}${s === service.setting ? " service__option--today" : ""}${locked ? " service__option--locked" : ""}`}>
                 <input

@@ -50,7 +50,7 @@ export interface UseFleet {
   slow: ReadonlySet<string>;
   /** Aircraft with a command in flight. */
   busy: ReadonlySet<string>;
-  buy: (request: BuyAircraftRequest, model: Pick<AircraftModel, "name">) => Promise<BuyResult>;
+  buy: (request: BuyAircraftRequest, model: Pick<AircraftModel, "name" | "cargoTonnes">) => Promise<BuyResult>;
   /** Each command resolves to null on success, or the server's rejection. */
   reconfigure: (aircraftId: string, cabin: CabinLayout) => Promise<ApiError | null>;
   assign: (aircraftId: string, assignment: AssignRequest) => Promise<ApiError | null>;
@@ -159,7 +159,7 @@ export function useFleet(poll: PollTuning = DEFAULT_POLL, deliveryPoll: PollTuni
   );
 
   const buyMutation = useMutation({
-    mutationFn: ({ request }: { request: BuyAircraftRequest; model: Pick<AircraftModel, "name"> }) => buyAircraft(request),
+    mutationFn: ({ request }: { request: BuyAircraftRequest; model: Pick<AircraftModel, "name" | "cargoTonnes"> }) => buyAircraft(request),
     onSuccess: (accepted, { request, model }) => {
       upsert({
         aircraftId: accepted.aircraftId,
@@ -170,6 +170,7 @@ export function useFleet(poll: PollTuning = DEFAULT_POLL, deliveryPoll: PollTuni
         economy: request.economy,
         business: request.business,
         first: request.first,
+        cargoTonnes: model.cargoTonnes,
         wearPercent: 0,
         ageBand: 1,
         assignment: null,
@@ -248,7 +249,7 @@ export function useFleet(poll: PollTuning = DEFAULT_POLL, deliveryPoll: PollTuni
 
   const { mutateAsync: buyAsync } = buyMutation;
   const buy = useCallback(
-    async (request: BuyAircraftRequest, model: Pick<AircraftModel, "name">): Promise<BuyResult> => {
+    async (request: BuyAircraftRequest, model: Pick<AircraftModel, "name" | "cargoTonnes">): Promise<BuyResult> => {
       try {
         return { ok: true, accepted: await buyAsync({ request, model }) };
       } catch (e) {

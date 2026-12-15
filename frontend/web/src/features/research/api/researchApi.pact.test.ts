@@ -24,9 +24,10 @@ import {
  * Consumer pact `web` -> `research-service` (ADR 0034): the Research page and the Lab. The overview
  * (with and without a running research: `active` null), one item with its start and completion
  * instants, starting a research and the four start errors, today's Lab terms, a conversion and its
- * two errors, and a conversion read back while its payment is pending (`cancelReason` null).
+ * two errors, and a conversion read back while its payment is pending (`cancelReason` null). Round 13
+ * (U-a, U-g): the `CARGO` track with a freighter that can start and a cargo service unlock.
  */
-const { boolean, eachLike, integer, regex, string } = MatchersV3;
+const { arrayContaining, boolean, eachLike, equal, integer, regex, string } = MatchersV3;
 const pact = webPact("research-service");
 
 const STATUS = (example: string) => regex("LOCKED|AVAILABLE|PAYMENT_PENDING|IN_PROGRESS|DONE", example);
@@ -185,6 +186,49 @@ describe("web -> research-service", () => {
         useMockServer(server);
         const conversion = await getLabConversion(CONVERSION_ID);
         expect(conversion).toMatchObject({ status: "PAYMENT_PENDING", rp: 500000, cancelReason: null });
+      });
+  });
+});
+
+describe("web -> research-service: the cargo track (round 13)", () => {
+  it("GET research: cargo track", async () => {
+    const cargoItem = { track: equal("CARGO"), level: integer(1), prerequisites: arrayContaining(equal("GEN-CARGO-1")) };
+    await request("sees the cargo track", "GET /api/research: cargo track", "GET", "/api/research")
+      .willRespondWith(200, (b) =>
+        b.headers(JSON_HEADERS).jsonBody({
+          ...overview(null),
+          items: arrayContaining(
+            {
+              ...cargoItem,
+              researchId: equal("CRG-KF-20"),
+              kind: string("AIRCRAFT"),
+              name: string("Kestrel 20F"),
+              cost: integer(500000),
+              durationSeconds: integer(600),
+              status: equal("AVAILABLE"),
+              effects: arrayContaining({ kind: equal("AIRCRAFT_UNLOCK"), ref: equal("KF-20") })
+            },
+            {
+              ...cargoItem,
+              researchId: equal("CRG-SVC-COLD_CHAIN"),
+              kind: string("SERVICE"),
+              name: string("Cold chain"),
+              cost: integer(600000),
+              durationSeconds: integer(900),
+              status: STATUS("AVAILABLE"),
+              effects: arrayContaining(
+                { kind: equal("CARGO_SERVICE_UNLOCK"), ref: equal("COLD_CHAIN:BUDGET") },
+                { kind: equal("CARGO_SERVICE_UNLOCK"), ref: equal("COLD_CHAIN:PREMIUM") }
+              )
+            }
+          )
+        })
+      )
+      .executeTest(async (server) => {
+        useMockServer(server);
+        const { items } = await getResearchOverview();
+        expect(items.find((i) => i.researchId === "CRG-KF-20")).toMatchObject({ track: "CARGO", status: "AVAILABLE", effects: [{ kind: "AIRCRAFT_UNLOCK", ref: "KF-20" }] });
+        expect(items.find((i) => i.researchId === "CRG-SVC-COLD_CHAIN")?.effects.map((e) => e.ref)).toEqual(["COLD_CHAIN:BUDGET", "COLD_CHAIN:PREMIUM"]);
       });
   });
 });

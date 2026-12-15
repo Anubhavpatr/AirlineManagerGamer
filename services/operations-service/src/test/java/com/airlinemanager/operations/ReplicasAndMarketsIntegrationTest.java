@@ -38,7 +38,8 @@ class ReplicasAndMarketsIntegrationTest extends OperationsIntegrationTestSupport
                 m -> m.get("aircraft").size() == 1);
         assertThat(market.get("fares").get("economy").asLong()).isEqualTo(130);
         assertThat(market.get("referenceFares").get("first").asLong()).isEqualTo(585);
-        assertThat(market.get("demandPerDay").get("economy").asLong()).isEqualTo(857);
+        // base 6,000 a week; the aircraft flies 42 % of the week, so RELIABILITY is 1000: + 5 % (round 9, ADR 0031)
+        assertThat(market.get("demandPerDay").get("economy").asLong()).isEqualTo(900);
         assertThat(market.get("offeredSeatsPerDay").get("economy").asLong()).isEqualTo(100);
         assertThat(market.get("aircraft").get(0).get("aircraftId").asText()).isEqualTo(aircraft);
         assertThat(market.get("aircraft").get(0).get("departuresPerWeek").asInt()).isEqualTo(7);
@@ -65,8 +66,8 @@ class ReplicasAndMarketsIntegrationTest extends OperationsIntegrationTestSupport
 
         JsonNode market = awaitBody(player, "/api/operations/routes/" + route, "the round 7 aircraft",
                 m -> m.get("aircraft").size() >= 1);
-        // sizes 5 × 5: base 1,500 a week, 214 a day
-        assertThat(market.get("demandPerDay").get("economy").asLong()).isEqualTo(214);
+        // sizes 5 × 5: base 1,500 a week, + 5 % for RELIABILITY 1000 (round 9, ADR 0031): 225 a day
+        assertThat(market.get("demandPerDay").get("economy").asLong()).isEqualTo(225);
         assertThat(market.get("aircraft")).hasSize(1);
         assertThat(market.get("aircraft").get(0).get("aircraftId").asText()).isEqualTo(newAircraft);
     }

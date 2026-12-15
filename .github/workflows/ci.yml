@@ -160,8 +160,20 @@ jobs:
           # Round 8 (ADR 0026): every research duration divided by 300, so AIR-AL-140 (15 min) takes 3 s.
           sed -i 's/^RESEARCH_DURATION_DIVISOR=.*/RESEARCH_DURATION_DIVISOR=300/' .env
           grep -q '^RESEARCH_DURATION_DIVISOR=300$' .env || echo "RESEARCH_DURATION_DIVISOR=300" >> .env
+      # Run 19 failed here: Maven Central answered "429 Too Many Requests" to the image builds. A retry goes on
+      # from the shared Gradle cache of the Dockerfiles, so it only downloads what is still missing.
+      - name: Build the images (up to 3 attempts)
+        run: |
+          for attempt in 1 2 3; do
+            if docker compose build; then
+              exit 0
+            fi
+            echo "::warning::docker compose build failed (attempt ${attempt} of 3)"
+            if [ "$attempt" -lt 3 ]; then sleep 60; fi
+          done
+          exit 1
       - name: Start the stack
-        run: docker compose up -d --build
+        run: docker compose up -d
       - name: Wait for the gateway and every service (5 minutes)
         run: |
           # 8080 gateway, 8081 auth ... 8092 staff (host ports of docker-compose.yml)

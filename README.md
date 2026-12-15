@@ -277,8 +277,8 @@ field or calls a new endpoint, add the interaction and the provider `@State`, ru
    and `npm run test:pact` in `frontend/web`, then `git status --porcelain` and `git diff --exit-code`
    on `contracts/pacts`: a consumer change committed without its regenerated pact fails the job.
 4. **Frontend:** Node 24, `npm ci`, `npm test`, `npm run build`.
-5. **End-to-end (`e2e`):** after backend and frontend pass, `docker compose up -d --build` on the
-   runner, wait for the gateway, then [`scripts/e2e-smoke.sh`](scripts/e2e-smoke.sh): register,
+5. **End-to-end (`e2e`):** after backend and frontend pass, `docker compose build` (up to 3
+   attempts) and `docker compose up -d` on the runner, wait for the gateway and every service, then [`scripts/e2e-smoke.sh`](scripts/e2e-smoke.sh): register,
    Home ready, world browser, free first hub, route quote and paid audit, discounted routes,
    the 100 km rule, buy an aircraft, close a route, a settled day (round 7), a loan, a locked
    model and its research (round 8), loan charges in the structural profit, the standing, the

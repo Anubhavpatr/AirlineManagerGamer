@@ -90,6 +90,7 @@ class StaffIntegrationTest {
     static final String WORLD_EVENTS = "world.world.events.v1";
     static final String WALLET_EVENTS = "wallet.wallet.events.v1";
     static final String WALLET_COMMANDS = "wallet.wallet.commands.v1";
+    static final String RESEARCH_EVENTS = "research.research.events.v1";
     static final String WORKFORCE_EVENTS = "staff.workforce.events.v1";
     static final Instant GAME_EPOCH = Instant.parse("2031-01-06T00:00:00Z");
     static final LocalDate MONDAY = LocalDate.parse("2031-01-06");
@@ -129,6 +130,7 @@ class StaffIntegrationTest {
         @Bean NewTopic aircraftEvents() { return topic(AIRCRAFT_EVENTS, 3); }
         @Bean NewTopic worldEvents() { return topic(WORLD_EVENTS, 1); }
         @Bean NewTopic walletEvents() { return topic(WALLET_EVENTS, 3); }
+        @Bean NewTopic researchEvents() { return topic(RESEARCH_EVENTS, 3); }
         @Bean NewTopic walletCommands() { return topic(WALLET_COMMANDS, 3); }
 
         static NewTopic topic(String name, int partitions) {
@@ -279,9 +281,9 @@ class StaffIntegrationTest {
                 POSTGRES.getPassword()).schemas("staff").load();
         // The row "<< Flyway Schema Creation >>" is listed too and has no version.
         assertThat(flyway.info().applied()).filteredOn(m -> m.getVersion() != null)
-                .extracting(m -> m.getVersion().getVersion()).containsExactly("1", "2");
+                .extracting(m -> m.getVersion().getVersion()).containsExactly("1", "2", "3");
         for (String table : List.of("workforce", "hiring_request", "staffed_asset", "payroll_cursor", "payroll_day",
-                "game_clock", "outbox_event", "processed_event", "job_lease", "training_request")) {
+                "game_clock", "outbox_event", "processed_event", "job_lease", "training_request", "research_perk")) {
             assertThat(count("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'staff'"
                     + " AND table_name = '" + table + "'")).as(table).isEqualTo(1);
         }
@@ -398,6 +400,38 @@ class StaffIntegrationTest {
                 + " 'wallet.CreditRequested' AND payload->>'reason' = 'staff.refund' AND payload->>'playerId' = '"
                 + player + "'") == 1);
         assertThat(get(player, "/api/staff").getBody().path("levels").path("recruits").asInt()).isEqualTo(10);
+    }
+
+    // --- round 13 (brief U-e): research perks -----------------------------------------------------------
+
+    static String researched(String player, String researchId, String kind, int value) {
+        return envelope("research.ResearchCompleted", player, Instant.now(), """
+                {"playerId":"%s","researchId":"%s","completedAt":"%s","effects":[{"kind":"%s","value":%d}]}"""
+                .formatted(player, researchId, Instant.now(), kind, value));
+    }
+
+    @Test
+    void researchPerksLowerTheCostsAndRaiseTheCover() throws InterruptedException {
+        String player = tenRecruits();
+        String hiringDiscount = researched(player, "GEN-STAFF-1", "HIRING_DISCOUNT_PERCENT", 20);
+        send(RESEARCH_EVENTS, player, hiringDiscount);
+        send(RESEARCH_EVENTS, player, hiringDiscount); // redelivered
+        send(RESEARCH_EVENTS, player, researched(player, "GEN-STAFF-2", "TRAINING_DISCOUNT_PERCENT", 25));
+        send(RESEARCH_EVENTS, player, researched(player, "GEN-STAFF-3", "MANAGER_COVER_BONUS", 10));
+
+        JsonNode staff = awaitBody(player, "/api/staff", "the three perks",
+                b -> b.path("perks").path("managerCoverBonus").asInt() == 10);
+        assertThat(staff.path("perks").path("hiringDiscountPercent").asInt()).isEqualTo(20);
+        assertThat(staff.path("perks").path("trainingDiscountPercent").asInt()).isEqualTo(25);
+        assertThat(staff.path("wages").path("hiringCost").asLong()).isEqualTo(240);
+        assertThat(staff.path("wages").path("trainingCost").path("ENTRY").asLong()).isEqualTo(300);
+        assertThat(staff.path("managers").path("coverPerManager").asInt()).isEqualTo(50);
+        assertThat(count("SELECT count(*) FROM staff.research_perk WHERE player_id = '" + player + "'")).isEqualTo(1);
+
+        assertThat(post(player, "/api/staff/hiring", Map.of("workers", 5)).getBody().path("cost").asLong())
+                .isEqualTo(1_200);
+        assertThat(post(player, "/api/staff/training", Map.of("area", "GROUND", "step", "ENTRY", "workers", 10))
+                .getBody().path("cost").asLong()).isEqualTo(3_000);
     }
 
     // --- helpers ---------------------------------------------------------------------------------------

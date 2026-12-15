@@ -31,6 +31,30 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4   # also validates the wrapper jar
       - run: ./gradlew build --console=plain
+      # The `images` job copies these jars into its images. Without them 14 parallel image builds would each
+      # download Gradle and every dependency, which Maven Central refuses with a 429 (runs 19 and 21).
+      - name: Collect the service jars
+        run: |
+          mkdir -p ci-jars
+          for dir in services/*-service; do
+            service="$(basename "$dir")"
+            jar="$(find "$dir/build/libs" -name '*.jar' ! -name '*-plain.jar')"
+            if [ "$(printf '%s\n' "$jar" | grep -c .)" -ne 1 ]; then
+              echo "::error::expected exactly one boot jar for ${service}, found: ${jar:-none}"
+              exit 1
+            fi
+            cp "$jar" "ci-jars/${service}.jar"
+          done
+          ls -l ci-jars
+      - name: Upload the service jars
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-jars
+          path: ci-jars/
+          if-no-files-found: error
+          compression-level: 0        # jars are already compressed
+          retention-days: 7           # also serves "Re-run failed jobs" of the images job
+          overwrite: true             # a re-run of this job replaces them
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -219,6 +243,12 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  # The jars come from the `backend` job (artifact service-jars): no Gradle runs here.
+  #
+  # "denied: permission_denied: write_package" on the push is not a code problem. The package already exists on
+  # ghcr.io and this repository may not write to it. Fix it once, by hand, for each package that reports it:
+  # GitHub > your profile > Packages > airline-manager-<service> > Package settings > Manage Actions access >
+  # Add repository > this repository > role Write. Then use "Re-run failed jobs".
   images:
     name: Image ${{ matrix.image }}
     runs-on: ubuntu-latest
@@ -229,25 +259,32 @@ jobs:
       packages: write
     strategy:
       fail-fast: false
+      max-parallel: 4                 # fewer simultaneous pulls from Docker Hub and npm
       matrix:
         include:
-          - { image: gateway-service,   context: .,            dockerfile: services/gateway-service/Dockerfile }
-          - { image: auth-service,      context: .,            dockerfile: services/auth-service/Dockerfile }
-          - { image: player-service,    context: .,            dockerfile: services/player-service/Dockerfile }
-          - { image: wallet-service,    context: .,            dockerfile: services/wallet-service/Dockerfile }
-          - { image: home-view-service, context: .,            dockerfile: services/home-view-service/Dockerfile }
-          - { image: world-service,     context: .,            dockerfile: services/world-service/Dockerfile }
-          - { image: network-service,   context: .,            dockerfile: services/network-service/Dockerfile }
-          - { image: fleet-service,     context: .,            dockerfile: services/fleet-service/Dockerfile }
-          - { image: operations-service, context: .,           dockerfile: services/operations-service/Dockerfile }
-          - { image: research-service,  context: .,            dockerfile: services/research-service/Dockerfile }
-          - { image: banking-service,   context: .,            dockerfile: services/banking-service/Dockerfile }
-          - { image: progression-service, context: .,          dockerfile: services/progression-service/Dockerfile }
-          - { image: staff-service,     context: .,            dockerfile: services/staff-service/Dockerfile }
-          - { image: cargo-service,     context: .,            dockerfile: services/cargo-service/Dockerfile }
-          - { image: frontend,          context: frontend/web, dockerfile: frontend/web/Dockerfile }
+          - { image: gateway-service, port: 8080, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: auth-service, port: 8081, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: player-service, port: 8082, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: wallet-service, port: 8083, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: home-view-service, port: 8084, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: world-service, port: 8085, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: network-service, port: 8086, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: fleet-service, port: 8087, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: operations-service, port: 8088, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: research-service, port: 8090, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: banking-service, port: 8091, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: progression-service, port: 8089, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: staff-service, port: 8092, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: cargo-service, port: 8093, context: ci-jars, dockerfile: services/ci-runtime.Dockerfile }
+          - { image: frontend, context: frontend/web, dockerfile: frontend/web/Dockerfile }
     steps:
       - uses: actions/checkout@v4
+      - name: Download the service jars
+        if: matrix.image != 'frontend'
+        uses: actions/download-artifact@v4
+        with:
+          name: service-jars
+          path: ci-jars
       - name: Image name (ghcr needs lowercase)
         id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/airline-manager-${{ matrix.image }}" >> "$GITHUB_OUTPUT"
@@ -266,10 +303,36 @@ jobs:
           tags: |
             type=sha,format=long
             type=raw,value=latest,enable={{is_default_branch}}
-      - uses: docker/build-push-action@v6
+      # Two attempts: a registry or npm hiccup must not cost an image. The job fails when the second one does.
+      - name: Build and push (attempt 1)
+        id: build
+        continue-on-error: true
+        uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
+          build-args: |
+            SERVICE=${{ matrix.image }}
+            PORT=${{ matrix.port }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Wait before the second attempt
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "::warning::image ${{ matrix.image }}: attempt 1 failed, trying again in 30 s"
+          sleep 30
+      - name: Build and push (attempt 2)
+        if: steps.build.outcome == 'failure'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          build-args: |
+            SERVICE=${{ matrix.image }}
+            PORT=${{ matrix.port }}
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

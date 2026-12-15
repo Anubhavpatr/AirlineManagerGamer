@@ -204,7 +204,7 @@ class CashFlowControllerTest {
                 .andExpect(jsonPath("$.income").value(300_000))
                 .andExpect(jsonPath("$.expenses").value(2_000_000))
                 .andExpect(jsonPath("$.net").value(-1_700_000))
-                .andExpect(jsonPath("$.byCategory.length()").value(10))
+                .andExpect(jsonPath("$.byCategory.length()").value(11))
                 .andExpect(jsonPath("$.byCategory[0].category").value("flights"))
                 .andExpect(jsonPath("$.byCategory[0].income").value(300_000))
                 .andExpect(jsonPath("$.byCategory[0].expenses").value(0))
@@ -213,7 +213,8 @@ class CashFlowControllerTest {
                 .andExpect(jsonPath("$.byCategory[1].category").value("aircraft"))
                 .andExpect(jsonPath("$.byCategory[1].net").value(-2_000_000))
                 .andExpect(jsonPath("$.byCategory[8].category").value("staff"))
-                .andExpect(jsonPath("$.byCategory[9].category").value("other"));
+                .andExpect(jsonPath("$.byCategory[9].category").value("cargo"))
+                .andExpect(jsonPath("$.byCategory[10].category").value("other"));
 
         assertThat(summary.requests).containsExactly(new CashFlowSummaryRequest(ME, Currency.CASH,
                 Instant.parse("2026-12-06T00:00:00Z"), Instant.parse("2026-12-13T00:00:00Z")));

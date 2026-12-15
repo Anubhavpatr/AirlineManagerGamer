@@ -295,6 +295,27 @@ services:
       kafka:
         condition: service_healthy
 
+  cargo-service:
+    build:
+      context: .
+      dockerfile: services/cargo-service/Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # Round 13 (ADR 0044): how often the settlement job settles each player's last complete cargo day.
+      APP_CARGO_SETTLEMENTINTERVAL: ${CARGO_SETTLEMENT_INTERVAL:-PT30S}
+    ports:
+      - "8093:8093"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
   gateway-service:
     build:
       context: .
@@ -317,6 +338,7 @@ services:
       - banking-service
       - progression-service
       - staff-service
+      - cargo-service
 
   frontend:
     build:

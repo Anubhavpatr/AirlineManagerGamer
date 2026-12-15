@@ -212,7 +212,7 @@ class CashFlowIntegrationTest {
         assertThat(summary.get("income").asLong()).isEqualTo(income);
         assertThat(summary.get("expenses").asLong()).isEqualTo(expenses);
         assertThat(summary.get("net").asLong()).isEqualTo(income - expenses);
-        assertThat(summary.get("byCategory")).hasSize(10); // seven, plus loans and research (round 8), plus staff (round 10)
+        assertThat(summary.get("byCategory")).hasSize(11); // seven, plus loans and research (round 8), staff (round 10), cargo (round 13)
         summary.get("byCategory").forEach(c -> {
             long[] expected = byCategory.getOrDefault(c.get("category").asText(), new long[3]);
             assertThat(c.get("income").asLong()).as(c.toString()).isEqualTo(expected[0]);

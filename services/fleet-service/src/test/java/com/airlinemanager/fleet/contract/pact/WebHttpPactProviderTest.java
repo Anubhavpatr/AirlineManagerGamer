@@ -62,7 +62,9 @@ import com.airlinemanager.fleet.domain.model.AircraftStatus;
 import com.airlinemanager.fleet.domain.model.CabinLayout;
 import com.airlinemanager.fleet.domain.model.CheckType;
 import com.airlinemanager.fleet.domain.model.OrderQuote;
+import com.airlinemanager.fleet.domain.model.Money;
 import com.airlinemanager.fleet.domain.model.OrderStatus;
+import com.airlinemanager.fleet.domain.model.RunwayCategory;
 import com.airlinemanager.fleet.domain.model.PurchaseDiscount;
 import com.airlinemanager.fleet.domain.model.PlayerId;
 import com.airlinemanager.fleet.domain.model.RequestId;
@@ -175,6 +177,26 @@ class WebHttpPactProviderTest {
         given(placeOrder.place(any())).willAnswer(invocation -> {
             throw locked(invocation.<PlaceAircraftOrderCommand>getArgument(0).modelId());
         });
+    }
+
+    // --- round 13 (cargo upstream agent, brief U-g): freighters ---
+
+    @State(LOGGED_IN + " and sees a freighter in the catalogue")
+    void freighterInTheCatalogue() {
+        AircraftModel kf20 = new AircraftModel(new AircraftModelId("KF-20"), "Kestrel 20F", "Kestrel Aerospace", 2200,
+                560, new RunwayCategory(3), 0, 0, 0, Money.cash(1_500_000), Money.cash(22_000), Money.cash(150_000),
+                "CRG-KF-20", 20);
+        given(models.listModels(PLAYER)).willReturn(List.of(new ModelView(Fixtures.SMALL, null, null),
+                new ModelView(kf20, null, null, true), new ModelView(Fixtures.FREIGHTER, null, null, true)));
+    }
+
+    @State(LOGGED_IN + " and has a freighter in service on route DXB-LHR")
+    void freighterInService() {
+        AircraftView freighter = new AircraftView(AIRCRAFT, "AF-60", "Aerolis Hauler 60", "AM-7Q2K",
+                AircraftStatus.IN_SERVICE, Fixtures.NO_SEATS, 16, 2, new AircraftView.AssignmentView(ROUTE, 2), null,
+                4_800_000, ORDERED, ORDERED.plusSeconds(5), null, null, List.of(204, 5_000), 946L, 1_877, 60);
+        given(fleet.listAircraft(PLAYER)).willReturn(List.of(freighter));
+        given(fleet.getAircraft(PLAYER, AIRCRAFT)).willReturn(freighter);
     }
 
     @State(LOGGED_IN + " and cannot order some aircraft")

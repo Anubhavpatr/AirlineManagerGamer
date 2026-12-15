@@ -14,11 +14,13 @@ import java.util.Set;
  * @param cabinUnits cabin space in Economy-seat units
  * @param price      purchase price
  * @param unlockResearchId the research that unlocks the model for a player ({@code AIR-<modelId>}), or
- *                         {@code null} for a model open from the start (round 8, ADR 0028)
+ *                         {@code null} for a model open from the start (round 8, ADR 0028); a freighter's is
+ *                         {@code CRG-<modelId>} (round 13)
+ * @param cargoTonnes      a freighter's capacity, 0 for a passenger model (round 13, ADR 0045)
  */
 public record AircraftModel(AircraftModelId id, String name, String maker, int rangeKm, int cruiseKmh,
                             RunwayCategory category, int cabinUnits, int maxBusiness, int maxFirst, Money price,
-                            Money checkACost, Money checkDCost, String unlockResearchId) {
+                            Money checkACost, Money checkDCost, String unlockResearchId, int cargoTonnes) {
 
     public static final String INVALID = ModelSnapshot.INVALID;
 
@@ -32,10 +34,18 @@ public record AircraftModel(AircraftModelId id, String name, String maker, int r
         Preconditions.require(unlockResearchId == null || !unlockResearchId.isBlank(), INVALID,
                 "unlockResearchId is null or not blank");
         // Validates the rest.
-        new ModelSnapshot(id, name, rangeKm, cruiseKmh, category, cabinUnits, maxBusiness, maxFirst);
+        new ModelSnapshot(id, name, rangeKm, cruiseKmh, category, cabinUnits, maxBusiness, maxFirst, cargoTonnes);
     }
 
-    /** A model open from the start (no research gate). */
+    /** A passenger model. */
+    public AircraftModel(AircraftModelId id, String name, String maker, int rangeKm, int cruiseKmh,
+                         RunwayCategory category, int cabinUnits, int maxBusiness, int maxFirst, Money price,
+                         Money checkACost, Money checkDCost, String unlockResearchId) {
+        this(id, name, maker, rangeKm, cruiseKmh, category, cabinUnits, maxBusiness, maxFirst, price, checkACost,
+                checkDCost, unlockResearchId, 0);
+    }
+
+    /** A passenger model open from the start (no research gate). */
     public AircraftModel(AircraftModelId id, String name, String maker, int rangeKm, int cruiseKmh,
                          RunwayCategory category, int cabinUnits, int maxBusiness, int maxFirst, Money price,
                          Money checkACost, Money checkDCost) {
@@ -61,7 +71,8 @@ public record AircraftModel(AircraftModelId id, String name, String maker, int r
     }
 
     public ModelSnapshot snapshot() {
-        return new ModelSnapshot(id, name, rangeKm, cruiseKmh, category, cabinUnits, maxBusiness, maxFirst);
+        return new ModelSnapshot(id, name, rangeKm, cruiseKmh, category, cabinUnits, maxBusiness, maxFirst,
+                cargoTonnes);
     }
 
     public Money checkCost(CheckType check) {

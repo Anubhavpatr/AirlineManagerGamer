@@ -363,6 +363,16 @@ public final class Workforce extends AggregateRoot<PlayerId> {
         recompute(before, current, now);
     }
 
+    // --- research perks (round 13, U-e) -----------------------------------------------------------------
+
+    /**
+     * The player's terms changed (a research perk raised the manager cover): recomputes the daily payroll and records
+     * {@link WorkforceChanged} only when it changed. Pending hirings and trainings keep the cost they were asked for.
+     */
+    public void termsChanged(Wages current, Instant now) {
+        recompute(snapshot(), current, now);
+    }
+
     // --- helpers -----------------------------------------------------------------------------------------
 
     private static int requireWorkers(Integer workers) {

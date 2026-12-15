@@ -1,0 +1,164 @@
+{
+  "consumer": {
+    "name": "staff-service"
+  },
+  "interactions": [
+    {
+      "comments": {
+        "testname": "com.airlinemanager.staff.contract.pact.ResearchEventsPactTest.thePerkIsRecordedThenTheWorkforceRecomputed(AsynchronousMessage)"
+      },
+      "contents": {
+        "content": {
+          "aggregateId": "11111111-2222-3333-4444-555555555555",
+          "aggregateType": "PlayerResearch",
+          "eventId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+          "eventType": "research.ResearchCompleted",
+          "eventVersion": 1,
+          "occurredAt": "2026-12-14T10:00:00Z",
+          "payload": {
+            "completedAt": "2026-12-14T10:00:00Z",
+            "effects": [
+              {
+                "kind": "HIRING_DISCOUNT_PERCENT",
+                "value": 20
+              }
+            ],
+            "playerId": "11111111-2222-3333-4444-555555555555",
+            "researchId": "GEN-STAFF-1"
+          },
+          "producer": "producer-service"
+        },
+        "contentType": "application/json",
+        "encoded": false
+      },
+      "description": "research.ResearchCompleted v1: staff perks",
+      "key": "",
+      "matchingRules": {
+        "body": {
+          "$.aggregateId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.aggregateType": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.eventId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.occurredAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.completedAt": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z"
+              }
+            ]
+          },
+          "$.payload.effects": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type",
+                "min": 1
+              }
+            ]
+          },
+          "$.payload.effects[*].kind": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "HIRING_DISCOUNT_PERCENT|TRAINING_DISCOUNT_PERCENT|MANAGER_COVER_BONUS"
+              }
+            ]
+          },
+          "$.payload.effects[*].value": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "integer"
+              }
+            ]
+          },
+          "$.payload.playerId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "regex",
+                "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+              }
+            ]
+          },
+          "$.payload.researchId": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.producer": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        },
+        "metadata": {
+          "key": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          }
+        }
+      },
+      "metadata": {
+        "contentType": "application/json",
+        "key": "11111111-2222-3333-4444-555555555555",
+        "topic": "research.research.events.v1"
+      },
+      "pending": false,
+      "type": "Asynchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.7.7"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "research-service"
+  }
+}

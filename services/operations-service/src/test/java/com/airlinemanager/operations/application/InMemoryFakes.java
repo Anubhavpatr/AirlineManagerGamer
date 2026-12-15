@@ -489,6 +489,47 @@ final class InMemoryFakes {
         }
     }
 
+    /** {@code cargo_demand_penalty_history} (round 13); records the locks taken. */
+    static final class DemandPenaltyFake implements com.airlinemanager.operations.application.port.out.DemandPenaltyHistory {
+        final List<com.airlinemanager.operations.domain.model.DemandPenaltyChange> rows = new ArrayList<>();
+        final List<String> locks = new ArrayList<>();
+
+        @Override
+        public boolean insertIfAbsent(com.airlinemanager.operations.domain.model.DemandPenaltyChange change) {
+            if (find(change.playerId(), change.effectiveFrom()).isPresent()) {
+                return false;
+            }
+            rows.add(change);
+            return true;
+        }
+
+        @Override
+        public Optional<com.airlinemanager.operations.domain.model.DemandPenaltyChange> findForUpdate(
+                PlayerId playerId, LocalDate effectiveFrom) {
+            locks.add("row:" + playerId + ":" + effectiveFrom);
+            return find(playerId, effectiveFrom);
+        }
+
+        @Override
+        public void save(com.airlinemanager.operations.domain.model.DemandPenaltyChange change) {
+            rows.removeIf(r -> r.playerId().equals(change.playerId()) && r.effectiveFrom().equals(change.effectiveFrom()));
+            rows.add(change);
+        }
+
+        @Override
+        public int penaltyBpOn(PlayerId playerId, LocalDate day) {
+            return rows.stream().filter(r -> r.playerId().equals(playerId) && !r.effectiveFrom().isAfter(day))
+                    .max(Comparator.comparing(com.airlinemanager.operations.domain.model.DemandPenaltyChange::effectiveFrom))
+                    .map(com.airlinemanager.operations.domain.model.DemandPenaltyChange::penaltyBp).orElse(0);
+        }
+
+        private Optional<com.airlinemanager.operations.domain.model.DemandPenaltyChange> find(PlayerId playerId,
+                                                                                            LocalDate day) {
+            return rows.stream().filter(r -> r.playerId().equals(playerId) && r.effectiveFrom().equals(day))
+                    .findFirst();
+        }
+    }
+
     /** {@code service_setting_history}; records the locks taken. */
     static final class ServiceSettingsFake implements com.airlinemanager.operations.application.port.out.ServiceSettingsRepository {
         final List<com.airlinemanager.operations.domain.model.ServiceSettingChange> rows = new ArrayList<>();

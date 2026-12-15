@@ -49,9 +49,13 @@ class AircraftModelJpaEntity {
     @Column(name = "check_d_cost", nullable = false)
     private long checkDCost;
 
-    /** Round 8 (V7): {@code AIR-<modelId>} for a gated model, else null. */
+    /** Round 8 (V7): {@code AIR-<modelId>} (a freighter: {@code CRG-<modelId>}) for a gated model, else null. */
     @Column(name = "unlock_research_id")
     private String unlockResearchId;
+
+    /** Round 13 (V9): above 0 for a freighter. */
+    @Column(name = "cargo_tonnes", nullable = false)
+    private int cargoTonnes;
 
     protected AircraftModelJpaEntity() {
     }
@@ -69,4 +73,5 @@ class AircraftModelJpaEntity {
     long getCheckACost() { return checkACost; }
     long getCheckDCost() { return checkDCost; }
     String getUnlockResearchId() { return unlockResearchId; }
+    int getCargoTonnes() { return cargoTonnes; }
 }

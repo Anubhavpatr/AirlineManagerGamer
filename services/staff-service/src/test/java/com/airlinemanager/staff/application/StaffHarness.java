@@ -37,19 +37,27 @@ final class StaffHarness {
     final InMemoryFakes.Assets assets = new InMemoryFakes.Assets();
     final InMemoryFakes.Payroll payroll = new InMemoryFakes.Payroll();
 
+    final InMemoryFakes.Perks perks = new InMemoryFakes.Perks();
+    final com.airlinemanager.staff.application.service.PlayerTerms terms =
+            new com.airlinemanager.staff.application.service.PlayerTerms(WAGES,
+                    com.airlinemanager.staff.domain.model.TrainingCosts.defaults(), perks);
+
     final RecordAssetService recordAsset = new RecordAssetService(workforces, assets, payroll, inbox, events, clocks,
-            WAGES, clock);
-    final HireStaffService hire = new HireStaffService(workforces, events, WAGES, clock);
-    final RetireStaffService retire = new RetireStaffService(workforces, events, WAGES, clock);
-    final GetWorkforceService query = new GetWorkforceService(workforces, WAGES);
-    final HandleWalletAnswerService answers = new HandleWalletAnswerService(workforces, payroll, inbox, events, WAGES,
+            terms, clock);
+    final HireStaffService hire = new HireStaffService(workforces, events, terms, clock);
+    final RetireStaffService retire = new RetireStaffService(workforces, events, terms, clock);
+    final GetWorkforceService query = new GetWorkforceService(workforces, terms);
+    final HandleWalletAnswerService answers = new HandleWalletAnswerService(workforces, payroll, inbox, events, terms,
             clock);
     final HiringTimeoutService timeouts = new HiringTimeoutService(workforces, events, clock, TIMEOUT);
     final PayrollService pay = new PayrollService(payroll, workforces, events, clocks, clock);
     final CacheGameClockService cacheClock = new CacheGameClockService(clocks, inbox);
     final com.airlinemanager.staff.application.service.TrainStaffService train =
-            new com.airlinemanager.staff.application.service.TrainStaffService(workforces, events, WAGES,
-                    com.airlinemanager.staff.domain.model.TrainingCosts.defaults(), clock);
+            new com.airlinemanager.staff.application.service.TrainStaffService(workforces, events, terms, clock);
+    final com.airlinemanager.staff.application.service.RecordResearchPerksService recordPerks =
+            new com.airlinemanager.staff.application.service.RecordResearchPerksService(perks, inbox);
+    final com.airlinemanager.staff.application.service.ApplyResearchPerksService applyPerks =
+            new com.airlinemanager.staff.application.service.ApplyResearchPerksService(workforces, events, terms, clock);
     final com.airlinemanager.staff.application.service.TrainingTimeoutService trainingTimeouts =
             new com.airlinemanager.staff.application.service.TrainingTimeoutService(workforces, events, clock,
                     TIMEOUT);

@@ -13,12 +13,13 @@ import java.util.List;
  * week ({@code []} when unassigned), {@code roundTripMinutes} the length of each block ({@code null}
  * when unassigned), {@code utilisation} the share of the week flown as a fraction 0..1, four decimals
  * ({@code rotations × roundTrip / 10,080}, the brief's formula; the UI shows it as a percentage).
+ * Round 13 (additive, ADR 0045): {@code cargoTonnes}, above 0 for a freighter (all seats 0), else 0.
  */
 record AircraftResponse(String aircraftId, String modelId, String modelName, String registration, String status,
                         int economy, int business, int first, int wearPercent, int ageBand, Assignment assignment,
                         String pendingCheck, long price, String orderedAt, String deliveredAt, String cancelReason,
                         String deliveryDueAt, List<Integer> departures, Long roundTripMinutes,
-                        BigDecimal utilisation) {
+                        BigDecimal utilisation, int cargoTonnes) {
 
     record Assignment(String routeId, int weeklyRotations) {
     }
@@ -32,6 +33,7 @@ record AircraftResponse(String aircraftId, String modelId, String modelName, Str
                 a.pendingCheck() == null ? null : a.pendingCheck().name(), a.price(), a.orderedAt().toString(),
                 a.deliveredAt() == null ? null : a.deliveredAt().toString(), a.cancelReason(),
                 a.deliveryDueAt() == null ? null : a.deliveryDueAt().toString(),
-                a.departures(), a.roundTripMinutes(), BigDecimal.valueOf(a.utilisationBasisPoints(), 4));
+                a.departures(), a.roundTripMinutes(), BigDecimal.valueOf(a.utilisationBasisPoints(), 4),
+                a.cargoTonnes());
     }
 }

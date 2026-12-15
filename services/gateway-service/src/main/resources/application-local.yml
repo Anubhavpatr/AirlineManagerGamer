@@ -12,3 +12,4 @@ app:
     banking-service-url: http://localhost:8091
     progression-service-url: http://localhost:8089
     staff-service-url: http://localhost:8092
+    cargo-service-url: http://localhost:8093

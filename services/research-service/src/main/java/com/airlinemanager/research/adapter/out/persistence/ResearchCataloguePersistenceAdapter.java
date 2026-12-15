@@ -12,6 +12,7 @@ import com.airlinemanager.research.domain.model.Track;
 import org.springframework.stereotype.Repository;
 
 import java.time.Duration;
+import java.util.List;
 
 /** Builds the {@link ResearchTree} from {@code research_item} and {@code research_prerequisite} (plain reads). */
 @Repository
@@ -35,6 +36,14 @@ class ResearchCataloguePersistenceAdapter implements ResearchCatalogue {
         return new ResearchItem(new ResearchId(e.getResearchId()), Track.valueOf(e.getTrack()), e.getLevel(),
                 ResearchKind.valueOf(e.getKind()), e.getName(), e.getCost(), Duration.ofSeconds(e.getDurationSeconds()),
                 e.getPrerequisites().stream().sorted().map(ResearchId::new).toList(), requirement,
-                new Effect(EffectKind.valueOf(e.getEffectKind()), e.getEffectRef(), e.getEffectValue()));
+                effects(e));
+    }
+
+    /** The seeded effect, and a second one of the same kind when {@code second_effect_ref} is set (round 13, V3). */
+    private static List<Effect> effects(ResearchItemJpaEntity e) {
+        EffectKind kind = EffectKind.valueOf(e.getEffectKind());
+        Effect first = new Effect(kind, e.getEffectRef(), e.getEffectValue());
+        return e.getSecondEffectRef() == null ? List.of(first)
+                : List.of(first, new Effect(kind, e.getSecondEffectRef(), e.getEffectValue()));
     }
 }

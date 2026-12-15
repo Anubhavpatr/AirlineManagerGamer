@@ -11,10 +11,12 @@ import java.math.RoundingMode;
  * carried passenger and leg, and the cost multiplier of the spending level. {@link #NEUTRAL} changes nothing.
  * Round 11 (brief S-b, ADR 0038): {@code servicesCostPerPassenger}, CASH per carried passenger (both legs counted),
  * the sum of the service settings' costs; may be negative (a saving).
+ * Round 13 (brief U-d, ADR 0045): {@code demandPenaltyBp}, 0 to 400, the passenger demand lost to the player's cargo
+ * services.
  */
 public record DayEffects(int economyShortHaulBp, int premiumBp, int economyBusinessBp, int longHaulBp,
                          BigDecimal extrasPerPassenger, SpendingLevel spending, long shortHaulLimitKm,
-                         long servicesCostPerPassenger) {
+                         long servicesCostPerPassenger, int demandPenaltyBp) {
 
     public static final DayEffects NEUTRAL = new DayEffects(0, 0, 0, 0, BigDecimal.ZERO.setScale(2), SpendingLevel.NEUTRAL,
             CharacteristicBonusRules.defaults().shortHaulLimitKm());
@@ -24,6 +26,16 @@ public record DayEffects(int economyShortHaulBp, int premiumBp, int economyBusin
                 CharacteristicValues.INVALID, "extras must not be negative");
         Preconditions.requireNonNull(spending, CharacteristicValues.INVALID, "spending is required");
         Preconditions.require(shortHaulLimitKm > 0, CharacteristicValues.INVALID, "shortHaulLimitKm must be positive");
+        Preconditions.require(demandPenaltyBp >= 0 && demandPenaltyBp <= DemandPenaltyChange.MAX_PENALTY_BP,
+                DemandPenaltyChange.INVALID, "demandPenaltyBp must be 0 to " + DemandPenaltyChange.MAX_PENALTY_BP);
+    }
+
+    /** The round 11 effects, without a cargo demand penalty. */
+    public DayEffects(int economyShortHaulBp, int premiumBp, int economyBusinessBp, int longHaulBp,
+                      BigDecimal extrasPerPassenger, SpendingLevel spending, long shortHaulLimitKm,
+                      long servicesCostPerPassenger) {
+        this(economyShortHaulBp, premiumBp, economyBusinessBp, longHaulBp, extrasPerPassenger, spending,
+                shortHaulLimitKm, servicesCostPerPassenger, 0);
     }
 
     /** The round 9 effects, without services cost. */
@@ -49,10 +61,20 @@ public record DayEffects(int economyShortHaulBp, int premiumBp, int economyBusin
         };
     }
 
-    /** Weekly base demand with the bonus: {@code floor(base × (10,000 + bp) / 10,000)}, never negative. */
+    /** The same effects with the cargo demand penalty in force that day. */
+    public DayEffects withDemandPenalty(int penaltyBp) {
+        return new DayEffects(economyShortHaulBp, premiumBp, economyBusinessBp, longHaulBp, extrasPerPassenger, spending,
+                shortHaulLimitKm, servicesCostPerPassenger, penaltyBp);
+    }
+
+    /**
+     * Weekly base demand with the bonus, {@code floor(base × (10,000 + bp) / 10,000)}, never negative, then with the
+     * cargo demand penalty, {@code floor(boosted × (10,000 − penaltyBp) / 10,000)}; before fares and capacity.
+     */
     public long boostedWeeklyDemand(long base, SeatClass seatClass, long distanceKm) {
         long factor = Math.max(0, 10_000L + demandBp(seatClass, distanceKm));
-        return Math.multiplyExact(base, factor) / 10_000L;
+        long boosted = Math.multiplyExact(base, factor) / 10_000L;
+        return Math.multiplyExact(boosted, 10_000L - demandPenaltyBp) / 10_000L;
     }
 
     /** {@code (10,000 + level) / 10,000}. */

@@ -20,10 +20,12 @@ import java.util.Map;
  * Round 12 (brief T-g, additive): {@code levels}, {@code training} (the four areas in T-b order with their three
  * gauges in A, B, C order, the points {@code T[c]} and the pending training or {@code null}), {@code managers}, and
  * the level wages and training costs in {@code wages}.
+ * Round 13 (brief U-e, additive): {@code perks}, the player's research perks; {@code wages.hiringCost},
+ * {@code wages.trainingCost} and {@code managers.coverPerManager} are the effective values.
  */
 record StaffResponse(int jobs, int agencyWorkers, int permanentWorkers, int idleWorkers, long dailyPayroll,
                      WagesDto wages, ByAssetDto byAsset, PendingHiringDto pendingHiring, LevelsDto levels,
-                     TrainingDto training, ManagersDto managers) {
+                     TrainingDto training, ManagersDto managers, PerksDto perks) {
 
     record WagesDto(long agencyPerDay, long permanentPerDay, long hiringCost, long entryPerDay,
                     long professionalPerDay, long managerPerDay, Map<String, Long> trainingCost) {
@@ -51,8 +53,12 @@ record StaffResponse(int jobs, int agencyWorkers, int permanentWorkers, int idle
                        long surchargePerDay) {
     }
 
+    record PerksDto(int hiringDiscountPercent, int trainingDiscountPercent, int managerCoverBonus) {
+    }
+
     static StaffResponse from(WorkforceView v) {
         StaffLevels l = v.levels();
+        int cover = v.wages().coverPerManager();
         Map<String, Long> trainingCost = new LinkedHashMap<>();
         for (TrainingStep s : TrainingStep.values()) {
             trainingCost.put(s.name(), v.trainingCosts().perWorker(s));
@@ -66,8 +72,10 @@ record StaffResponse(int jobs, int agencyWorkers, int permanentWorkers, int idle
                         .orElse(null),
                 new LevelsDto(l.recruits(), byArea(l.entry()), byArea(l.professional()), l.managers()),
                 training(v),
-                new ManagersDto(l.managers(), ManagerRules.COVER_PER_MANAGER, ManagerRules.covered(l),
-                        ManagerRules.savingPerDay(l), ManagerRules.overRatio(l), ManagerRules.surchargePerDay(l)));
+                new ManagersDto(l.managers(), cover, ManagerRules.covered(l, cover), ManagerRules.savingPerDay(l, cover),
+                        ManagerRules.overRatio(l, cover), ManagerRules.surchargePerDay(l, cover)),
+                new PerksDto(v.perks().hiringDiscountPercent(), v.perks().trainingDiscountPercent(),
+                        v.perks().managerCoverBonus()));
     }
 
     private static TrainingDto training(WorkforceView v) {

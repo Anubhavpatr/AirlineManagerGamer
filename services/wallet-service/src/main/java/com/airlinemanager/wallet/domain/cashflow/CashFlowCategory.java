@@ -19,6 +19,8 @@ import java.util.Map;
  *
  * <p>Round 10 (ADR 0036) adds {@link #STAFF} for {@code staff.hiring} and {@code staff.payroll}; {@code staff.refund}
  * stays a {@link #REFUNDS} (brief B3). Round 12 (ADR 0041) adds {@code staff.training} to {@link #STAFF}.
+ *
+ * <p>Round 13 (ADR 0045) adds {@link #CARGO} for {@code cargo.revenue} and {@code cargo.loss}.
  */
 public enum CashFlowCategory {
 
@@ -40,12 +42,14 @@ public enum CashFlowCategory {
     RESEARCH("research"),
     /** Staff (round 10): {@code staff.hiring}, {@code staff.payroll}; round 12: {@code staff.training}. Its refund {@code staff.refund} is a refund. */
     STAFF("staff"),
+    /** Cargo (round 13): the daily cargo results, {@code cargo.revenue} and {@code cargo.loss}. */
+    CARGO("cargo"),
     /** Anything else, including reasons this version does not know yet. */
     OTHER("other");
 
     static final String REFUND_SUFFIX = ".refund";
 
-    /** Every reason an asker sends today (fleet, network, operations, banking, research, staff), by exact code. */
+    /** Every reason an asker sends today (fleet, network, operations, banking, research, staff, cargo), by exact code. */
     static final Map<String, CashFlowCategory> KNOWN = Map.ofEntries(
             Map.entry("flight.revenue", FLIGHTS),
             Map.entry("flight.loss", FLIGHTS),
@@ -73,7 +77,9 @@ public enum CashFlowCategory {
             Map.entry("staff.hiring", STAFF),
             Map.entry("staff.payroll", STAFF),
             Map.entry("staff.training", STAFF),
-            Map.entry("staff.refund", REFUNDS));
+            Map.entry("staff.refund", REFUNDS),
+            Map.entry("cargo.revenue", CARGO),
+            Map.entry("cargo.loss", CARGO));
 
     private final String code;
 

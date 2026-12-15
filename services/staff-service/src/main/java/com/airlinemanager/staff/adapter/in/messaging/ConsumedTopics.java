@@ -25,6 +25,13 @@ public final class ConsumedTopics {
     public static final String WALLET_DEBITED = "wallet.WalletDebited";
     public static final String WALLET_DEBIT_REJECTED = "wallet.WalletDebitRejected";
 
+    /** Round 13 (U-e): the staff perks, effects of {@code ResearchCompleted} v1. */
+    public static final String RESEARCH_EVENTS = "research.research.events.v1";
+    public static final String RESEARCH_COMPLETED = "research.ResearchCompleted";
+    public static final String HIRING_DISCOUNT_PERCENT = "HIRING_DISCOUNT_PERCENT";
+    public static final String TRAINING_DISCOUNT_PERCENT = "TRAINING_DISCOUNT_PERCENT";
+    public static final String MANAGER_COVER_BONUS = "MANAGER_COVER_BONUS";
+
     private ConsumedTopics() {
     }
 }

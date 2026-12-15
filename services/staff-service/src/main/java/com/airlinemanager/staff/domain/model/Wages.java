@@ -7,9 +7,11 @@ import com.airlinemanager.domaincore.Preconditions;
  * agency {@value #DEFAULT_AGENCY}, permanent {@value #DEFAULT_PERMANENT}, hiring {@value #DEFAULT_HIRING_COST}).
  * Round 12 (brief T-a, ours): {@code permanentPerDay} is the recruit wage; entry {@value #DEFAULT_ENTRY},
  * professional {@value #DEFAULT_PROFESSIONAL}, manager {@value #DEFAULT_MANAGER}.
+ * Round 13 (brief U-e): {@code coverPerManager}, the workers one manager covers, {@value ManagerRules#COVER_PER_MANAGER}
+ * plus the player's research bonus.
  */
 public record Wages(long agencyPerDay, long permanentPerDay, long hiringCost, long entryPerDay,
-                    long professionalPerDay, long managerPerDay) {
+                    long professionalPerDay, long managerPerDay, int coverPerManager) {
 
     public static final String INVALID = "staff.invalid_wages";
     public static final long DEFAULT_AGENCY = 120;
@@ -22,6 +24,14 @@ public record Wages(long agencyPerDay, long permanentPerDay, long hiringCost, lo
     public Wages {
         Preconditions.require(agencyPerDay > 0 && permanentPerDay > 0 && hiringCost > 0 && entryPerDay > 0
                 && professionalPerDay > 0 && managerPerDay > 0, INVALID, "wages and the hiring cost are positive");
+        Preconditions.require(coverPerManager > 0, INVALID, "coverPerManager is positive");
+    }
+
+    /** Round 12's six values, with the cover of a player without research perks. */
+    public Wages(long agencyPerDay, long permanentPerDay, long hiringCost, long entryPerDay, long professionalPerDay,
+                 long managerPerDay) {
+        this(agencyPerDay, permanentPerDay, hiringCost, entryPerDay, professionalPerDay, managerPerDay,
+                ManagerRules.COVER_PER_MANAGER);
     }
 
     /** Round 10's three values; the level wages take their defaults. */
@@ -51,13 +61,13 @@ public record Wages(long agencyPerDay, long permanentPerDay, long hiringCost, lo
     public long dailyPayroll(int agency, StaffLevels levels) {
         Preconditions.require(agency >= 0, INVALID, "agency must not be negative");
         Preconditions.requireNonNull(levels, INVALID, "levels are required");
-        long managerWage = managerPerDay + (ManagerRules.overRatio(levels) ? ManagerRules.SURCHARGE_PER_MANAGER : 0);
+        long managerWage = managerPerDay + (ManagerRules.overRatio(levels, coverPerManager) ? ManagerRules.SURCHARGE_PER_MANAGER : 0);
         long gross = Math.multiplyExact(agency, agencyPerDay);
         gross = Math.addExact(gross, Math.multiplyExact(levels.recruits(), permanentPerDay));
         gross = Math.addExact(gross, Math.multiplyExact(levels.totalEntry(), entryPerDay));
         gross = Math.addExact(gross, Math.multiplyExact(levels.totalProfessional(), professionalPerDay));
         gross = Math.addExact(gross, Math.multiplyExact(levels.managers(), managerWage));
-        return Math.max(0, gross - ManagerRules.savingPerDay(levels));
+        return Math.max(0, gross - ManagerRules.savingPerDay(levels, coverPerManager));
     }
 
     /** {@code workers × hiringCost}. */
@@ -65,7 +75,10 @@ public record Wages(long agencyPerDay, long permanentPerDay, long hiringCost, lo
         return Math.multiplyExact(workers, hiringCost);
     }
 
-    /** The same pay per day (the hiring cost does not change the payroll). */
+    /**
+     * The same pay per day. The hiring cost does not change the payroll; the cover is not compared (it is not stored
+     * with the workforce): it only matters when it changes the daily payroll itself.
+     */
     public boolean samePayAs(Wages other) {
         return other != null && agencyPerDay == other.agencyPerDay && permanentPerDay == other.permanentPerDay
                 && entryPerDay == other.entryPerDay && professionalPerDay == other.professionalPerDay

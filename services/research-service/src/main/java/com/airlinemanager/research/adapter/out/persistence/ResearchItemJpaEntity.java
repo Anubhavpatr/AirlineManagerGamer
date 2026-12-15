@@ -52,6 +52,9 @@ class ResearchItemJpaEntity {
     @Column(name = "effect_ref")
     private String effectRef;
 
+    @Column(name = "second_effect_ref")
+    private String secondEffectRef;
+
     @Column(name = "effect_value")
     private Long effectValue;
 
@@ -77,6 +80,7 @@ class ResearchItemJpaEntity {
     Short getGeneralCount() { return generalCount; }
     String getEffectKind() { return effectKind; }
     String getEffectRef() { return effectRef; }
+    String getSecondEffectRef() { return secondEffectRef; }
     Long getEffectValue() { return effectValue; }
     int getSortOrder() { return sortOrder; }
     List<String> getPrerequisites() { return prerequisites; }

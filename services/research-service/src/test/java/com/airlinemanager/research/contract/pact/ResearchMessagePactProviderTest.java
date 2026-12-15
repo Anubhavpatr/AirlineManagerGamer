@@ -124,6 +124,27 @@ class ResearchMessagePactProviderTest {
         return completed("GEN-FLEET-1", Track.GENERAL, 2, Effect.of(EffectKind.PURCHASE_DISCOUNT_CAP_BP, null, 800L));
     }
 
+    // staff-service (round 13, ADR 0045): hiring and training discounts, the manager cover
+
+    @PactVerifyProvider("research.ResearchCompleted v1: staff perks")
+    MessageAndMetadata staffPerks() {
+        return completed("GEN-STAFF-1", Track.GENERAL, 1, Effect.of(EffectKind.HIRING_DISCOUNT_PERCENT, null, 20L));
+    }
+
+    // cargo-service (round 13, ADR 0044 and 0045): the cargo option and the cargo services (both sides at once)
+
+    @PactVerifyProvider("research.ResearchCompleted v1: cargo unlocked")
+    MessageAndMetadata cargoUnlocked() {
+        return completed("GEN-CARGO-1", Track.GENERAL, 1, Effect.of(EffectKind.CARGO_UNLOCKED, null, null));
+    }
+
+    @PactVerifyProvider("research.ResearchCompleted v1: cargo service unlock")
+    MessageAndMetadata cargoServiceUnlock() {
+        return completed("CRG-SVC-COLD_CHAIN", Track.CARGO, 1,
+                Effect.of(EffectKind.CARGO_SERVICE_UNLOCK, "COLD_CHAIN:BUDGET", null),
+                Effect.of(EffectKind.CARGO_SERVICE_UNLOCK, "COLD_CHAIN:PREMIUM", null));
+    }
+
     // wallet-service: money requests (one interaction per reason and currency). research.refund in R$ is also sent
     // by LabRefundRequested with the same payload shape; one interaction covers both.
 

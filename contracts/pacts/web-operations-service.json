@@ -901,6 +901,1050 @@
       "type": "Synchronous/HTTP"
     },
     {
+      "description": "GET /api/operations/characteristics: training",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has training points"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/characteristics"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "bonuses": {
+              "costPercent": -10,
+              "economyBusinessPercent": 0,
+              "economyShortHaulPercent": 1.5,
+              "extrasPerPassenger": 0,
+              "longHaulPercent": 0,
+              "premiumPercent": 0
+            },
+            "gameDay": "2026-12-14",
+            "researchPoints": {
+              "COMFORT": 40,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "VALUE_FOR_MONEY": 0
+            },
+            "services": {
+              "COMFORT": 14,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 0,
+              "SAFETY": 0,
+              "VALUE_FOR_MONEY": -7
+            },
+            "spendingChangeableAt": "2026-12-15T10:00:00Z",
+            "spendingLevel": -100,
+            "training": {
+              "COMFORT": 0,
+              "EXTRAS": 0,
+              "ONBOARD_EXPERIENCE": 0,
+              "RELIABILITY": 20,
+              "SAFETY": 10,
+              "VALUE_FOR_MONEY": 0
+            },
+            "values": {
+              "COMFORT": 540,
+              "EXTRAS": 500,
+              "ONBOARD_EXPERIENCE": 500,
+              "RELIABILITY": 500,
+              "SAFETY": 500,
+              "VALUE_FOR_MONEY": 500
+            }
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.bonuses.costPercent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.bonuses.economyBusinessPercent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.bonuses.economyShortHaulPercent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.bonuses.extrasPerPassenger": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.bonuses.longHaulPercent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.bonuses.premiumPercent": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.researchPoints.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.researchPoints.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.researchPoints.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.researchPoints.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.researchPoints.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.services.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.spendingChangeableAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z"
+                }
+              ]
+            },
+            "$.spendingLevel": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.training.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.values.COMFORT": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.values.EXTRAS": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.values.ONBOARD_EXPERIENCE": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.values.RELIABILITY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.values.SAFETY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.values.VALUE_FOR_MONEY": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/operations/forecast: gameDay null",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has no game day yet"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/forecast"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "days": [],
+            "gameDay": null
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/operations/forecast: yesterday ACTUAL",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a forecast"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/forecast"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "days": [
+              {
+                "flightCosts": 9200,
+                "gameDay": "2026-12-14",
+                "kind": "ACTUAL",
+                "loanCharges": 1815,
+                "payroll": 1200,
+                "structuralProfit": 13785,
+                "turnover": 26000
+              },
+              {
+                "flightCosts": 9000,
+                "gameDay": "2026-12-15",
+                "kind": "ESTIMATE",
+                "loanCharges": 1815,
+                "payroll": 1200,
+                "structuralProfit": 12985,
+                "turnover": 25000
+              },
+              {
+                "flightCosts": 9000,
+                "gameDay": "2026-12-16",
+                "kind": "ESTIMATE",
+                "loanCharges": 1815,
+                "payroll": 1200,
+                "structuralProfit": 11985,
+                "turnover": 24000
+              },
+              {
+                "flightCosts": 9500,
+                "gameDay": "2026-12-23",
+                "kind": "ESTIMATE",
+                "loanCharges": 1815,
+                "payroll": 1200,
+                "structuralProfit": 14485,
+                "turnover": 27000
+              }
+            ],
+            "gameDay": "2026-12-15"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.days[0].flightCosts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[0].gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.days[0].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[0].payroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[0].structuralProfit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[0].turnover": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].flightCosts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.days[1].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].payroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].structuralProfit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].turnover": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].flightCosts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.days[2].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].payroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].structuralProfit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].turnover": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].flightCosts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.days[3].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].payroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].structuralProfit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].turnover": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "GET /api/operations/forecast: yesterday ESTIMATE",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a forecast without yesterday's result"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Accept": [
+            "application/json"
+          ],
+          "Authorization": [
+            "Bearer pact.token"
+          ]
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer [A-Za-z0-9._-]+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/api/operations/forecast"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "days": [
+              {
+                "flightCosts": 9200,
+                "gameDay": "2026-12-14",
+                "kind": "ESTIMATE",
+                "loanCharges": 1815,
+                "payroll": 1200,
+                "structuralProfit": 13785,
+                "turnover": 26000
+              },
+              {
+                "flightCosts": 9000,
+                "gameDay": "2026-12-15",
+                "kind": "ESTIMATE",
+                "loanCharges": 1815,
+                "payroll": 1200,
+                "structuralProfit": 12985,
+                "turnover": 25000
+              },
+              {
+                "flightCosts": 9000,
+                "gameDay": "2026-12-16",
+                "kind": "ESTIMATE",
+                "loanCharges": 1815,
+                "payroll": 1200,
+                "structuralProfit": 11985,
+                "turnover": 24000
+              },
+              {
+                "flightCosts": 9500,
+                "gameDay": "2026-12-23",
+                "kind": "ESTIMATE",
+                "loanCharges": 1815,
+                "payroll": 1200,
+                "structuralProfit": 14485,
+                "turnover": 27000
+              }
+            ],
+            "gameDay": "2026-12-15"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.days[0].flightCosts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[0].gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.days[0].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[0].payroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[0].structuralProfit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[0].turnover": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].flightCosts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.days[1].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].payroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].structuralProfit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[1].turnover": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].flightCosts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.days[2].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].payroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].structuralProfit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[2].turnover": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].flightCosts": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            },
+            "$.days[3].loanCharges": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].payroll": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].structuralProfit": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.days[3].turnover": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.gameDay": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d{4}-\\d{2}-\\d{2}"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
       "description": "GET /api/operations/results",
       "pending": false,
       "providerStates": [

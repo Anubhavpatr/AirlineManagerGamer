@@ -3,7 +3,22 @@ import { QueryClient, useMutation, useMutationState, useQuery, useQueryClient } 
 import { ApiError, toApiError } from "../../../shared/api/ApiError";
 import { DEFAULT_POLL, PollTuning, usePollUntilSettled } from "../../../shared/query/usePollUntilSettled";
 import { invalidateWallet } from "../../wallet/model/queryKeys";
-import { BANKING_ERRORS, extendLoan, getLoan, listLoans, Loan, LoanAccepted, LoanRequest, repayAll, repayLoan, shortenLoan, takeLoan } from "../api/bankingApi";
+import {
+  BANKING_ERRORS,
+  extendLoan,
+  getLoan,
+  listLoans,
+  Loan,
+  LoanAccepted,
+  LoanRequest,
+  MarketLoanAccepted,
+  MarketLoanRequest,
+  repayAll,
+  repayLoan,
+  shortenLoan,
+  takeLoan,
+  takeMarketLoan
+} from "../api/bankingApi";
 import { isLoanSettled, RepaymentWait } from "./loans";
 import { bankingKeys, bankingMutations } from "./queryKeys";
 
@@ -28,6 +43,10 @@ export interface UseLoans {
   busy: ReadonlySet<string>;
   taking: boolean;
   take: (request: LoanRequest) => Promise<ApiError | null>;
+  /** Round 12: a market loan request in flight. */
+  takingMarket: boolean;
+  /** Round 12 (M-b): a market loan with its forecast; followed like an express loan. */
+  takeMarket: (request: MarketLoanRequest) => Promise<ApiError | null>;
   act: (action: LoanAction) => Promise<ApiError | null>;
   /** Round 10 (brief B2): extend by whole weeks; 200 with the loan. */
   extend: (loanId: string, weeks: number) => Promise<ExtendResult>;
@@ -35,8 +54,11 @@ export interface UseLoans {
 }
 
 /** The 202 of a new loan as a loan, until its first read. */
-export function pendingLoan(accepted: LoanAccepted, request: LoanRequest): Loan {
+export function pendingLoan(accepted: LoanAccepted | MarketLoanAccepted, request: LoanRequest | MarketLoanRequest): Loan {
+  const market = "forecast" in request;
+  const acceptedForecast = "forecast" in accepted ? accepted.forecast : undefined;
   return {
+    ...(market ? { kind: "MARKET" as const, forecast: acceptedForecast ?? null } : {}),
     loanId: accepted.loanId,
     bankId: request.bankId,
     status: accepted.status,
@@ -56,11 +78,15 @@ const upsert = (loans: Loan[] | undefined, loan: Loan): Loan[] | undefined => {
   return loans.some((l) => l.loanId === loan.loanId) ? loans.map((l) => (l.loanId === loan.loanId ? { ...l, ...loan } : l)) : [loan, ...loans];
 };
 
-/** After a loan settled or changed: the list, that loan's detail, the banks (what they still lend) and the wallet. */
+/**
+ * After a loan settled or changed: the list, that loan's detail, the banks (what they still lend),
+ * the rating (round 12: the market outstanding) and the wallet.
+ */
 function invalidateAfterChange(queryClient: QueryClient, loanId: string) {
   void queryClient.invalidateQueries({ queryKey: bankingKeys.loans.list() });
   void queryClient.invalidateQueries({ queryKey: bankingKeys.loans.detail(loanId) });
   void queryClient.invalidateQueries({ queryKey: bankingKeys.banks.all });
+  void queryClient.invalidateQueries({ queryKey: bankingKeys.rating() });
   invalidateWallet(queryClient);
 }
 
@@ -123,6 +149,28 @@ export function useLoans(poll: PollTuning = DEFAULT_POLL): UseLoans {
   });
   const taking = useMutationState({ filters: { mutationKey: bankingMutations.take, status: "pending" } }).length > 0;
 
+  /** Round 12 (Part 3): a market loan invalidates the loans, the rating, Home and the wallet. */
+  const takeMarketMutation = useMutation({
+    mutationKey: bankingMutations.takeMarket,
+    mutationFn: (request: MarketLoanRequest) => takeMarketLoan(request),
+    onSuccess: (accepted, request) => {
+      const loan = pendingLoan(accepted, request);
+      seeds.current.set(loan.loanId, loan);
+      queryClient.setQueryData<Loan[]>(bankingKeys.loans.list(), (old) => upsert(old, loan));
+      follow(loan.loanId);
+      void queryClient.invalidateQueries({ queryKey: bankingKeys.loans.list() });
+      void queryClient.invalidateQueries({ queryKey: bankingKeys.rating() });
+      invalidateWallet(queryClient);
+    },
+    onError: (error) => {
+      if (!(error instanceof ApiError)) return;
+      if (error.code === BANKING_ERRORS.defaulted) void queryClient.invalidateQueries({ queryKey: bankingKeys.loans.list() });
+      // The rating on screen is stale (a forecast pending elsewhere, or less capacity than shown).
+      if (error.code === BANKING_ERRORS.forecastPending || error.code === BANKING_ERRORS.marketCapacityExceeded) void queryClient.invalidateQueries({ queryKey: bankingKeys.rating() });
+    }
+  });
+  const takingMarket = useMutationState({ filters: { mutationKey: bankingMutations.takeMarket, status: "pending" } }).length > 0;
+
   const action = useMutation({
     mutationKey: bankingMutations.loanAction,
     mutationFn: async (a: LoanAction): Promise<Loan | null> => {
@@ -173,6 +221,19 @@ export function useLoans(poll: PollTuning = DEFAULT_POLL): UseLoans {
     [takeAsync]
   );
 
+  const { mutateAsync: takeMarketAsync } = takeMarketMutation;
+  const takeMarket = useCallback(
+    async (request: MarketLoanRequest) => {
+      try {
+        await takeMarketAsync(request);
+        return null;
+      } catch (error) {
+        return toApiError(error, "Could not take the market loan.");
+      }
+    },
+    [takeMarketAsync]
+  );
+
   const { mutateAsync: actAsync } = action;
   const act = useCallback(
     async (a: LoanAction) => {
@@ -219,6 +280,8 @@ export function useLoans(poll: PollTuning = DEFAULT_POLL): UseLoans {
     busy: new Set(busyIds.filter((id): id is string => typeof id === "string")),
     taking,
     take: takeLoanCb,
+    takingMarket,
+    takeMarket,
     act,
     extend,
     recheck: polling.recheck

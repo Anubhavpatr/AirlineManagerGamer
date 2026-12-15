@@ -115,3 +115,9 @@ export function servicesPartText(points: number | null | undefined): string | nu
   if (points === null || points === undefined || points === 0) return null;
   return `${points > 0 ? "+" : "−"}${Math.abs(points)} from services`;
 }
+
+/** "+20 from training"; null when the training part is not known or 0 (round 12, brief T-f). */
+export function trainingPartText(points: number | null | undefined): string | null {
+  if (points === null || points === undefined || points === 0) return null;
+  return `+${points} from training`;
+}

@@ -14,6 +14,7 @@ import {
   setFares,
   setSpending,
   getCharacteristics,
+  getForecast,
   getRouteMarket,
   getStudy,
   listResults,
@@ -30,6 +31,8 @@ import {
  * `gameDay` of the characteristics, `result`/`gameDay`/`ageGameDays` of a pending study. Each error
  * code the operations messages map is one interaction. Round 11: the characteristics carry the
  * additive `services` block (READY-services-api.md: all six keys in every characteristics state).
+ * Round 12 (brief T-f, M-c, T-h and M-e web rows): the additive `training` block on its own state, and
+ * the structural forecast with yesterday ACTUAL, yesterday ESTIMATE and no game day yet.
  */
 const { eachLike, equal, integer, number, regex, string } = MatchersV3;
 const pact = webPact("operations-service");
@@ -274,4 +277,59 @@ describe("web -> operations-service: results and characteristics", () => {
     it(`PUT spending: ${e.code}`, () =>
       failure("cannot change some things", "PUT /api/operations/spending", "PUT", "/api/operations/spending", e.status, e.code, () => setSpending(e.level), { body: { level: e.level } }));
   }
+});
+
+describe("web -> operations-service: training points and the structural forecast (round 12)", () => {
+  it("GET characteristics: training", () =>
+    ok("has training points", "GET /api/operations/characteristics: training", "GET", "/api/operations/characteristics", 200,
+      {
+        ...characteristics(DATE, INSTANT),
+        training: {
+          VALUE_FOR_MONEY: integer(0),
+          COMFORT: integer(0),
+          RELIABILITY: integer(20),
+          ONBOARD_EXPERIENCE: integer(0),
+          EXTRAS: integer(0),
+          SAFETY: integer(10)
+        }
+      },
+      async () => {
+        expect((await getCharacteristics()).training).toEqual({ VALUE_FOR_MONEY: 0, COMFORT: 0, RELIABILITY: 20, ONBOARD_EXPERIENCE: 0, EXTRAS: 0, SAFETY: 10 });
+      }));
+
+  const day = (gameDay: string, kind: string, turnover: number, flightCosts: number) => ({
+    gameDay: regex("\\d{4}-\\d{2}-\\d{2}", gameDay),
+    kind,
+    turnover: integer(turnover),
+    flightCosts: integer(flightCosts),
+    loanCharges: integer(1815),
+    payroll: integer(1200),
+    structuralProfit: integer(turnover - flightCosts - 1815 - 1200)
+  });
+  /** Yesterday, today, tomorrow and today + 8 (M-c), in that order. */
+  const days = (yesterday: string) => [
+    day("2026-12-14", yesterday, 26000, 9200),
+    day("2026-12-15", "ESTIMATE", 25000, 9000),
+    day("2026-12-16", "ESTIMATE", 24000, 9000),
+    day("2026-12-23", "ESTIMATE", 27000, 9500)
+  ];
+
+  for (const [state, yesterday] of [
+    ["has a forecast", "ACTUAL"],
+    ["has a forecast without yesterday's result", "ESTIMATE"]
+  ] as const) {
+    it(`GET forecast: yesterday ${yesterday}`, () =>
+      ok(state, `GET /api/operations/forecast: yesterday ${yesterday}`, "GET", "/api/operations/forecast", 200, { gameDay: regex("\\d{4}-\\d{2}-\\d{2}", "2026-12-15"), days: days(yesterday) }, async () => {
+        const f = await getForecast();
+        expect(f.gameDay).toBe("2026-12-15");
+        expect(f.days.map((d) => d.kind)).toEqual([yesterday, "ESTIMATE", "ESTIMATE", "ESTIMATE"]);
+        expect(f.days[0]).toEqual({ gameDay: "2026-12-14", kind: yesterday, turnover: 26000, flightCosts: 9200, loanCharges: 1815, payroll: 1200, structuralProfit: 13785 });
+        expect(f.days[3]?.structuralProfit).toBe(14485);
+      }));
+  }
+
+  it("GET forecast: gameDay null", () =>
+    ok("has no game day yet", "GET /api/operations/forecast: gameDay null", "GET", "/api/operations/forecast", 200, { gameDay: null, days: [] }, async () => {
+      expect(await getForecast()).toEqual({ gameDay: null, days: [] });
+    }));
 });

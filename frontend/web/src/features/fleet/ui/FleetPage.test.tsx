@@ -219,9 +219,11 @@ describe("FleetPage: fleet list and actions", () => {
     vi.spyOn(fleetApi, "getAircraft").mockResolvedValue(pending);
     renderPage(200);
 
-    expect(await screen.findByText(/Still processing/, undefined, { timeout: 2000 })).toBeTruthy();
+    // 5 s, not 2 s: the 200 ms poll timeout is reached in about 0.6 s alone, but the full suite runs
+    // files in parallel and can stretch it past 2 s (decision 17 of docs/decisions/agent-trainingui.md).
+    expect(await screen.findByText(/Still processing/, undefined, { timeout: 5000 })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
-  });
+  }, 10_000);
 
   it("reconfigures the cabin of an unassigned aircraft", async () => {
     vi.spyOn(fleetApi, "listAircraft").mockResolvedValue([aircraft()]);

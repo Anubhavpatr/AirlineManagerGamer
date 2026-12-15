@@ -238,9 +238,56 @@ export const CharacteristicsSchema = z.object({
     })
     .partial()
     .nullable()
+    .optional(),
+  /**
+   * Additive (round 12, brief T-f): today's points from staff training per characteristic, integers
+   * >= 0. Read like `services` (decision 3 of agent-trainingui.md): missing means not known.
+   */
+  training: z
+    .object({
+      VALUE_FOR_MONEY: researchTotal,
+      COMFORT: researchTotal,
+      RELIABILITY: researchTotal,
+      ONBOARD_EXPERIENCE: researchTotal,
+      EXTRAS: researchTotal,
+      SAFETY: researchTotal
+    })
+    .partial()
+    .nullable()
     .optional()
 });
 export type Characteristics = z.infer<typeof CharacteristicsSchema>;
+
+/** Round 12 (brief M-c): a forecast day is the settled result (`ACTUAL`) or an estimate. */
+export const ForecastKindSchema = z.enum(["ACTUAL", "ESTIMATE"]);
+export type ForecastKind = z.infer<typeof ForecastKindSchema>;
+
+/** One day of the structural forecast: `structuralProfit = turnover − flightCosts − loanCharges − payroll`. */
+export const ForecastDaySchema = z.object({
+  /** ISO date of the game day (as `gameDay` of the daily results). */
+  gameDay: z.string(),
+  kind: ForecastKindSchema,
+  turnover: wholeAmount,
+  flightCosts: wholeAmount,
+  loanCharges: wholeAmount,
+  payroll: wholeAmount,
+  structuralProfit: wholeAmount
+});
+export type ForecastDay = z.infer<typeof ForecastDaySchema>;
+
+/**
+ * `GET /operations/forecast` (round 12, brief M-c, M-d): `today − 1`, `today`, `today + 1` and
+ * `today + 8`; `days` empty while `gameDay` is null (no game day yet).
+ */
+export const ForecastSchema = z.object({
+  gameDay: z.string().nullable(),
+  days: z.array(ForecastDaySchema)
+});
+export type Forecast = z.infer<typeof ForecastSchema>;
+
+export function getForecast(): Promise<Forecast> {
+  return httpGet("/operations/forecast", ForecastSchema);
+}
 
 export function listRouteMarkets(): Promise<RouteMarket[]> {
   return httpGet("/operations/routes", RouteMarketListSchema);

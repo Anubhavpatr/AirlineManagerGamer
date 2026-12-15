@@ -28,3 +28,12 @@ export const operationsMutations = {
   requestStudy: ["operations", "studies", "request"] as const,
   setSpending: ["operations", "spending"] as const
 };
+
+/**
+ * Round 12 (brief M-c, Part 3): the structural forecast of operations. Under the `operations` root,
+ * so `operationsKeys.all` covers it too; shown on the Bank page.
+ */
+export const forecastKeys = {
+  all: ["operations", "forecast"] as const,
+  current: () => ["operations", "forecast", "current"] as const
+};

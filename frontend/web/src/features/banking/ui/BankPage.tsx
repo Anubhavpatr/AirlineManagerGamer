@@ -5,6 +5,9 @@ import { PollTuning } from "../../../shared/query/usePollUntilSettled";
 import { paths } from "../../../shared/routing/paths";
 import { Dialog } from "../../../shared/ui/Dialog";
 import { researchLabel, useResearchNames } from "../../research/model/useResearchNames";
+import { marketForecastEstimate } from "../../operations/model/forecast";
+import { useForecast } from "../../operations/model/useForecast";
+import { ForecastTable } from "../../operations/ui/ForecastTable";
 import { useWallet } from "../../wallet/model/useWallet";
 import { BANKING_ERRORS, LoanRequest } from "../api/bankingApi";
 import { hasDefaulted, longestTermWeeks } from "../model/loans";
@@ -13,10 +16,14 @@ import { useBanks } from "../model/useBanks";
 import { useLoanDetail } from "../model/useLoanDetail";
 import { QUOTE_DEBOUNCE_MS, useLoanQuote } from "../model/useLoanQuote";
 import { useLoans } from "../model/useLoans";
+import { useMarketQuote } from "../model/useMarketQuote";
+import { useRating } from "../model/useRating";
 import { BankCard } from "./BankCard";
 import { ExtendForm } from "./ExtendForm";
 import { LoanCard } from "./LoanCard";
 import { LoanForm } from "./LoanForm";
+import { MarketLoanForm } from "./MarketLoanForm";
+import { RatingCard } from "./RatingCard";
 import { ShortenForm } from "./ShortenForm";
 
 interface Props {
@@ -27,7 +34,8 @@ interface Props {
 
 /**
  * The bank: every bank with today's rate, the loan form with a live quote, the player's loans with
- * installments, repayments, shortening and (round 10) extension, and a warning while a loan is in default. The page owns
+ * installments, repayments, shortening and (round 10) extension, and a warning while a loan is in default. Round 12:
+ * the market loans section (rating card, market-loan form with the forecast prefilled, the structural forecast). The page owns
  * the hooks; the widgets only get props.
  */
 export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: Props) {
@@ -42,6 +50,10 @@ export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: P
   const [shortening, setShortening] = useState<string | null>(null);
   const [extending, setExtending] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const rating = useRating();
+  const forecast = useForecast();
+  const [marketDraft, setMarketDraft] = useState<LoanRequest | null>(null);
+  const marketQuote = useMarketQuote(marketDraft, quoteDebounceMs);
 
   useEffect(() => {
     document.getElementById("bank-title")?.focus();
@@ -59,6 +71,9 @@ export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: P
   const longestTermOf = (bankId: string) => longestTermWeeks(bankList.find((b) => b.bankId === bankId));
 
   const onDraftChange = useCallback((request: LoanRequest | null) => setDraft(request), []);
+  const onMarketDraftChange = useCallback((request: LoanRequest | null) => setMarketDraft(request), []);
+  const forecastData = forecast.status === "ready" ? forecast.data : null;
+  const estimate = marketForecastEstimate(forecastData, marketQuote.status === "ready" ? marketQuote.quote.forecastGameDay : null);
 
   return (
     <main className="network">
@@ -139,6 +154,61 @@ export function BankPage({ pollOptions, quoteDebounceMs = QUOTE_DEBOUNCE_MS }: P
           />
         </section>
       )}
+
+      <section className="network__card" aria-labelledby="bank-market-title">
+        <h2 id="bank-market-title" className="network__section-title">
+          Market loans
+        </h2>
+        <p className="detail-section__hint">
+          The financial markets lend on top of the banks' own limits, at a rate set by your credit rating. With each market loan you forecast your structural profit 8 game days
+          ahead; that day, the forecast is judged and your rating moves.
+        </p>
+        {rating.status === "loading" && (
+          <p className="network__status" role="status">
+            Loading your rating…
+          </p>
+        )}
+        {rating.status === "error" && (
+          <div className="network__status">
+            <p className="network__error" role="alert">
+              {errorMessage(rating.error)}
+            </p>
+            <button type="button" className="button button--secondary button--small" onClick={rating.reload}>
+              Try again
+            </button>
+          </div>
+        )}
+        {rating.status === "ready" && <RatingCard rating={rating.rating} />}
+        {unlocked.length > 0 && (
+          <MarketLoanForm
+            banks={unlocked}
+            rating={rating.status === "ready" ? rating.rating : null}
+            defaulted={defaulted}
+            estimate={estimate}
+            quote={marketQuote}
+            taking={loans.takingMarket}
+            onDraftChange={onMarketDraftChange}
+            onSubmit={async (request) => {
+              setNotice(null);
+              const error = await loans.takeMarket(request);
+              if (error) return errorMessage(error);
+              setNotice(`Market loan of ${formatAmount(request.principal)} cash from ${bankNameOf(request.bankId)} requested, with a forecast of ${formatAmount(request.forecast)} cash.`);
+              return null;
+            }}
+          />
+        )}
+        <h3 className="detail-section__title">Structural forecast</h3>
+        {forecast.status === "loading" && <p className="field__hint">Loading the forecast…</p>}
+        {forecast.status === "error" && (
+          <div className="network__status">
+            <p className="network__error">The forecast could not be loaded.</p>
+            <button type="button" className="button button--secondary button--small" onClick={forecast.reload}>
+              Try again
+            </button>
+          </div>
+        )}
+        {forecastData && <ForecastTable forecast={forecastData} />}
+      </section>
 
       <section className="network__card" aria-labelledby="bank-loans-title">
         <h2 id="bank-loans-title" className="network__section-title">

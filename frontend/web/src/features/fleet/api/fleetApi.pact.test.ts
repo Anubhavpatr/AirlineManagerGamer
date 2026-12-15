@@ -38,7 +38,8 @@ import {
  * Round 11 (brief F-c, F-d): the multiple-purchase quote, an order accepted, the order read in each
  * status value, and the order codes the page maps (`fleet.invalid_quantity`, `fleet.invalid_cabin`,
  * `fleet.model_locked`, `fleet.order_not_found`) on the frozen provider states. Fleet's provider echoes
- * any order id and prices from the request, so the examples here are ours.
+ * any order id and prices from the request, so the examples here are ours. Round 12 (P12): `PAID`,
+ * `REJECTED` and `TIMED_OUT` moved onto their own states and the order status is exact.
  */
 const { boolean, eachLike, integer, number, regex, string } = MatchersV3;
 const pact = webPact("fleet-service");
@@ -327,7 +328,6 @@ describe("web -> fleet-service: checks and sale", () => {
 describe("web -> fleet-service: multiple-aircraft orders (round 11)", () => {
   const ORDER_ID = "0193b2a4-7c1e-7d55-9f0e-2a0d6c3b9e66";
   const AIRCRAFT_IDS = ["0193b2a4-7c1e-5d55-9f0e-2a0d6c3b9e01"];
-  const ORDER_STATUS = (s: string) => regex("PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT", s);
   const CATALOGUE = "sees the catalogue";
   const LOCKED = "sees a model locked by research";
   const CANNOT = "cannot order some aircraft";
@@ -343,7 +343,8 @@ describe("web -> fleet-service: multiple-aircraft orders (round 11)", () => {
     unitPrice: integer(1164000),
     discountBp: integer(300),
     total: integer(3492000),
-    status: ORDER_STATUS(status),
+    // Round 12 (P12): one provider state per status, so the status is exact (no regex).
+    status,
     created: integer(created),
     aircraftIds
   });
@@ -392,11 +393,15 @@ describe("web -> fleet-service: multiple-aircraft orders (round 11)", () => {
       expect(await getOrder(ORDER_ID)).toMatchObject({ status: "PAYMENT_PENDING", created: 0, aircraftIds: [] });
     }));
 
-  // PAID, REJECTED and TIMED_OUT have no provider state of their own (F-d freezes two): each pins its
-  // status value through the status regex on the "being paid" state (decision 15 of agent-servicesui.md).
-  for (const status of ["PAID", "REJECTED", "TIMED_OUT"]) {
+  // Round 12 (brief M-e, P12): PAID, REJECTED and TIMED_OUT each have their own provider state.
+  const statusStates = [
+    { status: "PAID", state: "has a paid order" },
+    { status: "REJECTED", state: "has a rejected order" },
+    { status: "TIMED_OUT", state: "has a timed-out order" }
+  ];
+  for (const { status, state } of statusStates) {
     it(`GET orders/{id}: ${status}`, () =>
-      ok(BEING_PAID, `GET /api/fleet/orders/{orderId}: ${status}`, "GET", orderPath, 200, orderBody(status, 0, []), async () => {
+      ok(state, `GET /api/fleet/orders/{orderId}: ${status}`, "GET", orderPath, 200, orderBody(status, 0, []), async () => {
         expect((await getOrder(ORDER_ID)).status).toBe(status);
       }));
   }

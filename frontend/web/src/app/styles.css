@@ -616,3 +616,35 @@ a.button { display: inline-block; text-decoration: none; text-align: center; }
 .crisis-card p { margin: 0 0 0.4rem; font-size: 0.88rem; }
 .crisis-card ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.88rem; }
 .crisis-card__close { position: absolute; top: 0.4rem; right: 0.5rem; background: none; border: none; color: var(--muted); font-size: 1.1rem; }
+
+/* Training, managers, market loans, rating and forecast (round 12, ADR 0043) */
+.training { display: flex; flex-direction: column; gap: 0.9rem; margin-bottom: 1rem; }
+.training__areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; }
+.training-area { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.7rem 0.8rem; border-radius: 10px;
+  background: rgba(14, 32, 54, 0.7); border: 1px solid var(--panel-edge); }
+.training-area__name { margin: 0; font-size: 1rem; }
+.training-area__touches { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.training-area__counts { display: flex; gap: 1.25rem; margin: 0; font-size: 0.85rem; }
+.training-area__counts dt { color: var(--muted); }
+.training-area__counts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.training-area__gauges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+.training-gauge { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0.5rem; font-size: 0.8rem; }
+.training-gauge__head { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; }
+.training-gauge__points { color: var(--accent); font-variant-numeric: tabular-nums; }
+.training-gauge__track { position: relative; height: 6px; align-self: center; border-radius: 999px; background: rgba(120, 180, 230, 0.12); overflow: hidden; }
+.training-gauge__fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+.training-gauge__units { color: var(--muted); font-variant-numeric: tabular-nums; }
+.staff-panel__levels dd { font-variant-numeric: tabular-nums; }
+.characteristic__training { margin: 0; font-size: 0.8rem; color: var(--gain); }
+.rating-card { display: flex; flex-direction: column; gap: 0.8rem; }
+.rating-card__head { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+.rating-card__rating { font-size: 1.8rem; font-weight: 800; color: var(--accent); }
+.rating-card__word { color: var(--muted); }
+.rating-bar { position: relative; height: 8px; border-radius: 999px; background: rgba(120, 180, 230, 0.12); overflow: hidden; }
+.rating-bar__fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+.rating-bar__bounds { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.score-change--up { color: var(--gain); font-weight: 600; }
+.score-change--down { color: var(--danger); font-weight: 600; }
+.forecast-table td, .forecast-table th { font-variant-numeric: tabular-nums; }
+.forecast-table__actual { color: var(--gain); font-size: 0.75rem; font-weight: 600; }
+.loan-card__kind { font-size: 0.75rem; color: var(--accent); }

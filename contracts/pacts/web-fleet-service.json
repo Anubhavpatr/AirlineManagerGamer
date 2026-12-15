@@ -2156,15 +2156,6 @@
                 }
               ]
             },
-            "$.status": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
-                }
-              ]
-            },
             "$.total": {
               "combine": "AND",
               "matchers": [
@@ -2203,7 +2194,7 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has an order being paid"
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a paid order"
         }
       ],
       "request": {
@@ -2291,15 +2282,6 @@
               "matchers": [
                 {
                   "match": "integer"
-                }
-              ]
-            },
-            "$.status": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
                 }
               ]
             },
@@ -2432,15 +2414,6 @@
                 }
               ]
             },
-            "$.status": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
-                }
-              ]
-            },
             "$.total": {
               "combine": "AND",
               "matchers": [
@@ -2479,7 +2452,7 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has an order being paid"
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a rejected order"
         }
       ],
       "request": {
@@ -2570,15 +2543,6 @@
                 }
               ]
             },
-            "$.status": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
-                }
-              ]
-            },
             "$.total": {
               "combine": "AND",
               "matchers": [
@@ -2617,7 +2581,7 @@
       "pending": false,
       "providerStates": [
         {
-          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has an order being paid"
+          "name": "player 11111111-2222-4333-8444-555555555555 is logged in and has a timed-out order"
         }
       ],
       "request": {
@@ -2705,15 +2669,6 @@
               "matchers": [
                 {
                   "match": "integer"
-                }
-              ]
-            },
-            "$.status": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
                 }
               ]
             },
@@ -3745,15 +3700,6 @@
               "matchers": [
                 {
                   "match": "integer"
-                }
-              ]
-            },
-            "$.status": {
-              "combine": "AND",
-              "matchers": [
-                {
-                  "match": "regex",
-                  "regex": "PAYMENT_PENDING|PAID|COMPLETED|REJECTED|TIMED_OUT"
                 }
               ]
             },

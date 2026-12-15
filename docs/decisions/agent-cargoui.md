@@ -10,7 +10,7 @@ taken; each decision logged here.
 1. **Cargo** (`features/cargo`, new slice): `api/cargoApi.ts` (schemas and the five plain functions),
    `model/queryKeys.ts` (`cargoKeys`, `cargoMutations`), `model/rules.ts` (bands, rate range, the
    demand preview of C-b, service effects, penalty words), `model/messages.ts` (every `cargo.*` code),
-   `model/useCargo.ts`, `ui/` (page, summary, routes table, rate form, services, results). Dock link,
+   `model/useCargo.ts`, `ui/` (page, summary, routes table, rate form, results table). Dock link,
    `paths.cargo`, route in `App.tsx`.
 2. **Fleet**: additive `cargoTonnes`; `model/freighter.ts`; catalogue, buy form and list for a freighter.
 3. **Research**: words for the new effects; the `CARGO` track already groups. **Staff**: the perks line.
@@ -22,7 +22,7 @@ taken; each decision logged here.
 ## Decisions
 
 1. **Six cargo services, not ten.** The task text says "ten cargo services"; the frozen brief (C-c, C-e:
-   "six, in C-c order") defines six, and says ten is the source game's number. The brief wins.
+   "six, in C-c order") defines six and says ten is the source game's number. The brief wins.
 2. **`serviceId` and `group` are plain strings**, the characteristic is an enum (as on `/services`):
    an unknown service shows its raw id; a third characteristic would be a contract change.
 3. **`GET /services` and `GET /results` are read only once cargo is unlocked.** The locked page has
@@ -35,8 +35,8 @@ taken; each decision logged here.
 6. **The preview uses today's characteristics and today's capacity**, and says so: the new rate applies
    from the next game day, when the weekday's departures and the services may differ.
 7. **After a change**, the answer is written to the cache (as fares and services do) and the cargo
-   overview, the cargo services, the characteristics and Home are invalidated. Results are not: a
-   settled day does not change.
+   overview, the cargo services, the operations characteristics and Home are invalidated. Results are
+   not: a settled day does not change.
 8. **`cargoTonnes` is `.optional()`**; missing or 0 is a passenger aircraft.
 9. **`getCashFlowSummary` is new in `walletApi.ts`.** U-g asks for a `web` pact on the wallet summary, and
    pact tests must call real api functions. There is still no cash-flow page (ADR 0025), so only the

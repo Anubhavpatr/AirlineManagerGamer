@@ -413,7 +413,7 @@ Feature-sliced layout. The page is composed of dumb widgets fed by one hook:
 ```
 src/
 ├── main.tsx             # the one QueryClient + QueryClientProvider, BrowserRouter (react-router-dom v7, declarative mode, ADR 0007)
-├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, /research, /bank, /standing, /staff, /services (round 11), * → /), clears the query cache on log in / out, global styles
+├── app/                 # App shell: auth guard + routes (/ Home, /profile, /network, /network/new, /hubs, /fleet, /operations, /research, /bank, /standing, /staff, /services (round 11), /cargo (round 13), * → /), clears the query cache on log in / out, global styles
 ├── shared/
 │   ├── api/httpClient.ts     # httpGet/httpPost/httpPut(path, …, zodSchema), httpDelete: attaches JWT, ProblemDetail → ApiError, body parsed by the schema; the base URL is read through a function (round 10 seam, ADR 0034)
 │   ├── api/testing.ts        # setApiBaseUrlForTests(url) for the Pact tests only; never imported by app code (round 10, ADR 0034)
@@ -447,7 +447,7 @@ src/
     │   ├── ui/DailyProfitChip.tsx # last game day's profit, green / red, "Unpaid" warning; links to /operations
     │   ├── ui/StandingWidget.tsx  # round 9: stars and tier badge ("no stars yet"), position with trend arrow, 7-day structural profit strip; links to /standing
     │   ├── ui/CrisisCard.tsx      # round 11: advice on a negative seven-day average, links to Operations, Bank, Staff, Research, Services; dismissible for the session
-    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order"), Operations, Research (badge), Bank, Standing, Staff (round 10) and Services (round 11); hangar, HQ, ... disabled
+    │   └── ui/ActionDock.tsx      # Network, Hubs, Fleet (live, caption "3 · 1 idle · 2 on order"), Operations, Research (badge), Bank, Standing, Staff (round 10), Services (round 11) and Cargo (round 13); hangar, HQ, ... disabled
     ├── profile/
     │   ├── api/profileApi.ts      # GET /api/players/me, PUT /api/players/me/profile
     │   ├── model/queryKeys.ts     # profileKeys
@@ -477,9 +477,10 @@ src/
     │   ├── ui/NewRouteForm.tsx, AirportPicker.tsx   # retired free-text form (ADR 0016), no longer mounted
     │   ├── ui/RouteList.tsx       # status badges, cancel reasons, confirmed Close
     │   └── testing/fixtures.ts    # test data for the network tests only
-    ├── fleet/                     # ADR 0013, round 6 ADR 0022, round 11 ADR 0040
+    ├── fleet/                     # ADR 0013, round 6 ADR 0022, round 11 ADR 0040, round 13 ADR 0046
     │   ├── api/fleetApi.ts        # /api/fleet/models?routeId=, /aircraft (buy, list, get, cabin, assignment, checks, sale-quote, sale, schedule), /orders/quote, /orders (POST 202), /orders/{id} (round 11)
     │   ├── model/cabinRules.ts    # client copy of the 1:2:3 cabin rule, slider clamping
+    │   ├── model/freighter.ts     # round 13: freighter = cargoTonnes > 0, tonnes in words, the all-zero cabin it is ordered with (catalogue, BuyForm and FleetList show tonnes instead of seats)
     │   ├── model/queryKeys.ts     # fleetKeys (list, detail, delivery, schedule, sale-quote), orderKeys (quote, poll; round 11), fleetMutations
     │   ├── model/useFleet.ts      # list (no SOLD), buy (202 + polling until paid), delivery polling once due, assign, unassign, cabin, checks, sell, schedule
     │   ├── model/schedule.ts      # pure weekly calendar rules: 15-min snapping, overlap modulo the week, fill, utilisation, day segments
@@ -525,15 +526,15 @@ src/
     │   ├── ui/ResultsTable.tsx    # 7 game days, status, loan charges and structural profit when present, payroll when present (round 10), the structural profit note, expandable per-route lines
     │   └── testing/fixtures.ts    # test data for the operations tests only
     ├── wallet/                    # round 8, ADR 0029
-    │   ├── api/walletApi.ts       # GET /api/wallets/me (cash, credits, prestige, researchPoints)
+    │   ├── api/walletApi.ts       # GET /api/wallets/me (cash, credits, prestige, researchPoints), /me/summary (round 13, pact only)
     │   ├── model/queryKeys.ts     # walletKeys; invalidateWallet = walletKeys.all + homeKeys.all
     │   ├── model/useWallet.ts     # the balances, or null
-    │   └── model/cashFlow.ts      # round 10, ADR 0037: cash-flow category enum (unknown → other) and labels, `staff` → "Staff"; no cash-flow page yet
+    │   └── model/cashFlow.ts      # round 10, ADR 0037: cash-flow category enum (unknown → other) and labels, `staff` → "Staff", `cargo` → "Cargo" (round 13); no cash-flow page yet
     ├── research/                  # round 8, ADR 0029
     │   ├── api/researchApi.ts     # /api/research (+ /{id}, /{id}/start), /research/lab (+ /conversions, /conversions/{id}); RESEARCH_ERRORS
     │   ├── model/queryKeys.ts     # researchKeys (overview, item poll, lab terms, conversion poll), researchMutations
     │   ├── model/status.ts        # pure: status → label and tone, active / settled, track names, tree grouping
-    │   ├── model/prerequisites.ts, effects.ts   # pure: prerequisites by name (missing ones first), effects in words
+    │   ├── model/prerequisites.ts, effects.ts   # pure: prerequisites by name (missing ones first), effects in words (round 13: cargo service unlocks and staff perks, ADR 0046)
     │   ├── model/time.ts          # pure: durations, countdown text, poll phase (payment / countdown / completion)
     │   ├── model/lab.ts           # pure: expected cash floor(rp × rate / 1000), draft checks, stop condition
     │   ├── model/messages.ts      # every research.* code, conversion cancel reasons
@@ -571,7 +572,7 @@ src/
     │   ├── ui/PointsPanel.tsx     # pool, five totals against the cap, allocate form + confirm dialog ("final")
     │   ├── ui/StarsBadge.tsx, ProfitStrip.tsx   # shared with Home
     │   └── testing/fixtures.ts
-    ├── staff/                     # round 10, ADR 0037; round 12 ADR 0043
+    ├── staff/                     # round 10, ADR 0037; round 12 ADR 0043; round 13 ADR 0046
     │   ├── api/staffApi.ts        # /api/staff (GET; + levels, training, managers, new wages (round 12)), /staff/hiring (POST 202), /staff/hiring/{requestId}, /staff/retirement (POST 200), /staff/training (POST 202), /staff/training/{requestId} (round 12); STAFF_ERRORS
     │   ├── model/queryKeys.ts     # staffKeys (overview, hiring poll, training poll (round 12)), staffMutations (hire, retire, train)
     │   ├── model/workforce.ts     # pure: saved per day if all were permanent, agency share, hire / retire bounds, cost, hiring stop condition and words, empty workforce
@@ -580,17 +581,27 @@ src/
     │   ├── model/training.ts      # pure (round 12): area and step names, eligible workers per step, cost preview, draft check, gauge progress and words, level totals, managers coverage and warning, training stop condition and words
     │   ├── model/useTraining.ts   # round 12: train (202) polled until TRAINED / REJECTED / TIMED_OUT (also training.pending on reload); staff, wallet and Home invalidated, characteristics when TRAINED
     │   ├── ui/StaffPage.tsx       # owns the hooks; workforce, hiring status, hire, training and managers (round 12) and retire sections, empty state before the first asset
-    │   ├── ui/WorkforcePanel.tsx (+ levels, round 12), HireForm.tsx (number + slider, confirm dialog), RetireForm.tsx
+    │   ├── ui/WorkforcePanel.tsx (+ levels, round 12; research perks, round 13), HireForm.tsx (number + slider, confirm dialog), RetireForm.tsx
     │   ├── ui/TrainingAreas.tsx, TrainForm.tsx, ManagersPanel.tsx   # round 12: four areas with counts and three gauge meters, points; area / step / workers with the cost and a confirm dialog; coverage, saving, over-ratio warning
     │   └── testing/fixtures.ts
-    └── services/                  # round 11, ADR 0040 (operations' services endpoints)
-        ├── api/servicesApi.ts     # /api/operations/services (GET), /services/catalogue (GET), PUT /services/{serviceId}; SERVICES_ERRORS
-        ├── model/queryKeys.ts     # servicesKeys (overview, catalogue), servicesMutations (change)
-        ├── model/rules.ts         # pure: labels, the five settings, ±2 locks, per-setting effect preview from the catalogue, pending and cooldown text, grouping
-        ├── model/messages.ts      # the four operations.* codes of services; the 409's changeableAt
-        ├── model/useServices.ts   # read model, static catalogue, change (answer cached; characteristics and Home invalidated)
-        ├── ui/ServicesPage.tsx    # owns the hooks; today's totals, three groups
-        ├── ui/ServiceControl.tsx  # one service: radio group −2..+2 with previews, locks with a Research link, pending, cooldown in game time, Apply
+    ├── services/                  # round 11, ADR 0040 (operations' services endpoints)
+    │   ├── api/servicesApi.ts     # /api/operations/services (GET), /services/catalogue (GET), PUT /services/{serviceId}; SERVICES_ERRORS
+    │   ├── model/queryKeys.ts     # servicesKeys (overview, catalogue), servicesMutations (change)
+    │   ├── model/rules.ts         # pure: labels, the five settings, ±2 locks, per-setting effect preview from the catalogue, pending and cooldown text, grouping
+    │   ├── model/messages.ts      # the four operations.* codes of services; the 409's changeableAt
+    │   ├── model/useServices.ts   # read model, static catalogue, change (answer cached; characteristics and Home invalidated)
+    │   ├── ui/ServicesPage.tsx    # owns the hooks; today's totals, three groups
+    │   ├── ui/ServiceControl.tsx  # one service (shared with /cargo): radio group −2..+2 with previews, locks with a Research link, pending, cooldown in game time, Apply
+    │   └── testing/fixtures.ts
+    └── cargo/                     # round 13, ADR 0046
+        ├── api/cargoApi.ts        # /api/cargo (GET), PUT /cargo/routes/{routeId}/rate, /cargo/services (GET), PUT /cargo/services/{serviceId}, /cargo/results?days=; CARGO_ERRORS
+        ├── model/queryKeys.ts     # cargoKeys (overview, services, results), cargoMutations (setRate, changeService)
+        ├── model/rules.ts         # pure: labels, distance bands, rate range, demand / tonnes / revenue preview at a rate, setting effects, cost per tonne, passenger-demand penalty words
+        ├── model/messages.ts      # every cargo.* code, the cooldown 409s' changeableAt, day statuses
+        ├── model/useCargo.ts      # read models without polling; rate and service changes (answer cached; cargo, characteristics and Home invalidated)
+        ├── ui/CargoPage.tsx       # owns the hooks; locked card with a Research link, else summary, markets, services (shared ServiceControl), results
+        ├── ui/CargoSummary.tsx, CargoRoutes.tsx, CargoResultsTable.tsx   # TRANSIT and COVERAGE meters and the penalty warning; market per route; last cargo days
+        ├── ui/RateForm.tsx        # rate within the range, live preview, cooldown in game time
         └── testing/fixtures.ts
 ```
 
